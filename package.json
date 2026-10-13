@@ -1,0 +1,38 @@
+{
+  "name": "restaurant-management-system",
+  "version": "1.0.0",
+  "description": "Hệ thống quản lý nhà hàng và đặt bàn trực tuyến (Restaurant Management and Online Table Reservation System)",
+  "private": true,
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:server": "npm run dev --workspace=server",
+    "dev:client": "npm run dev --workspace=client",
+    "build": "npm run build --workspaces --if-present",
+    "build:server": "npm run build --workspace=server",
+    "build:client": "npm run build --workspace=client",
+    "test": "npm run test --workspaces --if-present",
+    "test:server": "npm run test --workspace=server",
+    "db:generate": "npm run db:generate --workspace=server",
+    "db:migrate": "npm run db:migrate --workspace=server",
+    "db:seed": "npm run db:seed --workspace=server",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "keywords": [
+    "restaurant-management",
+    "table-reservation",
+    "pos",
+    "kds",
+    "inventory",
+    "react",
+    "express",
+    "prisma",
+    "postgresql",
+    "typescript"
+  ],
+  "author": "Antigravity Senior Full-Stack Engineering Team",
+  "license": "MIT"
+}

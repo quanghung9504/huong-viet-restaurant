@@ -1,0 +1,574 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ----------------------------------------------------
+// ENUMS
+// ----------------------------------------------------
+
+enum UserRole {
+  SUPER_ADMIN
+  MANAGER
+  RECEPTIONIST
+  WAITER
+  CHEF
+  CASHIER
+  INVENTORY_MANAGER
+  CUSTOMER
+}
+
+enum TableStatus {
+  AVAILABLE    // Bàn trống sẵn sàng
+  OCCUPIED     // Bàn đang có khách phục vụ
+  RESERVED     // Bàn đã được khách đặt trước
+  CLEANING     // Bàn đang dọn dẹp
+  MAINTENANCE  // Bàn đang sửa chữa bảo trì
+}
+
+enum ReservationStatus {
+  PENDING      // Chờ duyệt
+  CONFIRMED    // Đã xác nhận giữ bàn
+  CHECKED_IN   // Khách đã đến và check-in vào bàn
+  CANCELLED    // Khách hoặc nhà hàng đã hủy
+  NO_SHOW      // Khách không đến
+  COMPLETED    // Đã hoàn tất phiên ăn uống
+}
+
+enum SessionStatus {
+  OPEN             // Phiên đang phục vụ
+  PAYMENT_PENDING  // Đang chờ thanh toán
+  CLOSED           // Đã thanh toán và kết thúc phiên
+}
+
+enum OrderStatus {
+  PENDING      // Mới gửi
+  IN_PROGRESS  // Đang được chuẩn bị
+  SERVED       // Toàn bộ món đã ra bàn
+  CANCELLED    // Đã hủy đơn
+}
+
+enum OrderItemStatus {
+  PENDING      // Chờ bếp tiếp nhận
+  COOKING      // Bếp đang chế biến
+  READY        // Bếp chế biến xong, chờ mang ra
+  SERVED       // Đã đem ra bàn cho khách
+  CANCELLED    // Hủy món
+}
+
+enum InvoiceStatus {
+  PENDING      // Chờ thanh toán
+  PAID         // Đã thanh toán đầy đủ
+  CANCELLED    // Hóa đơn bị hủy
+  REFUNDED     // Đã hoàn tiền
+}
+
+enum PaymentMethod {
+  CASH           // Tiền mặt
+  BANK_TRANSFER  // Chuyển khoản ngân hàng (QR Code)
+  VNPAY          // Cổng thanh toán VNPay Sandbox
+  MOMO           // Ví điện tử MoMo Sandbox
+  CREDIT_CARD    // Thẻ ngân hàng POS
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum InventoryMovementType {
+  IMPORT           // Nhập hàng từ nhà cung cấp
+  EXPORT_RECIPE    // Xuất kho theo định lượng món bán ra
+  EXPORT_SPOILAGE  // Xuất hủy hàng hỏng / hết hạn
+  ADJUSTMENT       // Cân chỉnh sau khi kiểm kê
+}
+
+// ----------------------------------------------------
+// MODELS
+// ----------------------------------------------------
+
+model Restaurant {
+  id                   String   @id @default(uuid())
+  name                 String
+  tagline              String?
+  description          String?
+  logoUrl              String?
+  phone                String
+  email                String
+  taxRate              Decimal  @default(0.08)  // 8% VAT mặc định
+  serviceFeeRate       Decimal  @default(0.05)  // 5% phí phục vụ
+  depositRequiredGuest Int      @default(6)     // Đoàn từ 6 khách yêu cầu cọc
+  defaultDepositAmount Decimal  @default(200000) // 200,000 VND cọc
+  cancellationHoursLimit Int    @default(2)     // Cho phép hủy trước 2h
+  bufferTimeMinutes    Int      @default(15)    // 15 phút đệm dọn bàn giữa các lượt
+  tableHoldMinutes     Int      @default(90)    // Giữ bàn 90 phút mặc định
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  branches             Branch[]
+}
+
+model Branch {
+  id             String   @id @default(uuid())
+  restaurantId   String
+  name           String
+  code           String   @unique
+  address        String
+  phone          String
+  openTime       String   @default("08:00")
+  closeTime      String   @default("22:30")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  restaurant     Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  areas          Area[]
+  tables         RestaurantTable[]
+  reservations   Reservation[]
+  serviceSessions ServiceSession[]
+  employees      EmployeeProfile[]
+}
+
+model Area {
+  id          String   @id @default(uuid())
+  branchId    String
+  name        String   // VD: Sảnh Chính, Tầng 2, Sân Vườn, Phòng VIP 1
+  floor       Int      @default(1)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branch      Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tables      RestaurantTable[]
+}
+
+model RestaurantTable {
+  id          String      @id @default(uuid())
+  branchId    String
+  areaId      String
+  code        String      // VD: B01, VIP-01, T2-04
+  capacity    Int         @default(4)
+  status      TableStatus @default(AVAILABLE)
+  positionX   Int         @default(0) // Tọa độ hiển thị sơ đồ 2D
+  positionY   Int         @default(0)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  branch      Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  area        Area             @relation(fields: [areaId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+  serviceSessions ServiceSession[]
+
+  @@unique([branchId, code])
+}
+
+model User {
+  id                   String    @id @default(uuid())
+  email                String    @unique
+  phone                String?   @unique
+  passwordHash         String
+  fullName             String
+  role                 UserRole  @default(CUSTOMER)
+  avatarUrl            String?
+  isActive             Boolean   @default(true)
+  loyaltyPoints        Int       @default(0)
+  membershipTier       String    @default("BRONZE") // BRONZE, SILVER, GOLD, PLATINUM
+  failedLoginAttempts  Int       @default(0)
+  lockedUntil          DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  employeeProfile      EmployeeProfile?
+  reservations         Reservation[]
+  openedSessions       ServiceSession[]     @relation("SessionOpenedBy")
+  ordersCreated        Order[]              @relation("OrderCreatedBy")
+  invoicesProcessed    Invoice[]            @relation("InvoiceProcessedBy")
+  reviews              Review[]
+  loyaltyHistories     LoyaltyPointHistory[]
+  auditLogs            AuditLog[]
+  voucherUsages        VoucherUsage[]
+}
+
+model EmployeeProfile {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  branchId     String
+  employeeCode String    @unique
+  position     String    // VD: Quản lý ca, Lễ tân trưởng, Bếp trưởng
+  salary       Decimal?
+  hiredAt      DateTime  @default(now())
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch       Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  shifts       Shift[]
+}
+
+model Shift {
+  id                String          @id @default(uuid())
+  employeeProfileId String
+  shiftName         String          // Ca Sáng (08:00 - 16:00), Ca Tối (16:00 - 23:00)
+  date              DateTime
+  startTime         String
+  endTime           String
+  status            String          @default("SCHEDULED") // SCHEDULED, ACTIVE, COMPLETED, ABSENT
+  notes             String?
+  createdAt         DateTime        @default(now())
+
+  employee          EmployeeProfile @relation(fields: [employeeProfileId], references: [id], onDelete: Cascade)
+}
+
+model Reservation {
+  id               String            @id @default(uuid())
+  reservationCode  String            @unique // Mã đặt bàn: RES-202610-1234
+  branchId         String
+  tableId          String?
+  userId           String?           // Null nếu là khách vãng lai đặt
+  guestName        String
+  guestPhone       String
+  guestEmail       String?
+  guestCount       Int
+  reservationTime  DateTime          // Thời điểm đến
+  durationMinutes  Int               @default(90)
+  status           ReservationStatus @default(PENDING)
+  depositAmount    Decimal           @default(0)
+  depositPaid      Boolean           @default(false)
+  specialRequests  String?           // Ghi chú: Kỷ niệm ngày cưới, cần ghế trẻ em...
+  cancellationReason String?
+  checkedInAt      DateTime?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  branch           Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table            RestaurantTable?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  serviceSession   ServiceSession?
+  reviews          Review[]
+
+  @@index([branchId, reservationTime])
+  @@index([reservationCode])
+}
+
+model ServiceSession {
+  id             String         @id @default(uuid())
+  branchId       String
+  tableId        String
+  reservationId  String?        @unique
+  openedById     String
+  sessionToken   String         @unique @default(uuid()) // Token QR code độc nhất cho phiên
+  status         SessionStatus  @default(OPEN)
+  guestCount     Int            @default(2)
+  openedAt       DateTime       @default(now())
+  closedAt       DateTime?
+  notes          String?
+
+  branch         Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table          RestaurantTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  reservation    Reservation?    @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  openedBy       User            @relation("SessionOpenedBy", fields: [openedById], references: [id])
+  orders         Order[]
+  invoice        Invoice?
+  reviews        Review[]
+
+  @@index([tableId, status])
+}
+
+model MenuCategory {
+  id           String     @id @default(uuid())
+  name         String     // Khai vị, Món chính, Món lẩu, Tráng miệng, Đồ uống
+  slug         String     @unique
+  displayOrder Int        @default(0)
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  menuItems    MenuItem[]
+}
+
+model MenuItem {
+  id                 String           @id @default(uuid())
+  categoryId         String
+  code               String           @unique // MNU-001
+  name               String
+  description        String?
+  imageUrl           String?
+  basePrice          Decimal          // Giá bán cơ bản
+  preparationMinutes Int              @default(15) // Thời gian chuẩn bị dự kiến
+  spiceLevel         Int              @default(0)  // 0: Không cay, 1-3: Cấp độ cay
+  isVegetarian       Boolean          @default(false)
+  allergens          String?          // Đậu phộng, hải sản...
+  isFeatured         Boolean          @default(false)
+  status             String           @default("AVAILABLE") // AVAILABLE, OUT_OF_STOCK, DISCONTINUED
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  category           MenuCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants           MenuItemVariant[]
+  orderItems         OrderItem[]
+  recipeItems        RecipeItem[]
+}
+
+model MenuItemVariant {
+  id              String   @id @default(uuid())
+  menuItemId      String
+  name            String   // Nhỏ, Vừa, Lớn, Topping phô mai...
+  priceAdjustment Decimal  @default(0) // Chênh lệch giá so với giá gốc
+
+  menuItem        MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id                   String        @id @default(uuid())
+  sessionId            String
+  orderNumber          String        // ORD-001
+  status               OrderStatus   @default(PENDING)
+  createdById          String?
+  notes                String?
+  totalEstimatedAmount Decimal       @default(0)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  session              ServiceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdBy            User?          @relation("OrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  orderItems           OrderItem[]
+
+  @@index([sessionId])
+}
+
+model OrderItem {
+  id                 String          @id @default(uuid())
+  orderId            String
+  menuItemId         String
+  itemName           String          // Snapshot tên món tại thời điểm gọi
+  itemPrice          Decimal         // Snapshot giá món tại thời điểm gọi
+  quantity           Int             @default(1)
+  variantName        String?         // Size Lớn, Thêm trứng...
+  notes              String?         // Ít cay, không hành...
+  status             OrderItemStatus @default(PENDING)
+  cancelReason       String?
+  cookingStartedAt   DateTime?
+  readyAt            DateTime?
+  servedAt           DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  order              Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem           MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model Invoice {
+  id               String        @id @default(uuid())
+  sessionId        String        @unique
+  invoiceNumber    String        @unique // INV-202610-001
+  subtotal         Decimal       // Tổng tiền món
+  taxAmount        Decimal       // Thuế VAT (8%)
+  serviceFeeAmount Decimal       // Phí phục vụ (5%)
+  discountAmount   Decimal       @default(0)
+  depositDeducted  Decimal       @default(0)
+  finalAmount      Decimal       // Số tiền thực thu cuối cùng
+  status           InvoiceStatus @default(PENDING)
+  cashierId        String?
+  paymentMethod    PaymentMethod @default(CASH)
+  paidAt           DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  session          ServiceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  cashier          User?          @relation("InvoiceProcessedBy", fields: [cashierId], references: [id], onDelete: SetNull)
+  payments         Payment[]
+  voucherUsage     VoucherUsage?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  invoiceId       String
+  transactionCode String        @unique // TXN-98437298
+  amount          Decimal
+  paymentMethod   PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  idempotencyKey  String?       @unique // Khóa chống trùng lặp giao dịch
+  gatewayResponse Json?         // Phản hồi từ cổng sandbox VNPay/MoMo
+  createdAt       DateTime      @default(now())
+
+  invoice         Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+model Voucher {
+  id              String         @id @default(uuid())
+  code            String         @unique // HUONGVIET20, WELCOME50
+  description     String
+  discountPercent Int?           // VD: 15 (%)
+  discountAmount  Decimal?       // Hoặc giảm trực tiếp: 50,000 VND
+  maxDiscount     Decimal?       // Giảm tối đa: 100,000 VND
+  minOrderValue   Decimal        @default(0)
+  maxUsage        Int            @default(100)
+  usedCount       Int            @default(0)
+  startDate       DateTime
+  endDate         DateTime
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+
+  usages          VoucherUsage[]
+}
+
+model VoucherUsage {
+  id        String   @id @default(uuid())
+  voucherId String
+  invoiceId String   @unique
+  userId    String?
+  usedAt    DateTime @default(now())
+
+  voucher   Voucher  @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model Supplier {
+  id            String       @id @default(uuid())
+  name          String
+  contactPerson String?
+  phone         String
+  email         String?
+  address       String?
+  isActive      Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+
+  ingredients   Ingredient[]
+}
+
+model Ingredient {
+  id            String              @id @default(uuid())
+  code          String              @unique // ING-001
+  name          String
+  unit          String              // kg, lít, hộp, chai
+  currentStock  Decimal             @default(0)
+  minStockAlert Decimal             @default(5)
+  costPrice     Decimal             @default(0)
+  supplierId    String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  supplier      Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  recipeItems   RecipeItem[]
+  movements     InventoryMovement[]
+}
+
+model RecipeItem {
+  id             String     @id @default(uuid())
+  menuItemId     String
+  ingredientId   String
+  quantityNeeded Decimal    // Khối lượng nguyên liệu cho 1 suất món ăn
+
+  menuItem       MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  ingredient     Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, ingredientId])
+}
+
+model InventoryMovement {
+  id           String                @id @default(uuid())
+  ingredientId String
+  type         InventoryMovementType
+  quantity     Decimal               // Số lượng biến động (+ nhập, - xuất)
+  balanceAfter Decimal               // Số lượng tồn sau biến động
+  unitPrice    Decimal?              // Đơn giá tại thời điểm nhập
+  reason       String?               // Xuất bếp đơn ORD-01, Hỏng vỡ, Nhập hàng định kỳ
+  referenceId  String?               // Mã orderId hoặc receiptId
+  createdById  String?
+  createdAt    DateTime              @default(now())
+
+  ingredient   Ingredient            @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([ingredientId, createdAt])
+}
+
+model LoyaltyPointHistory {
+  id           String   @id @default(uuid())
+  userId       String
+  points       Int      // +10 hoặc -50
+  balanceAfter Int
+  type         String   // EARN, REDEEM
+  description  String
+  createdAt    DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Review {
+  id             String          @id @default(uuid())
+  userId         String?
+  reservationId  String?
+  sessionId      String?
+  rating         Int             @default(5) // 1-5 sao
+  foodRating     Int             @default(5)
+  serviceRating  Int             @default(5)
+  comment        String?
+  createdAt      DateTime        @default(now())
+
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reservation    Reservation?    @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  session        ServiceSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String?
+  title     String
+  message   String
+  type      String   // RESERVATION, KITCHEN, ORDER, INVENTORY, SYSTEM
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  userEmail String?
+  action    String   // CREATE, UPDATE, DELETE, CANCEL_ORDER, REFUND, SHIFT_CLOSE
+  entity    String   // Reservation, Order, Invoice, Table, Inventory
+  entityId  String?
+  oldValues Json?
+  newValues Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model ForecastRecord {
+  id             String   @id @default(uuid())
+  forecastDate   DateTime
+  targetMetric   String   // REVENUE, GUEST_COUNT, INGREDIENT_DEMAND
+  predictedValue Decimal
+  actualValue    Decimal?
+  mae            Decimal?
+  rmse           Decimal?
+  method         String   @default("HOLT_WINTERS") // HOLT_WINTERS, MOVING_AVERAGE
+  details        Json?    // Tham số alpha, beta, gamma, mùa vụ
+  createdAt      DateTime @default(now())
+
+  @@index([forecastDate, targetMetric])
+}
