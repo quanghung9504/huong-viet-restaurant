@@ -22,7 +22,7 @@ export class ForecastService {
   /**
    * Holt-Winters / Exponential Smoothing with Seasonality and Trend
    */
-  private computeHoltWinters(
+  public computeHoltWinters(
     series: number[],
     forecastPeriods: number = 7,
     alpha = 0.3, // Level smoothing
@@ -31,23 +31,31 @@ export class ForecastService {
     seasonLength = 7
   ) {
     const n = series.length;
+    if (n === 0) {
+      return Array.from({ length: forecastPeriods }, () => ({
+        forecast: 0,
+        trend: 0,
+      }));
+    }
+
     if (n < seasonLength) {
       // Fallback to Simple Moving Average if series is shorter than a full season
-      const avg = series.reduce((a, b) => a + b, 0) / n;
+      const sum = series.reduce((a, b) => a + b, 0);
+      const avg = n > 0 ? sum / n : 0;
       return Array.from({ length: forecastPeriods }, (_, i) => ({
-        forecast: Math.round(avg * (1 + 0.02 * i)),
+        forecast: isNaN(avg) || !isFinite(avg) ? 0 : Math.round(avg * (1 + 0.02 * i)),
         trend: 0,
       }));
     }
 
     // Initialize level and trend
-    let level = series[0];
-    let trend = (series[seasonLength - 1] - series[0]) / (seasonLength - 1);
+    let level = series[0] || 1;
+    let trend = ((series[seasonLength - 1] ?? level) - level) / (seasonLength - 1 || 1);
     const seasonals: number[] = [];
 
     // Simple seasonal indices initialization
     for (let i = 0; i < seasonLength; i++) {
-      seasonals[i] = series[i] / (level || 1);
+      seasonals[i] = series[i] / (level || 1) || 1;
     }
 
     // Step through historical observations
@@ -66,9 +74,11 @@ export class ForecastService {
     for (let m = 1; m <= forecastPeriods; m++) {
       const seasonIdx = (n + m - 1) % seasonLength;
       const f = (level + m * trend) * (seasonals[seasonIdx] || 1);
+      const safeF = isNaN(f) || !isFinite(f) ? 0 : Math.round(Math.max(0, f));
+      const safeTrend = isNaN(trend) || !isFinite(trend) ? 0 : Math.round(trend);
       forecasts.push({
-        forecast: Math.round(Math.max(0, f)),
-        trend: Math.round(trend),
+        forecast: safeF,
+        trend: safeTrend,
       });
     }
 

@@ -1,27 +1,45 @@
 import { Router } from 'express';
 import { orderController } from './order.controller.js';
-import { authenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import {
+  authenticate,
+  optionalAuthenticate,
+  requireAnyPermission,
+  requirePermissions,
+} from '../../middleware/authMiddleware.js';
 
 const router = Router();
 
-// Create order (can be called by Waiter, or Customer QR code session)
-router.post('/', orderController.createOrder);
+// Create order (Requires authenticated User: Customer or Waiter/Manager)
+router.post(
+  '/',
+  authenticate,
+  requireAnyPermission('orders.create', 'orders.create_own'),
+  orderController.createOrder
+);
 
-// Get orders by session
-router.get('/session/:sessionId', orderController.getSessionOrders);
+// Customer personal orders
+router.get(
+  '/my',
+  authenticate,
+  requirePermissions('orders.read_own'),
+  orderController.getMyOrders
+);
 
-// Kitchen operations
+// Get orders by session (Enforces BOLA check if customer)
+router.get('/session/:sessionId', optionalAuthenticate, orderController.getSessionOrders);
+
+// Kitchen operations (Chef, Manager, Waiter)
 router.get(
   '/kitchen/active',
   authenticate,
-  requireRoles('CHEF', 'MANAGER', 'WAITER'),
+  requirePermissions('kitchen.read'),
   orderController.getKitchenTickets
 );
 
 router.patch(
   '/items/:itemId/status',
   authenticate,
-  requireRoles('CHEF', 'MANAGER', 'WAITER'),
+  requirePermissions('kitchen.update_status'),
   orderController.updateItemStatus
 );
 

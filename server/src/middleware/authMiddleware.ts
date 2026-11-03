@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken, TokenPayload } from '../lib/jwt.js';
 import { UnauthorizedError, ForbiddenError } from '../lib/errors.js';
+import { hasPermission, hasAnyPermission, Permission } from '../lib/permissions.js';
 
 export interface AuthenticatedRequest extends Request {
   user?: TokenPayload;
@@ -25,13 +26,39 @@ export function authenticate(
     if (error.name === 'TokenExpiredError') {
       return next(new UnauthorizedError('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại'));
     }
-    if (error.name === 'JsonWebTokenError') {
+    if (error.name === 'JsonWebTokenError' || error.name === 'NotBeforeError') {
       return next(new UnauthorizedError('Token không hợp lệ'));
     }
     next(error);
   }
 }
 
+/**
+ * Optional authentication middleware: if bearer token is present, decode it.
+ * If not present, proceeds without setting req.user.
+ */
+export function optionalAuthenticate(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+  try {
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    req.user = decoded;
+  } catch (err) {
+    // ignore invalid optional token
+  }
+  next();
+}
+
+/**
+ * Role-based authorization
+ */
 export function requireRoles(...roles: string[]) {
   return (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
     if (!req.user) {
@@ -46,6 +73,99 @@ export function requireRoles(...roles: string[]) {
       return next(
         new ForbiddenError(
           `Bạn không có quyền thực hiện thao tác này (Yêu cầu vai trò: ${roles.join(', ')})`
+        )
+      );
+    }
+
+    next();
+  };
+}
+
+/**
+ * Fine-grained permission authorization: checks if user role has required permission
+ */
+export function requirePermissions(...permissions: Permission[]) {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return next(new UnauthorizedError('Vui lòng đăng nhập'));
+    }
+
+    if (req.user.role === 'SUPER_ADMIN') {
+      return next();
+    }
+
+    const allowed = permissions.every((p) => hasPermission(req.user!.role, p));
+    if (!allowed) {
+      return next(
+        new ForbiddenError(
+          `Bạn không có quyền thực hiện thao tác này (Yêu cầu quyền: ${permissions.join(', ')})`
+        )
+      );
+    }
+
+    next();
+  };
+}
+
+/**
+ * Fine-grained permission check for ANY of the specified permissions
+ */
+export function requireAnyPermission(...permissions: Permission[]) {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return next(new UnauthorizedError('Vui lòng đăng nhập'));
+    }
+
+    if (req.user.role === 'SUPER_ADMIN') {
+      return next();
+    }
+
+    const allowed = hasAnyPermission(req.user.role, permissions);
+    if (!allowed) {
+      return next(
+        new ForbiddenError(
+          `Bạn không có quyền thực hiện thao tác này (Yêu cầu một trong các quyền: ${permissions.join(', ')})`
+        )
+      );
+    }
+
+    next();
+  };
+}
+
+/**
+ * Branch scoping: ensures staff from Branch A cannot access/modify Branch B
+ */
+export function requireBranchScope(
+  branchExtractor?: (req: Request) => string | undefined
+): (req: AuthenticatedRequest, _res: Response, next: NextFunction) => void {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return next(new UnauthorizedError('Vui lòng đăng nhập'));
+    }
+
+    // SUPER_ADMIN has system-wide cross-branch access
+    if (req.user.role === 'SUPER_ADMIN') {
+      return next();
+    }
+
+    // Target branchId can come from custom extractor or query or body or headers
+    let targetBranchId: string | undefined;
+    if (branchExtractor) {
+      targetBranchId = branchExtractor(req);
+    } else {
+      targetBranchId =
+        (req.query?.branchId as string) ||
+        (req.body?.branchId as string) ||
+        (req.params?.branchId as string) ||
+        (req.headers['x-branch-id'] as string);
+    }
+
+    // If staff user has a designated branch and targets a different branch
+    if (req.user.branchId && targetBranchId && req.user.branchId !== targetBranchId) {
+      return next(
+        new ForbiddenError(
+          'Bạn không có quyền truy cập hoặc thao tác dữ liệu thuộc chi nhánh khác'
         )
       );
     }

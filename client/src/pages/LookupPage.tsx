@@ -12,6 +12,7 @@ export const LookupPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [confirmPhone, setConfirmPhone] = useState('');
   const [cancelSuccess, setCancelSuccess] = useState(false);
 
   const fetchLookup = async (lookupCode: string) => {
@@ -46,12 +47,14 @@ export const LookupPage: React.FC = () => {
     if (!reservation) return;
     try {
       setLoading(true);
-      await api.updateReservationStatus(reservation.id, {
-        status: 'CANCELLED',
-        cancellationReason: cancelReason || 'Khách chủ động hủy qua tra cứu trực tuyến',
-      });
+      await api.cancelLookupReservation(
+        reservation.reservationCode,
+        confirmPhone.trim(),
+        cancelReason || 'Khách chủ động hủy qua tra cứu trực tuyến'
+      );
       setCancelSuccess(true);
       setCancelModalOpen(false);
+      setConfirmPhone('');
       fetchLookup(reservation.reservationCode);
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi hủy đặt bàn');
@@ -200,11 +203,23 @@ export const LookupPage: React.FC = () => {
               <h3 className="text-lg font-bold text-stone-900 mb-2">
                 Xác Nhận Hủy Đặt Bàn?
               </h3>
-              <p className="text-xs text-stone-600 mb-4">
+              <p className="text-xs text-stone-600 mb-3">
                 Quý khách có chắc chắn muốn hủy lượt đặt bàn này? Bàn sẽ được giải phóng cho khách hàng khác trên hệ thống.
               </p>
+              <div className="mb-3">
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Số điện thoại đặt bàn (hoặc 4 số cuối để xác thực):
+                </label>
+                <input
+                  type="tel"
+                  placeholder="Nhập SĐT xác nhận..."
+                  value={confirmPhone}
+                  onChange={(e) => setConfirmPhone(e.target.value)}
+                  className="w-full h-10 px-3 text-xs rounded-xl bg-stone-50 border border-stone-200 text-stone-900 focus:outline-none focus:ring-2 focus:ring-rose-500 font-medium"
+                />
+              </div>
               <textarea
-                rows={3}
+                rows={2}
                 placeholder="Lý do hủy (bận việc đột xuất, đổi địa điểm...)"
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { HomeHeroSlideshow } from '../components/home/HomeHeroSlideshow';
 import {
   CalendarCheck,
   BookOpen,
-  QrCode,
+  UtensilsCrossed,
   Sparkles,
   Clock,
   ShieldCheck,
@@ -12,10 +14,17 @@ import {
   Flame,
   Users,
   MapPin,
+  ArrowRight,
+  Phone,
+  Mail,
+  CheckCircle2,
+  HeartHandshake,
+  QrCode,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [quickBranch, setQuickBranch] = useState('HV-Q1');
   const [quickDate, setQuickDate] = useState(
     new Date(Date.now() + 86400000).toISOString().split('T')[0]
@@ -30,143 +39,223 @@ export const HomePage: React.FC = () => {
     );
   };
 
+  const getWorkspacePath = (r?: string) => {
+    switch (r) {
+      case 'SUPER_ADMIN': return '/super-admin';
+      case 'MANAGER': case 'ADMIN': case 'RESTAURANT_MANAGER': return '/admin';
+      case 'RECEPTIONIST': return '/reception';
+      case 'WAITER': return '/waiter';
+      case 'CHEF': case 'KITCHEN_STAFF': return '/kitchen';
+      case 'CASHIER': return '/cashier';
+      case 'INVENTORY_MANAGER': case 'INVENTORY_STAFF': return '/inventory';
+      default: return '/customer';
+    }
+  };
+
   return (
-    <div className="min-h-screen">
-      {/* HERO SECTION */}
-      <section className="relative min-h-[640px] lg:min-h-[720px] flex items-center justify-center overflow-hidden bg-stone-950 text-white">
-        {/* Background Image with culinary ambiance */}
-        <div className="absolute inset-0 z-0">
-          <img
-            src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=2000&q=80"
-            alt="Nhà hàng Hương Việt"
-            className="w-full h-full object-cover object-center opacity-40 scale-105 transform hover:scale-100 transition-transform duration-1000"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/60 to-transparent" />
+    <div className="min-h-screen bg-stone-50 text-stone-900">
+      {/* 1. SLIDESHOW GIỚI THIỆU NHÀ HÀNG (10 Ảnh - 2.000ms chuyển mượt mà) */}
+      <HomeHeroSlideshow />
+
+      {/* Authenticated Role Shortcut Strip */}
+      {user && (
+        <div className="bg-stone-900 border-b border-amber-900/40 py-3 px-4">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-sm text-stone-300">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-amber-400" />
+              <span>
+                Xin chào: <strong className="text-white">{user.fullName || user.email}</strong>
+              </span>
+            </div>
+            <Link
+              to={getWorkspacePath(user.role)}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-medium text-xs shadow transition-colors"
+            >
+              <span>Vào không gian {user.role === 'CUSTOMER' ? 'Khách hàng' : 'Nghiệp vụ'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
+      )}
 
-        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-500/20 border border-brand-500/40 text-brand-300 text-xs font-semibold uppercase tracking-wider mb-6 backdrop-blur">
-            <Sparkles className="w-3.5 h-3.5 text-brand-400" />
-            Nhà Hàng Ẩm Thực Cao Cấp • Chuẩn 5 Sao
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-bold font-display tracking-tight text-white mb-6 leading-tight">
-            Tinh Hoa Ẩm Thực <br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 via-amber-300 to-orange-400">
-              Truyền Thống & Đương Đại
-            </span>
-          </h1>
-
-          <p className="max-w-2xl mx-auto text-base sm:text-lg text-stone-300 mb-10 leading-relaxed font-light">
-            Chào đón quý khách đến với Hương Việt — nơi từng hương vị bản địa được nâng tầm nghệ thuật ẩm thực. Đặt bàn trực tuyến nhanh chóng, quản lý theo thời gian thực và tận hưởng trải nghiệm khó quên.
-          </p>
-
-          {/* Action Buttons */}
-          <div className="flex flex-wrap items-center justify-center gap-4 mb-14">
-            <Link
-              to="/reservation"
-              className="px-8 py-4 rounded-xl bg-gradient-to-r from-brand-600 to-amber-600 hover:from-brand-500 hover:to-amber-500 text-white font-semibold text-base shadow-lg shadow-brand-600/30 hover:shadow-brand-600/50 hover:-translate-y-0.5 transition-all flex items-center gap-2"
-            >
-              <CalendarCheck className="w-5 h-5" />
-              Đặt Bàn Giữ Chỗ Ngay
-            </Link>
-            <Link
-              to="/menu"
-              className="px-8 py-4 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-base border border-white/20 backdrop-blur hover:-translate-y-0.5 transition-all flex items-center gap-2"
-            >
-              <BookOpen className="w-5 h-5" />
-              Khám Phá Thực Đơn
-            </Link>
-            <Link
-              to="/qr-order"
-              className="px-6 py-4 rounded-xl bg-stone-900/80 hover:bg-stone-800 text-amber-300 font-semibold text-base border border-amber-500/30 backdrop-blur transition-all flex items-center gap-2"
-            >
-              <QrCode className="w-5 h-5" />
-              QR Gọi Món Tại Bàn
-            </Link>
-          </div>
-
-          {/* Quick Booking Strip */}
-          <div className="max-w-4xl mx-auto bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 shadow-2xl text-stone-900 border border-white/40">
-            <form onSubmit={handleQuickBook} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1 text-left">
-                  Chi Nhánh
-                </label>
-                <select
-                  value={quickBranch}
-                  onChange={(e) => setQuickBranch(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-lg bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="HV-Q1">Hương Việt - Quận 1 (TP.HCM)</option>
-                </select>
+      {/* 2. GIỚI THIỆU NGẮN VỀ HƯƠNG VIỆT */}
+      <section className="py-16 bg-white border-b border-stone-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold uppercase tracking-wider mb-4">
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                Về Chúng Tôi • Tinh Hoa Ẩm Thực
               </div>
+              <h2 className="text-3xl sm:text-4xl font-bold font-display text-stone-900 mb-6 leading-tight">
+                Hương Việt — Trọn Vị Ẩm Thực Việt, Đậm Tình Sum Họp
+              </h2>
+              <p className="text-stone-600 text-base leading-relaxed mb-6 font-light">
+                Ra đời với sứ mệnh gìn giữ và tôn vinh những giá trị ẩm thực truyền thống Việt Nam, 
+                nhà hàng <strong>Hương Việt</strong> chọn lọc những nguyên liệu tươi ngon nhất từ các 
+                vùng miền để kiến tạo nên những món ăn đậm đà bản sắc nhưng được trình bày theo phong 
+                cách hiện đại, sang trọng chuẩn mực 5 sao.
+              </p>
+              <div className="grid grid-cols-2 gap-4 mb-8">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-brand-600 mt-0.5 shrink-0" />
+                  <div>
+                    <h4 className="font-semibold text-stone-900 text-sm">100% Tươi Sạch</h4>
+                    <p className="text-xs text-stone-500">Nguyên liệu nhập mới trong ngày từ trang trại hữu cơ</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-brand-600 mt-0.5 shrink-0" />
+                  <div>
+                    <h4 className="font-semibold text-stone-900 text-sm">Nghệ Nhân Ẩm Thực</h4>
+                    <p className="text-xs text-stone-500">Bếp trưởng hơn 20 năm kinh nghiệm ẩm thực 3 miền</p>
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <Link
+                  to="/reservation"
+                  className="px-6 py-3 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm rounded-xl shadow-md transition-all flex items-center gap-2"
+                >
+                  <CalendarCheck className="w-4 h-4" />
+                  Đặt Bàn Ngay
+                </Link>
+                <Link
+                  to="/menu"
+                  className="px-6 py-3 bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm rounded-xl transition-all flex items-center gap-2"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  Khám Phá Thực Đơn
+                </Link>
+              </div>
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1 text-left">
-                  Ngày Đến
-                </label>
-                <input
-                  type="date"
-                  value={quickDate}
-                  min={new Date().toISOString().split('T')[0]}
-                  onChange={(e) => setQuickDate(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-lg bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            <div className="relative">
+              <div className="aspect-[4/3] rounded-2xl overflow-hidden shadow-2xl border-4 border-white">
+                <img
+                  src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1000&q=80"
+                  alt="Không gian nhà hàng Hương Việt"
+                  className="w-full h-full object-cover hover:scale-105 transition-transform duration-700"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1 text-left">
-                  Khung Giờ
-                </label>
-                <select
-                  value={quickTime}
-                  onChange={(e) => setQuickTime(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-lg bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="11:30">11:30 (Trưa)</option>
-                  <option value="12:00">12:00 (Trưa)</option>
-                  <option value="12:30">12:30 (Trưa)</option>
-                  <option value="18:00">18:00 (Tối)</option>
-                  <option value="18:30">18:30 (Tối)</option>
-                  <option value="19:00">19:00 (Tối)</option>
-                  <option value="19:30">19:30 (Tối)</option>
-                  <option value="20:00">20:00 (Tối)</option>
-                </select>
+              <div className="absolute -bottom-6 -left-6 bg-stone-900 text-white p-5 rounded-2xl shadow-xl border border-stone-800 max-w-xs hidden sm:block">
+                <div className="flex items-center gap-3 mb-2">
+                  <Award className="w-6 h-6 text-amber-400" />
+                  <span className="font-bold text-sm">Chứng Nhận Chất Lượng</span>
+                </div>
+                <p className="text-xs text-stone-400">
+                  Top 10 Nhà hàng Ẩm thực Việt Nam được thực khách yêu thích nhất 2026.
+                </p>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-600 mb-1 text-left">
-                  Số Lượng Khách
-                </label>
-                <select
-                  value={quickGuests}
-                  onChange={(e) => setQuickGuests(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-lg bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="2">2 Khách (Bàn Đôi)</option>
-                  <option value="4">4 Khách (Gia đình)</option>
-                  <option value="6">6 Khách (Nhóm bạn)</option>
-                  <option value="8">8 Khách (Tiệc đoàn)</option>
-                  <option value="12">12 Khách (Phòng VIP)</option>
-                </select>
-              </div>
-
-              <div>
-                <button
-                  type="submit"
-                  className="w-full h-11 px-4 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm rounded-lg shadow-md transition-all flex items-center justify-center gap-1.5"
-                >
-                  Tìm Bàn Trống
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* THREE SPECIAL SPACES */}
+      {/* 3. DANH MỤC & MÓN ĂN NỔI BẬT (Lọc bỏ ITEM-*) */}
+      <section className="py-20 bg-stone-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
+            <div>
+              <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
+                Món Ngon Tuyển Chọn
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-bold font-display text-stone-900">
+                Thực Đơn Trứ Danh Tại Hương Việt
+              </h2>
+            </div>
+            <Link
+              to="/menu"
+              className="mt-4 md:mt-0 text-sm font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1.5"
+            >
+              Xem tất cả món ăn trong thực đơn
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
+              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
+                <img
+                  src="https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=500&q=80"
+                  alt="Lẩu Cua Đồng"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+                <span className="absolute top-2 right-2 bg-brand-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <Flame className="w-3 h-3" /> Món Nổi Bật
+                </span>
+              </div>
+              <h4 className="font-bold text-base text-stone-900 mb-1">Lẩu Cua Đồng Bắp Bò</h4>
+              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
+                Riêu cua giã tay thơm lừng kết hợp bắp hoa bò Úc và mớ rau quê dân dã.
+              </p>
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <span className="text-brand-600 font-bold text-base">395.000đ</span>
+                <span className="text-[11px] text-stone-400">20 phút</span>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
+              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
+                <img
+                  src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80"
+                  alt="Bò Wagyu Nướng Ống Tre"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+                <span className="absolute top-2 right-2 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <Flame className="w-3 h-3" /> Đặc Sản
+                </span>
+              </div>
+              <h4 className="font-bold text-base text-stone-900 mb-1">Bò Wagyu Nướng Ống Tre</h4>
+              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
+                Bò vân mỡ mềm tan thơm hương khói tre tự nhiên ăn kèm muối kiến vàng Phú Yên.
+              </p>
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <span className="text-brand-600 font-bold text-base">320.000đ</span>
+                <span className="text-[11px] text-stone-400">18 phút</span>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
+              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
+                <img
+                  src="https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=500&q=80"
+                  alt="Cá Bống Kho Tộ"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+              </div>
+              <h4 className="font-bold text-base text-stone-900 mb-1">Cá Bống Kho Tộ Niêu Đất</h4>
+              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
+                Kho liu riu bằng nồi đất nung theo công thức miền Tây đậm đà mật thốt nốt.
+              </p>
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <span className="text-brand-600 font-bold text-base">165.000đ</span>
+                <span className="text-[11px] text-stone-400">20 phút</span>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
+              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
+                <img
+                  src="https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80"
+                  alt="Trà Sen Vàng"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                />
+              </div>
+              <h4 className="font-bold text-base text-stone-900 mb-1">Trà Sen Vàng Long Nhãn</h4>
+              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
+                Trà ô long ướp hoa sen thanh mát phối hợp hạt sen bùi ngọt và long nhãn.
+              </p>
+              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                <span className="text-brand-600 font-bold text-base">55.000đ</span>
+                <span className="text-[11px] text-stone-400">5 phút</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. KHÔNG GIAN NHÀ HÀNG: TRONG NHÀ, SÂN VƯỜN & PHÒNG VIP */}
       <section className="py-20 bg-stone-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
@@ -182,7 +271,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {/* Card 1 */}
+            {/* Card 1: Trong nhà */}
             <div className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all group">
               <div className="h-56 overflow-hidden relative">
                 <img
@@ -207,7 +296,7 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Card 2 */}
+            {/* Card 2: Sân vườn */}
             <div className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all group">
               <div className="h-56 overflow-hidden relative">
                 <img
@@ -232,7 +321,7 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
 
-            {/* Card 3 */}
+            {/* Card 3: Phòng VIP */}
             <div className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all group">
               <div className="h-56 overflow-hidden relative">
                 <img
@@ -260,148 +349,208 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* SIGNATURE DISHES TEASER */}
-      <section className="py-20 bg-white">
+      {/* 5. CÁC TIỆN ÍCH HOẶC DỊCH VỤ ĐẶT BÀN */}
+      <section className="py-16 bg-white border-y border-stone-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
-            <div>
-              <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
-                Món Ngon Tuyển Chọn
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold font-display text-stone-900">
-                Thực Đơn Trứ Danh Tại Hương Việt
-              </h2>
-            </div>
-            <Link
-              to="/menu"
-              className="mt-4 md:mt-0 text-sm font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1.5"
-            >
-              Xem tất cả món ăn trong thực đơn
-              <ChevronRight className="w-4 h-4" />
-            </Link>
+          <div className="text-center max-w-2xl mx-auto mb-12">
+            <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
+              Dịch Vụ Chu Đáo
+            </span>
+            <h2 className="text-3xl font-bold font-display text-stone-900">
+              Tiện Ích Vượt Trội Dành Cho Thực Khách
+            </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=500&q=80"
-                  alt="Lẩu Cua Đồng"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
-                <span className="absolute top-2 right-2 bg-brand-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Flame className="w-3 h-3" /> Món Nổi Bật
-                </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
+              <div className="w-12 h-12 rounded-xl bg-brand-100 text-brand-600 mx-auto mb-4 flex items-center justify-center">
+                <Clock className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Lẩu Cua Đồng Bắp Bò</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Riêu cua giã tay thơm lừng kết hợp bắp hoa bò Úc và mớ rau quê dân dã.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-200">
-                <span className="text-brand-600 font-bold text-base">395.000đ</span>
-                <span className="text-[11px] text-stone-400">20 phút</span>
-              </div>
+              <h4 className="font-bold text-stone-900 text-base mb-2">Xác Nhận Tức Thì</h4>
+              <p className="text-xs text-stone-500">Giữ chỗ online trong vòng 60 giây, nhận tin nhắn xác nhận tự động.</p>
             </div>
 
-            <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80"
-                  alt="Bò Wagyu Nướng Ống Tre"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
-                <span className="absolute top-2 right-2 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Flame className="w-3 h-3" /> Đặc Sản
-                </span>
+            <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
+              <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-600 mx-auto mb-4 flex items-center justify-center">
+                <QrCode className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Bò Wagyu Nướng Ống Tre</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Bò vân mỡ mềm tan thơm hương khói tre tự nhiên ăn kèm muối kiến vàng.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-200">
-                <span className="text-brand-600 font-bold text-base">320.000đ</span>
-                <span className="text-[11px] text-stone-400">18 phút</span>
-              </div>
+              <h4 className="font-bold text-stone-900 text-base mb-2">Gọi Món Bằng QR</h4>
+              <p className="text-xs text-stone-500">Xem thực đơn sinh động và gọi món ngay tại bàn không cần chờ đợi.</p>
             </div>
 
-            <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=500&q=80"
-                  alt="Cá Bống Kho Tộ"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
+            <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
+              <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-600 mx-auto mb-4 flex items-center justify-center">
+                <ShieldCheck className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Cá Bống Kho Tộ Niêu Đất</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Kho liu riu bằng nồi đất nung theo công thức miền Tây đậm đà mật thốt nốt.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-200">
-                <span className="text-brand-600 font-bold text-base">165.000đ</span>
-                <span className="text-[11px] text-stone-400">20 phút</span>
-              </div>
+              <h4 className="font-bold text-stone-900 text-base mb-2">Thanh Toán An Toàn</h4>
+              <p className="text-xs text-stone-500">Đa dạng phương thức chuyển khoản, tiền mặt, thẻ, minh bạch hóa đơn.</p>
             </div>
 
-            <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80"
-                  alt="Trà Sen Vàng"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
+            <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
+              <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-600 mx-auto mb-4 flex items-center justify-center">
+                <HeartHandshake className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Trà Sen Vàng Long Nhãn</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Trà ô long ướp hoa sen thanh mát phối hợp hạt sen bùi ngọt và long nhãn.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-200">
-                <span className="text-brand-600 font-bold text-base">55.000đ</span>
-                <span className="text-[11px] text-stone-400">5 phút</span>
-              </div>
+              <h4 className="font-bold text-stone-900 text-base mb-2">Chăm Sóc Tận Tâm</h4>
+              <p className="text-xs text-stone-500">Đội ngũ phục vụ chuyên nghiệp, hỗ trợ trang trí tiệc sinh nhật, kỷ niệm.</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* WHY CHOOSE US STATS */}
-      <section className="py-16 bg-stone-900 text-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            <div>
-              <div className="text-3xl sm:text-4xl font-bold font-display text-brand-400 mb-2">
-                100%
+      {/* 6. KHU VỰC KÊU GỌI ĐẶT BÀN (FORM ĐẶT BÀN NHANH) */}
+      <section className="py-20 bg-gradient-to-br from-stone-950 via-stone-900 to-amber-950 text-white relative overflow-hidden">
+        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:16px_16px]" />
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="text-center mb-10">
+            <span className="text-xs font-bold text-amber-400 uppercase tracking-widest block mb-2">
+              Đặt Bàn Trực Tuyến
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-bold font-display text-white mb-4">
+              Sẵn Sàng Cho Bữa Tiệc Ẩm Thực Tinh Hoa
+            </h2>
+            <p className="text-stone-300 text-sm max-w-xl mx-auto">
+              Đặt bàn trước để được ưu tiên sắp xếp vị trí ngắm cảnh đẹp nhất và phục vụ chu đáo nhất.
+            </p>
+          </div>
+
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-6 sm:p-8 shadow-2xl text-stone-900 border border-white/20">
+            <form onSubmit={handleQuickBook} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                  Chi Nhánh
+                </label>
+                <select
+                  value={quickBranch}
+                  onChange={(e) => setQuickBranch(e.target.value)}
+                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                >
+                  <option value="HV-Q1">Hương Việt - Quận 1 (TP.HCM)</option>
+                </select>
               </div>
-              <div className="text-xs sm:text-sm text-stone-300 font-medium">
-                Nguyên Liệu Hữu Cơ
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                  Ngày Đến
+                </label>
+                <input
+                  type="date"
+                  value={quickDate}
+                  min={new Date().toISOString().split('T')[0]}
+                  onChange={(e) => setQuickDate(e.target.value)}
+                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
               </div>
-            </div>
-            <div>
-              <div className="text-3xl sm:text-4xl font-bold font-display text-brand-400 mb-2">
-                &lt; 60s
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                  Khung Giờ
+                </label>
+                <select
+                  value={quickTime}
+                  onChange={(e) => setQuickTime(e.target.value)}
+                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                >
+                  <option value="11:30">11:30 (Trưa)</option>
+                  <option value="12:00">12:00 (Trưa)</option>
+                  <option value="12:30">12:30 (Trưa)</option>
+                  <option value="18:00">18:00 (Tối)</option>
+                  <option value="18:30">18:30 (Tối)</option>
+                  <option value="19:00">19:00 (Tối)</option>
+                  <option value="19:30">19:30 (Tối)</option>
+                  <option value="20:00">20:00 (Tối)</option>
+                </select>
               </div>
-              <div className="text-xs sm:text-sm text-stone-300 font-medium">
-                Xác Nhận Giữ Bàn Tức Thì
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                  Số Lượng Khách
+                </label>
+                <select
+                  value={quickGuests}
+                  onChange={(e) => setQuickGuests(e.target.value)}
+                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                >
+                  <option value="2">2 Khách (Bàn Đôi)</option>
+                  <option value="4">4 Khách (Gia đình)</option>
+                  <option value="6">6 Khách (Nhóm bạn)</option>
+                  <option value="8">8 Khách (Tiệc đoàn)</option>
+                  <option value="12">12 Khách (Phòng VIP)</option>
+                </select>
               </div>
-            </div>
-            <div>
-              <div className="text-3xl sm:text-4xl font-bold font-display text-brand-400 mb-2">
-                50+
+
+              <div>
+                <button
+                  type="submit"
+                  className="w-full h-11 px-4 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                >
+                  Tìm Bàn Trống
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-              <div className="text-xs sm:text-sm text-stone-300 font-medium">
-                Món Ẩm Thực Tinh Hoa
-              </div>
-            </div>
-            <div>
-              <div className="text-3xl sm:text-4xl font-bold font-display text-brand-400 mb-2">
-                4.9 / 5.0
-              </div>
-              <div className="text-xs sm:text-sm text-stone-300 font-medium">
-                Hài Lòng Từ Hơn 10.000 Khách Hàng
-              </div>
-            </div>
+            </form>
           </div>
         </div>
       </section>
+
+      {/* 7. FOOTER CHỨA THÔNG TIN LIÊN HỆ THỰC TẾ */}
+      <footer className="bg-stone-900 text-stone-400 py-12 border-t border-stone-800 text-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div>
+            <h3 className="text-white font-display text-lg font-bold mb-3">
+              Hương Việt — Ẩm Thực Tinh Hoa
+            </h3>
+            <p className="text-xs text-stone-400 leading-relaxed mb-4">
+              Không gian ẩm thực truyền thống kết hợp chuẩn mực dịch vụ đương đại. Trọn vị quê hương, ấm tình sum vầy.
+            </p>
+            <div className="text-xs text-stone-500">
+              © 2026 Nhà hàng Hương Việt. Bản quyền được bảo lưu.
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-white font-semibold text-sm mb-3">Thông Tin Liên Hệ</h4>
+            <ul className="space-y-2 text-xs">
+              <li className="flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>Số 123 Đường Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Phone className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>Hotline Đặt Bàn: 1900 6868 - (028) 3822 6868</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-amber-500 shrink-0" />
+                <span>Email: lienhe@huongvietrestaurant.vn</span>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-white font-semibold text-sm mb-3">Thời Gian Hoạt Động</h4>
+            <p className="text-xs text-stone-400 mb-2">
+              Thứ Hai — Chủ Nhật: <strong>10:00 — 22:30</strong>
+            </p>
+            <p className="text-xs text-stone-500 mb-4">
+              (Bao gồm các ngày lễ và Tết nguyên đán)
+            </p>
+            <div className="flex gap-3">
+              <Link
+                to="/reservation"
+                className="text-xs font-semibold text-amber-400 hover:text-amber-300 underline"
+              >
+                Đặt bàn giữ chỗ
+              </Link>
+              <span>•</span>
+              <Link
+                to="/menu"
+                className="text-xs font-semibold text-amber-400 hover:text-amber-300 underline"
+              >
+                Xem thực đơn
+              </Link>
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };

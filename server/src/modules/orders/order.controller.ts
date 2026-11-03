@@ -6,8 +6,11 @@ export class OrderController {
   async createOrder(req: Request, res: Response, next: NextFunction) {
     try {
       const authUser = (req as AuthenticatedRequest).user;
+      const idempotencyKey =
+        (req.body.idempotencyKey || req.headers['idempotency-key']) as string | undefined;
       const order = await orderService.createOrder({
         ...req.body,
+        idempotencyKey,
         createdById: authUser?.userId,
       });
       res.status(201).json({
@@ -23,7 +26,17 @@ export class OrderController {
   async getSessionOrders(req: Request, res: Response, next: NextFunction) {
     try {
       const { sessionId } = req.params;
-      const orders = await orderService.getSessionOrders(sessionId);
+      const authUser = (req as AuthenticatedRequest).user;
+      const orders = await orderService.getSessionOrders(sessionId, authUser);
+      res.json({ success: true, data: orders });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getMyOrders(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const orders = await orderService.getUserOrders(req.user!.userId);
       res.json({ success: true, data: orders });
     } catch (error) {
       next(error);

@@ -18,6 +18,8 @@
     "test:server": "npm run test --workspace=server",
     "db:generate": "npm run db:generate --workspace=server",
     "db:migrate": "npm run db:migrate --workspace=server",
+    "db:migrate:deploy": "npm run db:migrate:deploy --workspace=server",
+    "db:migrate:status": "npm run db:migrate:status --workspace=server",
     "db:seed": "npm run db:seed --workspace=server",
     "lint": "npm run lint --workspaces --if-present"
   },

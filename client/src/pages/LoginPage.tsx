@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
   UtensilsCrossed,
   Lock,
@@ -13,25 +13,37 @@ import {
   Users,
   LayoutDashboard,
   AlertCircle,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
-import { api, setToken, setCurrentUser } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { getDefaultLandingPage, canRoleAccessRoute } from '../config/navigationConfig';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@huongviet.com');
-  const [password, setPassword] = useState('Admin@123456');
+  const location = useLocation();
+  const { login } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+
+  const queryParams = new URLSearchParams(location.search);
+  const redirectParam = queryParams.get('redirect');
+  const messageParam = queryParams.get('message');
+  const [errorMsg, setErrorMsg] = useState<string>(
+    messageParam || (location.state as any)?.message || ''
+  );
 
   const demoAccounts = [
-    { role: 'Admin Quản Trị', email: 'admin@huongviet.com', icon: LayoutDashboard, desc: 'Toàn quyền hệ thống', target: '/admin' },
-    { role: 'Quản Lý Nhà Hàng', email: 'quanly@huongviet.com', icon: Users, desc: 'Báo cáo & Giám sát', target: '/admin' },
+    { role: 'Super Admin', email: 'admin@huongviet.com', icon: ShieldCheck, desc: 'Quản trị hệ thống & toàn chi nhánh', target: '/super-admin' },
+    { role: 'Quản Lý Nhà Hàng', email: 'quanly@huongviet.com', icon: LayoutDashboard, desc: 'Báo cáo & Giám sát chi nhánh', target: '/admin' },
     { role: 'Lễ Tân Tiếp Đón', email: 'letan@huongviet.com', icon: UserCheck, desc: 'Sơ đồ bàn & Đặt bàn', target: '/reception' },
     { role: 'Bồi Bàn Phục Vụ', email: 'phucvu@huongviet.com', icon: Users, desc: 'Mở bàn & Gọi món', target: '/waiter' },
     { role: 'Bếp Trưởng (KDS)', email: 'bep@huongviet.com', icon: ChefHat, desc: 'Màn hình chế biến', target: '/kitchen' },
     { role: 'Thu Ngân POS', email: 'thungan@huongviet.com', icon: Receipt, desc: 'Hóa đơn & Tính tiền', target: '/cashier' },
     { role: 'Quản Lý Kho', email: 'kho@huongviet.com', icon: Boxes, desc: 'Tồn kho & Thẻ kho', target: '/inventory' },
-    { role: 'Khách Hàng', email: 'khachhang@gmail.com', icon: UtensilsCrossed, desc: 'Đặt bàn & Xem menu', target: '/reservation' },
+    { role: 'Khách Hàng', email: 'khachhang@gmail.com', icon: UtensilsCrossed, desc: 'Lịch sử đặt bàn & Đơn món', target: '/customer' },
   ];
 
   const handleSelectDemo = (accEmail: string) => {
@@ -44,19 +56,19 @@ export const LoginPage: React.FC = () => {
     setErrorMsg('');
     try {
       setLoading(true);
-      const res = await api.login({ email, password });
-      setToken(res.token);
-      setCurrentUser(res.user);
+      const user = await login({ email, password });
 
-      // Route according to role
-      const role = res.user.role;
-      if (role === 'SUPER_ADMIN' || role === 'MANAGER') navigate('/admin');
-      else if (role === 'RECEPTIONIST') navigate('/reception');
-      else if (role === 'WAITER') navigate('/waiter');
-      else if (role === 'CHEF') navigate('/kitchen');
-      else if (role === 'CASHIER') navigate('/cashier');
-      else if (role === 'INVENTORY_MANAGER') navigate('/inventory');
-      else navigate('/');
+      // Nếu có redirectParam hoặc stateFrom, kiểm tra xem role có được phép truy cập không
+      const rawTarget = redirectParam || (location.state as any)?.from;
+      const targetPath = typeof rawTarget === 'string' ? rawTarget : rawTarget?.pathname;
+
+      if (targetPath && canRoleAccessRoute(user.role, targetPath)) {
+        navigate(targetPath);
+        return;
+      }
+
+      // Điều hướng chuẩn về trang đích chính của vai trò
+      navigate(getDefaultLandingPage(user.role));
     } catch (err: any) {
       setErrorMsg(err.message || 'Email hoặc mật khẩu không chính xác');
     } finally {
@@ -101,6 +113,7 @@ export const LoginPage: React.FC = () => {
                   <input
                     type="email"
                     required
+                    placeholder="nhap.email@huongviet.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full h-11 pl-10 pr-3 rounded-xl bg-stone-50 border border-stone-200 text-stone-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
@@ -115,12 +128,21 @@ export const LoginPage: React.FC = () => {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
+                    placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-11 pl-10 pr-3 rounded-xl bg-stone-50 border border-stone-200 text-stone-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
+                    className="w-full h-11 pl-10 pr-10 rounded-xl bg-stone-50 border border-stone-200 text-stone-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#a3481e] font-mono"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-3 text-stone-400 hover:text-stone-600 focus:outline-none"
+                    title={showPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 

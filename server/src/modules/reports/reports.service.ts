@@ -3,7 +3,7 @@ import { inMemoryDB } from '../../lib/mockData.js';
 import { logger } from '../../lib/logger.js';
 
 export class ReportsService {
-  async getDashboardSummary() {
+  async getDashboardSummary(branchId?: string) {
     let totalRevenue = 0;
     let orderCount = inMemoryDB.orders.length;
     let reservationCount = inMemoryDB.reservations.length;
@@ -12,14 +12,25 @@ export class ReportsService {
 
     try {
       const invoices = await prisma.invoice.findMany({
-        where: { status: 'PAID' },
+        where: {
+          status: 'PAID',
+          ...(branchId && { session: { branchId } }),
+        },
       });
       if (invoices.length > 0) {
         totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.finalAmount), 0);
-        orderCount = await prisma.order.count();
-        reservationCount = await prisma.reservation.count();
-        activeTablesCount = await prisma.restaurantTable.count({ where: { status: 'OCCUPIED' } });
-        totalTablesCount = await prisma.restaurantTable.count();
+        orderCount = await prisma.order.count({
+          where: branchId ? { session: { branchId } } : {},
+        });
+        reservationCount = await prisma.reservation.count({
+          where: branchId ? { branchId } : {},
+        });
+        activeTablesCount = await prisma.restaurantTable.count({
+          where: { status: 'OCCUPIED', ...(branchId && { branchId }) },
+        });
+        totalTablesCount = await prisma.restaurantTable.count({
+          where: branchId ? { branchId } : {},
+        });
       }
     } catch (err) {
       logger.warn('Prisma dashboard summary fallback: ' + err);
@@ -67,8 +78,8 @@ export class ReportsService {
     };
   }
 
-  async exportRevenueCSV(): Promise<string> {
-    const data = await this.getDashboardSummary();
+  async exportRevenueCSV(branchId?: string): Promise<string> {
+    const data = await this.getDashboardSummary(branchId);
     const rows = ['Ngày,Doanh thu (VND),Số đơn hàng,Số khách phục vụ'];
     for (const item of data.revenueHistory) {
       rows.push(`${item.date},${item.revenue},${item.orders},${item.guests}`);

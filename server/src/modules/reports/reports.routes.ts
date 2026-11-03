@@ -1,20 +1,20 @@
 import { Router } from 'express';
 import { reportsController } from './reports.controller.js';
-import { authenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import { authenticate, requirePermissions } from '../../middleware/authMiddleware.js';
 
 const router = Router();
 
 router.get(
   '/summary',
   authenticate,
-  requireRoles('MANAGER', 'SUPER_ADMIN'),
+  requirePermissions('reports.read'),
   reportsController.getDashboardSummary
 );
 
 router.get(
   '/export-csv',
   authenticate,
-  requireRoles('MANAGER', 'SUPER_ADMIN'),
+  requirePermissions('reports.export'),
   reportsController.exportCSV
 );
 

@@ -1,239 +1,843 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
-  Flame,
-  Leaf,
-  Clock,
-  AlertTriangle,
   CalendarCheck,
-  QrCode,
-  Tag,
+  Sparkles,
+  ChevronRight,
+  Filter,
+  UtensilsCrossed,
 } from 'lucide-react';
 import { api } from '../services/api';
-import { MenuItem, MenuCategory } from '../types';
+
+// Fallback image when remote image fails to load
+const FALLBACK_DISH_IMG = 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80';
+
+// 10 Danh mục món ăn Hương Việt
+export const MENU_CATEGORIES = [
+  { id: 'all', name: 'Tất cả thực đơn' },
+  { id: 'mon-lau', name: 'Món lẩu' },
+  { id: 'mon-lau-lon', name: 'Món lẩu lớn' },
+  { id: 'rau-goi', name: 'Rau - Gỏi bốn mùa' },
+  { id: 'dac-san', name: 'Món đặc sản' },
+  { id: 'lai-rai', name: 'Món lai rai' },
+  { id: 'thuy-hai-san', name: 'Món thủy hải sản' },
+  { id: 'com-mi-hen', name: 'Món cơm - mì - hến' },
+  { id: 'mon-chay', name: 'Món chay' },
+  { id: 'thuc-uong', name: 'Thức uống và Tráng miệng' },
+  { id: 'dat-truoc', name: 'Món đặt trước' },
+];
+
+// Đúng 5 món cho mỗi danh mục (10 danh mục x 5 món = 50 món chuẩn vị)
+export const CULINARY_50_DISHES = [
+  // 1. Món lẩu (mon-lau) - 5 món
+  {
+    id: 'lau-rieu-cua',
+    code: 'LAU-02',
+    name: 'Lẩu riêu cua hải sản',
+    description: 'Nước dùng riêu cua béo ngọt thanh mát kèm tôm sú tươi, mực lá, nghêu và rau ghém.',
+    price: 355000,
+    unit: 'nồi',
+    category: 'mon-lau',
+    imageUrl: 'https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'lau-ga-la-e',
+    code: 'LAU-03',
+    name: 'Lẩu gà lá é Tao Ngộ',
+    description: 'Thịt gà ta thả vườn dai ngọt nấu cùng nấm bào ngư, măng le và lá é thơm cay nồng nàn.',
+    price: 285000,
+    unit: 'nồi',
+    category: 'mon-lau',
+    imageUrl: 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'lau-nam-chim-cau',
+    code: 'LAU-04',
+    name: 'Lẩu nấm chim câu dưỡng sinh',
+    description: 'Nước hầm sâm quy táo đỏ thơm thanh tao kết hợp bồ câu non và 8 loại nấm quý.',
+    price: 365000,
+    unit: 'nồi',
+    category: 'mon-lau',
+    imageUrl: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'lau-mam-mientay',
+    code: 'LAU-05',
+    name: 'Lẩu mắm miền Tây sắc màu',
+    description: 'Đậm đà mắm cá linh cá sặc trứ danh ăn kèm cá hú, thịt ba chỉ, cà tím và 12 loại rau đồng.',
+    price: 345000,
+    unit: 'nồi',
+    category: 'mon-lau',
+    imageUrl: 'https://images.unsplash.com/photo-1541832676-9b763b0239ab?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'lau-thai-tom-cang',
+    code: 'LAU-06',
+    name: 'Lẩu Thái chua cay tôm càng xanh',
+    description: 'Nước dùng tomyum cốt dừa béo cay thơm ngậy lá chanh kaffir cùng tôm càng tươi rói.',
+    price: 380000,
+    unit: 'nồi',
+    category: 'mon-lau',
+    imageUrl: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 2. Món lẩu lớn (mon-lau-lon) - 5 món
+  {
+    id: 'lau-cua-dong-lon',
+    code: 'LAU-01',
+    name: 'Lẩu Cua Đồng Bắp Bò Hoa (Nồi Lớn)',
+    description: 'Nồi lẩu lớn cho bàn 6-8 người ngập riêu cua giã tay, bắp bò Úc và mớ rau quê.',
+    price: 495000,
+    unit: 'nồi lớn',
+    category: 'mon-lau-lon',
+    imageUrl: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'laul-hai-san-thuyen-chai',
+    code: 'LAUL-02',
+    name: 'Lẩu Hải Sản Thuyền Chài Khổng Lồ',
+    description: 'Tôm hùm baby, cua biển Cà Mau, mực trứng, cá bớp và nghêu hoa trong nồi nước dùng hải châu.',
+    price: 685000,
+    unit: 'nồi lớn',
+    category: 'mon-lau-lon',
+    imageUrl: 'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'laul-bo-wagyu-hoang-gia',
+    code: 'LAUL-03',
+    name: 'Lẩu Bò Wagyu Hoàng Gia Thượng Hạng',
+    description: 'Bò Wagyu thái mỏng vân mỡ cẩm thạch nhúng nước dùng thanh ngọt xương ống hầm 18 tiếng.',
+    price: 750000,
+    unit: 'nồi lớn',
+    category: 'mon-lau-lon',
+    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'laul-vit-om-sau',
+    code: 'LAUL-04',
+    name: 'Lẩu Vịt Om Sấu Nồi Đại',
+    description: 'Vịt cỏ om trái sấu tươi Hà Nội chua dịu, khoai sọ bở dẻo và rau muống giòn ngọt.',
+    price: 520000,
+    unit: 'nồi lớn',
+    category: 'mon-lau-lon',
+    imageUrl: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'laul-ca-tam-sapa',
+    code: 'LAUL-05',
+    name: 'Lẩu Cá Tầm Sapa Măng Chua Nồi Lớn',
+    description: 'Cá tầm Sapa tươi sống giòn sụn nấu măng củ chua giòn, thì là thơm ngát cho đoàn tiệc.',
+    price: 590000,
+    unit: 'nồi lớn',
+    category: 'mon-lau-lon',
+    imageUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 3. Rau - Gỏi bốn mùa (rau-goi) - 5 món
+  {
+    id: 'goi-cuon-tom-thit',
+    code: 'KV-01',
+    name: 'Gỏi Cuốn Tôm Thịt Cung Đình',
+    description: 'Tôm sông kết hợp thịt ba chỉ cuộn rau sống hữu cơ, chấm tương đậu bùi béo.',
+    price: 85000,
+    unit: 'phần 4 cuốn',
+    category: 'rau-goi',
+    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'goi-ngo-sen-tai-heo',
+    code: 'RG-02',
+    name: 'Gỏi Ngó Sen Tai Heo Tôm Thịt',
+    description: 'Ngó sen Đồng Tháp giòn ngọt trộn tai heo sần sật, tôm sú bóc nõn và nước mắm chua ngọt.',
+    price: 125000,
+    unit: 'đĩa',
+    category: 'rau-goi',
+    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'nom-bo-bop-thau',
+    code: 'RG-03',
+    name: 'Nộm Bò Bóp Thấu Rau Càng Cua',
+    description: 'Bắp bò tái chanh chua ngọt trộn cùng rau càng cua thanh mát và hành phi giòn rụm.',
+    price: 135000,
+    unit: 'đĩa',
+    category: 'rau-goi',
+    imageUrl: 'https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'rau-rung-kho-quet',
+    code: 'RG-04',
+    name: 'Rau Rừng Gia Lai Luộc Chấm Kho Quẹt',
+    description: 'Đọt mầm, đọt khổ qua rừng và bầu non giòn mát chấm tộ kho quẹt tóp mỡ tôm khô.',
+    price: 95000,
+    unit: 'đĩa',
+    category: 'rau-goi',
+    imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'goi-cu-hu-dua',
+    code: 'RG-05',
+    name: 'Gỏi Củ Hũ Dừa Tôm Sú Bến Tre',
+    description: 'Đọt dừa non ngọt giòn trắng nõn phối hợp tôm sú, thịt ba chỉ và đậu phộng rang vàng.',
+    price: 145000,
+    unit: 'đĩa',
+    category: 'rau-goi',
+    imageUrl: 'https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 4. Món đặc sản (dac-san) - 5 món
+  {
+    id: 'bo-wagyu-ong-tre',
+    code: 'MC-02',
+    name: 'Bò Wagyu Nướng Ống Tre',
+    description: 'Bò vân mỡ mềm tan thơm hương khói tre tự nhiên ăn kèm muối kiến vàng Phú Yên.',
+    price: 320000,
+    unit: 'phần',
+    category: 'dac-san',
+    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'ca-bong-kho-to',
+    code: 'MC-01',
+    name: 'Cá Bống Kho Tộ Niêu Đất',
+    description: 'Kho liu riu bằng nồi đất nung theo công thức miền Tây óng ả màu đường thốt nốt.',
+    price: 165000,
+    unit: 'niêu',
+    category: 'dac-san',
+    imageUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'cha-gio-huong-viet',
+    code: 'KV-02',
+    name: 'Chả Giò Hương Việt Hải Sản',
+    description: 'Vỏ giòn rụm với nhân tôm cua tươi, miến dong và nấm hương thượng hạng.',
+    price: 110000,
+    unit: 'phần',
+    category: 'dac-san',
+    imageUrl: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'ga-doi-nuong-mac-mat',
+    code: 'DS-04',
+    name: 'Gà Đồi Nướng Muối Ớt Mắc Mật',
+    description: 'Gà thả đồi da vàng óng tẩm hạt mắc khén lá mắc mật nướng than hoa thơm lừng.',
+    price: 295000,
+    unit: 'con',
+    category: 'dac-san',
+    imageUrl: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'cha-ca-la-vong',
+    code: 'DS-05',
+    name: 'Chả Cá Lã Vọng Hà Thành',
+    description: 'Cá lăng phi lê ướp củ nghệ vàng óng xào thì là hành hoa ăn cùng bún tươi mắm tôm.',
+    price: 210000,
+    unit: 'phần',
+    category: 'dac-san',
+    imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 5. Món lai rai (lai-rai) - 5 món
+  {
+    id: 'set-kho-lai-rai',
+    code: 'LR-01',
+    name: 'Set khô lai rai',
+    description: 'Khô bò một nắng, khô mực xé sợi, đậu phộng rang tỏi ớt nhắm rượu vang tuyệt hảo.',
+    price: 225000,
+    unit: 'phần',
+    category: 'lai-rai',
+    imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'sun-ga-lac-muoi',
+    code: 'LR-02',
+    name: 'Sụn gà lắc muối',
+    description: 'Sụn gà tươi chiên giòn rụm bọc lớp muối tuyết thảo mộc giòn sần sật thơm nức.',
+    price: 89000,
+    unit: 'đĩa',
+    category: 'lai-rai',
+    imageUrl: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'bap-bo-ngam-mam-nhi',
+    code: 'LR-03',
+    name: 'Bắp Bò Ngâm Mắm Nhĩ Chua Ngọt',
+    description: 'Bắp hoa bò giòn sần sật ngâm nước mắm nhĩ ủ tỏi ớt hiểm cay nồng đậm vị.',
+    price: 155000,
+    unit: 'đĩa',
+    category: 'lai-rai',
+    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'chan-ga-sot-thai',
+    code: 'LR-04',
+    name: 'Chân Gà Rút Xương Sốt Thái Cay',
+    description: 'Chân gà giòn sần sật quyện sốt me Thái chua cay, sả cây và tắc thơm mát.',
+    price: 98000,
+    unit: 'đĩa',
+    category: 'lai-rai',
+    imageUrl: 'https://images.unsplash.com/photo-1527477321005-4d01d75ba89f?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'dau-hu-luot-van',
+    code: 'LR-05',
+    name: 'Đậu Hũ Lướt Ván Cháy Tỏi Ớt',
+    description: 'Đậu hũ non bên trong mềm mướt béo ngậy, bên ngoài vỏ giòn xóc tỏi ớt cay tê.',
+    price: 65000,
+    unit: 'đĩa',
+    category: 'lai-rai',
+    imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 6. Món thủy hải sản (thuy-hai-san) - 5 món
+  {
+    id: 'tom-long-chay-toi',
+    code: 'HS-01',
+    name: 'Tôm lóng thiên nhiên cháy tỏi',
+    description: 'Tôm lóng biển tự nhiên tươi rói xóc bơ tỏi thơm lừng, thịt dai giòn đậm vị biển.',
+    price: 55000,
+    unit: '100 gr',
+    category: 'thuy-hai-san',
+    imageUrl: 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'oc-huong-ngoc-sa',
+    code: 'HS-02',
+    name: 'Ốc hương ngọc sa',
+    description: 'Ốc hương Côn Đảo tươi sốt trứng muối ngọc sa béo ngậy kèm bánh mì nướng bơ.',
+    price: 79000,
+    unit: '100gr',
+    category: 'thuy-hai-san',
+    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'muc-trung-sa-te',
+    code: 'HS-03',
+    name: 'Mực Trứng Nướng Sa Tế Cốt Dừa',
+    description: 'Mực trứng ôm đầy trứng tươi nướng xém cạnh thơm phức vị sa tế và cốt dừa.',
+    price: 185000,
+    unit: 'đĩa',
+    category: 'thuy-hai-san',
+    imageUrl: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'cua-ca-mau-sot-me',
+    code: 'HS-04',
+    name: 'Cua Cà Mau Sốt Me Chua Ngọt',
+    description: 'Cua gạch đẫy thịt rang cùng sốt me chín chua dịu, chấm bánh mì hoa cúc giòn rụm.',
+    price: 280000,
+    unit: 'con',
+    category: 'thuy-hai-san',
+    imageUrl: 'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'ca-bop-nuong-muoi-ot',
+    code: 'HS-05',
+    name: 'Cá Bớp Nướng Muối Ớt Xanh',
+    description: 'Cá bớp biển lát dày chắc thịt ướp ớt xiêm xanh Phú Quốc nướng than hồng.',
+    price: 195000,
+    unit: 'phần',
+    category: 'thuy-hai-san',
+    imageUrl: 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 7. Món cơm - mì - hến (com-mi-hen) - 5 món
+  {
+    id: 'com-chien-hai-san',
+    code: 'CM-01',
+    name: 'Cơm Chiên Hải Sản Trái Thơm',
+    description: 'Cơm hạt ngọc dẻo thơm hạt vàng tơi chiên cùng tôm sú, mực tươi và hạt điều.',
+    price: 145000,
+    unit: 'trái',
+    category: 'com-mi-hen',
+    imageUrl: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'com-hen-co-do',
+    code: 'CM-02',
+    name: 'Cơm Hến Cố Đô Chuẩn Vị Huế',
+    description: 'Cơm dẻo ăn kèm thịt hến xào đậm đà, tóp mỡ giòn rụm, môn ngọt và chén nước luộc hến nóng.',
+    price: 75000,
+    unit: 'tô',
+    category: 'com-mi-hen',
+    imageUrl: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'mi-xao-gion-hai-san',
+    code: 'CM-03',
+    name: 'Mì Xào Giòn Hải Sản Hương Việt',
+    description: 'Vắt mì trứng chiên giòn rụm phủ sốt tôm, mực, cải thìa ngọt lịm đậm đà.',
+    price: 135000,
+    unit: 'đĩa',
+    category: 'com-mi-hen',
+    imageUrl: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'com-nieu-chay-gion',
+    code: 'CM-04',
+    name: 'Cơm Niêu Cháy Giòn Kho Quẹt',
+    description: 'Cơm nấu niêu đất có lớp cháy giòn rụm vàng ươm chấm tộ kho quẹt sánh quyện.',
+    price: 85000,
+    unit: 'niêu',
+    category: 'com-mi-hen',
+    imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'mien-xao-cua-be',
+    code: 'CM-05',
+    name: 'Miến Xào Cua Bể Tay Cầm',
+    description: 'Sợi miến dong dai trong không nát xào ngập thịt cua tươi xé sợi và nấm hương.',
+    price: 165000,
+    unit: 'đĩa',
+    category: 'com-mi-hen',
+    imageUrl: 'https://images.unsplash.com/photo-1555126634-323283e090fa?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 8. Món chay (mon-chay) - 5 món
+  {
+    id: 'dau-hu-nam-dong-co',
+    code: 'CHAY-01',
+    name: 'Đậu Hũ Non Sốt Nấm Đông Cô',
+    description: 'Đậu hũ làm thủ công mềm mịn kết hợp nấm đông cô tươi và dầu hào chay thanh khiết.',
+    price: 75000,
+    unit: 'đĩa',
+    category: 'mon-chay',
+    imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'cha-gio-nam-hat-sen',
+    code: 'CHAY-02',
+    name: 'Chả Giò Nấm Hạt Sen Chay',
+    description: 'Cuộn nhân nấm rơm, hạt sen, khoai môn và mộc nhĩ chiên vàng giòn rụm.',
+    price: 85000,
+    unit: 'đĩa',
+    category: 'mon-chay',
+    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'com-chien-la-cam-chay',
+    code: 'CHAY-03',
+    name: 'Cơm Chiên Lá Cẩm Hạt Sen Chay',
+    description: 'Hạt cơm sắc tím tự nhiên từ lá cẩm chiên tơi hạt sen, cà rốt và đậu ngự bùi ngọt.',
+    price: 95000,
+    unit: 'đĩa',
+    category: 'mon-chay',
+    imageUrl: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'canh-nam-rong-bien',
+    code: 'CHAY-04',
+    name: 'Canh Nấm Thập Cẩm Rong Biển',
+    description: 'Nước dùng thanh ngọt nấu từ nấm hương, nấm kim châm, rong biển và kỷ tử.',
+    price: 79000,
+    unit: 'tô',
+    category: 'mon-chay',
+    imageUrl: 'https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'nam-bao-ngu-lac-pho-mai',
+    code: 'CHAY-05',
+    name: 'Nấm Bào Ngư Chiên Giòn Lắc Phô Mai Chay',
+    description: 'Tai nấm bào ngư xé sợi tẩm bột bắp chiên phồng giòn rụm xóc bột phô mai chay.',
+    price: 68000,
+    unit: 'đĩa',
+    category: 'mon-chay',
+    imageUrl: 'https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 9. Thức uống và Tráng miệng (thuc-uong) - 5 món
+  {
+    id: 'tra-sen-vang',
+    code: 'TU-01',
+    name: 'Trà Sen Vàng Long Nhãn',
+    description: 'Trà ô long ướp hoa sen thanh mát phối hợp hạt sen bùi ngọt và long nhãn giòn thơm.',
+    price: 55000,
+    unit: 'ly',
+    category: 'thuc-uong',
+    imageUrl: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'tra-lai-dua-luoi',
+    code: 'TU-02',
+    name: 'Trà Lài Dưa Lưới Nha Đam',
+    description: 'Trà hoa lài thanh nhã phối hợp thạch nha đam tươi giòn và sốt dưa lưới ngọt mát.',
+    price: 45000,
+    unit: 'ly',
+    category: 'thuc-uong',
+    imageUrl: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'nuoc-ep-thom-oi-hong',
+    code: 'TU-03',
+    name: 'Nước Ép Thơm Ổi Hồng Tươi',
+    description: 'Ép nguyên chất từ thơm mật và ổi hồng ruột đào giàu vitamin C tươi mới.',
+    price: 48000,
+    unit: 'ly',
+    category: 'thuc-uong',
+    imageUrl: 'https://images.unsplash.com/photo-1621506289937-a8e4df240d0b?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'che-khuc-bach-hanh-nhan',
+    code: 'TM-01',
+    name: 'Chè Khúc Bạch Hạnh Nhân Sữa Dừa',
+    description: 'Từng viên khúc bạch phô mai mềm mát tan trong miệng cùng hạnh nhân lát và nhãn lồng.',
+    price: 45000,
+    unit: 'chén',
+    category: 'thuc-uong',
+    imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'kem-trai-dua-sau-rieng',
+    code: 'TM-02',
+    name: 'Kem Trái Dừa Xiêm Sầu Riêng Ri6',
+    description: 'Kem dừa béo mịn thơm lừng cơm dừa non và múi sầu riêng Ri6 vàng ươm đậm vị.',
+    price: 65000,
+    unit: 'trái',
+    category: 'thuc-uong',
+    imageUrl: 'https://images.unsplash.com/photo-1505394033641-40c6ad1178d7?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+
+  // 10. Món đặt trước (dat-truoc) - 5 món
+  {
+    id: 'heo-quay-da-gion',
+    code: 'DT-01',
+    name: 'Heo Quay Da Giòn Nguyên Con (Đặt Trước 24h)',
+    description: 'Heo sữa quay da giòn rụm nguyên con cho tiệc gia đình, đối tác sang trọng.',
+    price: 1850000,
+    unit: 'con',
+    category: 'dat-truoc',
+    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'vit-quay-bac-kinh',
+    code: 'DT-02',
+    name: 'Vịt Quay Bắc Kinh 3 Món (Đặt Trước 6h)',
+    description: 'Da cuốn bánh tráng mè, thịt xào mì giòn và xương nấu canh cải chua thanh ngọt.',
+    price: 850000,
+    unit: 'con',
+    category: 'dat-truoc',
+    imageUrl: 'https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'ca-hoi-nuong-cam',
+    code: 'DT-03',
+    name: 'Cá Hồi Na Uy Nướng Sốt Cam Tây (Đặt Trước 12h)',
+    description: 'Phi lê cá hồi tươi nguyên tảng nướng bơ tỏi sốt cam vàng thanh mát.',
+    price: 920000,
+    unit: 'phần',
+    category: 'dat-truoc',
+    imageUrl: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'ga-dong-tao-ham-thuoc-bac',
+    code: 'DT-04',
+    name: 'Gà Đông Tảo Hầm Thuốc Bắc Hạt Sen (Đặt Trước 12h)',
+    description: 'Gà chân to bổ dưỡng hầm chậm 4 tiếng cùng bài thuốc quý bổ khí huyết.',
+    price: 780000,
+    unit: 'con',
+    category: 'dat-truoc',
+    imageUrl: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+  {
+    id: 'cua-hoang-de-king-crab',
+    code: 'DT-05',
+    name: 'Cua Hoàng Đế King Crab Hấp Rượu Vang (Đặt Trước 24h)',
+    description: 'Nhập sống từ biển sâu, hấp rượu vang trắng giữ trọn thớ thịt ngọt lịm.',
+    price: 2450000,
+    unit: 'kg',
+    category: 'dat-truoc',
+    imageUrl: 'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=500&q=80',
+    status: 'AVAILABLE',
+  },
+];
 
 export const MenuPage: React.FC = () => {
-  const [categories, setCategories] = useState<MenuCategory[]>([]);
-  const [items, setItems] = useState<MenuItem[]>([]);
-  const [selectedCatId, setSelectedCatId] = useState<string>('all');
+  const navigate = useNavigate();
+
+  // State
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
-  const [vegetarianOnly, setVegetarianOnly] = useState(false);
-  const [loading, setLoading] = useState(true);
+
+  // Fetch real menu items from API (and filter out synthetic ITEM-*)
+  const [apiDishes, setApiDishes] = useState<any[]>([]);
 
   useEffect(() => {
-    Promise.all([api.getMenuCategories(), api.getMenuItems()])
-      .then(([catsData, itemsData]) => {
-        setCategories(catsData);
-        setItems(itemsData);
+    api.getMenuItems()
+      .then((items: any[]) => {
+        if (Array.isArray(items)) {
+          // Strictly filter out synthetic fixture test items (ITEM-RACE-* and ITEM-ROLLBACK-*)
+          const realItems = items.filter((item) => !item.code.startsWith('ITEM-'));
+          setApiDishes(realItems);
+        }
       })
-      .catch((err) => console.error('Lỗi tải thực đơn:', err))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        console.warn('API getMenuItems fallback to local culinary catalog:', err);
+      });
   }, []);
 
-  const filteredItems = items.filter((item) => {
-    if (selectedCatId !== 'all' && item.categoryId !== selectedCatId) return false;
-    if (vegetarianOnly && !item.isVegetarian) return false;
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q) ||
-        (item.description && item.description.toLowerCase().includes(q))
-      );
-    }
-    return true;
-  });
+  // Guarantee that each category has its 5 dishes, updating prices or names if database has live edits
+  const allDishes = useMemo(() => {
+    const dbItemMap = new Map<string, any>();
+    apiDishes.forEach((item) => {
+      dbItemMap.set(item.code, item);
+    });
+
+    return CULINARY_50_DISHES.map((dish) => {
+      const dbMatch = dbItemMap.get(dish.code);
+      if (dbMatch) {
+        return {
+          ...dish,
+          name: dbMatch.name || dish.name,
+          price: Number(dbMatch.basePrice) || dish.price,
+          description: dbMatch.description || dish.description,
+          status: dbMatch.status || dish.status,
+        };
+      }
+      return dish;
+    });
+  }, [apiDishes]);
+
+  // Filtered dishes
+  const filteredDishes = useMemo(() => {
+    return allDishes.filter((dish) => {
+      if (dish.code && dish.code.startsWith('ITEM-')) return false;
+
+      if (selectedCategory !== 'all') {
+        if (dish.category !== selectedCategory) {
+          return false;
+        }
+      }
+
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        const matchName = dish.name.toLowerCase().includes(q);
+        const matchCode = dish.code.toLowerCase().includes(q);
+        const matchDesc = (dish.description || '').toLowerCase().includes(q);
+        if (!matchName && !matchCode && !matchDesc) return false;
+      }
+
+      return true;
+    });
+  }, [allDishes, selectedCategory, search]);
 
   return (
-    <div className="min-h-screen bg-stone-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#faf8f5] py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
-            Thực Đơn Tinh Hoa
-          </span>
-          <h1 className="text-3xl sm:text-5xl font-bold font-display text-stone-900 mb-4">
-            Khám Phá Hương Vị Hương Việt
-          </h1>
-          <p className="text-sm sm:text-base text-stone-600">
-            Tuyển tập món ngon ba miền được chế biến từ nông sản hữu cơ nguyên bản, tôn vinh nghệ thuật ẩm thực tinh tế của người Việt.
-          </p>
-        </div>
+        {/* Top Header & Search Bar & Online Booking Link */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 bg-white p-6 rounded-3xl border border-stone-200/90 shadow-xs">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold uppercase tracking-wider mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+              Thực Đơn Tinh Hoa • Chuẩn Vị Việt
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900">
+              Thực Đơn Nhà Hàng Hương Việt
+            </h1>
+            <p className="text-xs sm:text-sm text-stone-500 font-light mt-1">
+              Khám phá tinh hoa ẩm thực 3 miền. Đặt bàn trực tuyến để được phục vụ chu đáo nhất.
+            </p>
+          </div>
 
-        {/* Filter & Search Bar */}
-        <div className="bg-white p-4 sm:p-6 rounded-3xl shadow-sm border border-stone-200 mb-10">
-          <div className="flex flex-col md:flex-row gap-4 items-center justify-between mb-6">
-            {/* Search Input */}
-            <div className="relative w-full md:w-80">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Search Box */}
+            <div className="relative w-full sm:w-64">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Tìm món ăn, nguyên liệu, mã món..."
+                placeholder="Tìm kiếm món ăn..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-stone-50 border border-stone-200 text-stone-900 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full h-10 pl-9 pr-4 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-red-500"
               />
             </div>
 
-            {/* Filter checkboxes */}
-            <div className="flex items-center gap-4 w-full md:w-auto justify-end">
-              <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={vegetarianOnly}
-                  onChange={(e) => setVegetarianOnly(e.target.checked)}
-                  className="rounded border-stone-300 text-brand-600 focus:ring-brand-500 w-4 h-4"
-                />
-                <Leaf className="w-3.5 h-3.5 text-emerald-600" />
-                Chỉ hiện món chay
-              </label>
-
-              <Link
-                to="/qr-order"
-                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold shadow-sm transition-all flex items-center gap-1.5"
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                Gọi món tại bàn
-              </Link>
-            </div>
-          </div>
-
-          {/* Category Tabs */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-            <button
-              onClick={() => setSelectedCatId('all')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                selectedCatId === 'all'
-                  ? 'bg-stone-900 text-white shadow-sm'
-                  : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-              }`}
+            {/* Direct Link to Reservation */}
+            <Link
+              to="/reservation"
+              className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 whitespace-nowrap"
             >
-              Tất Cả Món ({items.length})
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCatId(cat.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                  selectedCatId === cat.id
-                    ? 'bg-brand-600 text-white shadow-sm'
-                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
+              <CalendarCheck className="w-4 h-4" />
+              <span>Đặt Bàn Trực Tuyến</span>
+            </Link>
           </div>
         </div>
 
-        {/* Menu Grid */}
-        {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((n) => (
-              <div key={n} className="bg-white rounded-2xl h-80 animate-pulse border border-stone-200" />
-            ))}
-          </div>
-        ) : filteredItems.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-3xl border border-stone-200">
-            <Tag className="w-12 h-12 text-stone-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-stone-700">Không tìm thấy món ăn phù hợp</h3>
-            <p className="text-xs text-stone-500 mt-1">Vui lòng thử đổi từ khóa hoặc bộ lọc danh mục khác.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredItems.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white rounded-3xl overflow-hidden border border-stone-200/90 hover:shadow-xl transition-all duration-300 flex flex-col group"
-              >
-                {/* Photo */}
-                <div className="h-52 overflow-hidden relative bg-stone-100">
-                  <img
-                    src={
-                      item.imageUrl ||
-                      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80'
-                    }
-                    alt={item.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                    <span className="bg-stone-900/80 backdrop-blur text-white text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">
-                      {item.code}
+        {/* 2-COLUMN MAIN LAYOUT: CATEGORIES ON LEFT, DISHES ON RIGHT */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* ======================================================== */}
+          {/* KHU VỰC A: DANH MỤC MÓN ĂN (CỘT TRÁI)                    */}
+          {/* ======================================================== */}
+          <div className="lg:col-span-3 bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs sticky top-20">
+            <div className="flex items-center gap-2 pb-3 mb-2 border-b border-stone-100 text-xs font-bold uppercase tracking-wider text-stone-500">
+              <Filter className="w-3.5 h-3.5 text-red-600" />
+              <span>Danh Mục Món Ăn</span>
+            </div>
+
+            <nav className="space-y-1">
+              {MENU_CATEGORIES.map((cat) => {
+                const isActive = selectedCategory === cat.id;
+                const count = cat.id === 'all'
+                  ? allDishes.length
+                  : allDishes.filter((d) => d.category === cat.id).length;
+
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 flex items-center justify-between group ${
+                      isActive
+                        ? 'bg-red-50 text-red-600 font-bold border-l-4 border-red-600 pl-3'
+                        : 'text-stone-700 hover:bg-stone-50 hover:text-stone-900'
+                    }`}
+                  >
+                    <span className="truncate">{cat.name}</span>
+                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      isActive ? 'bg-red-600 text-white' : 'bg-stone-100 text-stone-500 group-hover:bg-stone-200'
+                    }`}>
+                      {count}
                     </span>
-                    {item.isFeatured && (
-                      <span className="bg-brand-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Flame className="w-3 h-3" /> Bán Chạy
-                      </span>
-                    )}
-                    {item.isVegetarian && (
-                      <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                        <Leaf className="w-3 h-3" /> Chay
-                      </span>
-                    )}
-                  </div>
-
-                  {item.status === 'OUT_OF_STOCK' && (
-                    <div className="absolute inset-0 bg-stone-950/70 backdrop-blur-sm flex items-center justify-center text-white font-bold text-sm">
-                      TẠM HẾT MÓN HÔM NAY
-                    </div>
-                  )}
-                </div>
-
-                {/* Content */}
-                <div className="p-5 flex-1 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <h3 className="font-bold font-display text-lg text-stone-900 group-hover:text-brand-600 transition-colors">
-                        {item.name}
-                      </h3>
-                      <span className="text-base font-extrabold text-brand-600 shrink-0">
-                        {Number(item.basePrice).toLocaleString('vi-VN')}đ
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-stone-500 leading-relaxed mb-4 line-clamp-2">
-                      {item.description || 'Hương vị thơm ngon truyền thống chuẩn công thức bếp trưởng.'}
-                    </p>
-                  </div>
-
-                  <div>
-                    {/* Attributes */}
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-500 pt-3 border-t border-stone-100 mb-4">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-stone-400" />
-                        ~{item.preparationMinutes || 15} phút
-                      </span>
-
-                      {item.spiceLevel > 0 && (
-                        <span className="flex items-center gap-1 text-rose-600 font-semibold">
-                          <Flame className="w-3.5 h-3.5" />
-                          Cay cấp {item.spiceLevel}
-                        </span>
-                      )}
-
-                      {item.allergens && (
-                        <span className="flex items-center gap-1 text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
-                          <AlertTriangle className="w-3 h-3 text-amber-600" />
-                          Dị ứng: {item.allergens}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Booking trigger */}
-                    <Link
-                      to="/reservation"
-                      className="w-full py-2.5 rounded-xl bg-stone-100 hover:bg-brand-600 text-stone-700 hover:text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-                    >
-                      <CalendarCheck className="w-3.5 h-3.5" />
-                      Đặt Bàn Thưởng Thức
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            ))}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
-        )}
+
+          {/* ======================================================== */}
+          {/* KHU VỰC B: THỰC ĐƠN ĐA DẠNG (CỘT CHÍNH RỘNG RÃI)         */}
+          {/* ======================================================== */}
+          <div className="lg:col-span-9 bg-white rounded-2xl p-6 border border-stone-200/90 shadow-xs">
+            <div className="pb-4 mb-6 border-b border-stone-100 flex items-center justify-between">
+              <div>
+                <span className="text-xs font-semibold text-red-600 uppercase tracking-wider block mb-1">
+                  {selectedCategory === 'all' ? 'Toàn Bộ Thực Đơn' : MENU_CATEGORIES.find(c => c.id === selectedCategory)?.name}
+                </span>
+                <h2 className="text-lg sm:text-xl font-bold font-serif text-stone-900">
+                  Thực đơn Hương Việt đa dạng
+                </h2>
+              </div>
+
+              <span className="text-xs font-bold text-stone-600 bg-stone-100 px-3 py-1 rounded-full">
+                Hiển thị {filteredDishes.length} món
+              </span>
+            </div>
+
+            {filteredDishes.length === 0 ? (
+              <div className="py-16 text-center text-stone-400">
+                <UtensilsCrossed className="w-10 h-10 mx-auto text-stone-300 mb-2" />
+                <p className="text-sm">Không tìm thấy món ăn nào trong danh mục này.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {filteredDishes.map((dish) => (
+                  <div
+                    key={dish.code || dish.id}
+                    className="flex items-start gap-4 p-3.5 rounded-2xl border border-stone-100 hover:border-amber-200 hover:bg-stone-50/60 transition-all group"
+                  >
+                    {/* Ảnh vuông bên trái (100x100px đồng nhất, không méo) */}
+                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden shrink-0 bg-stone-100 border border-stone-200/80">
+                      <img
+                        src={dish.imageUrl || FALLBACK_DISH_IMG}
+                        alt={dish.name}
+                        onError={(e) => {
+                          e.currentTarget.src = FALLBACK_DISH_IMG;
+                        }}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+
+                    {/* Thông tin món */}
+                    <div className="flex-1 min-w-0 flex flex-col justify-between h-full">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm sm:text-base font-bold text-stone-900 leading-snug line-clamp-1 group-hover:text-red-700 transition-colors">
+                            {dish.name}
+                          </h3>
+                        </div>
+                        {dish.description && (
+                          <p className="text-xs text-stone-500 line-clamp-2 mt-1 leading-relaxed">
+                            {dish.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-stone-100">
+                        <div className="text-sm sm:text-base font-bold text-red-600">
+                          {dish.price.toLocaleString('vi-VN')} đ
+                          {dish.unit && dish.unit !== 'phần' && (
+                            <span className="text-xs font-normal text-stone-500 ml-1">
+                              / {dish.unit}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Nút Đặt bàn thưởng thức món này */}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/reservation?dishCode=${encodeURIComponent(dish.code)}&dishName=${encodeURIComponent(dish.name)}`)}
+                          className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-red-600 text-stone-700 hover:text-white font-semibold text-xs transition-all flex items-center gap-1 shadow-2xs"
+                          title="Đặt bàn và chọn trước món này"
+                        >
+                          <CalendarCheck className="w-3.5 h-3.5" />
+                          <span>Đặt bàn chọn món</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

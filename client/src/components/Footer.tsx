@@ -46,8 +46,8 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/qr-order" className="hover:text-brand-400 transition-colors">
-                  Gọi món bằng mã QR tại bàn
+                <Link to="/order" className="hover:text-brand-400 transition-colors">
+                  Gọi món tại bàn
                 </Link>
               </li>
             </ul>

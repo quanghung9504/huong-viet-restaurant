@@ -27,11 +27,12 @@ export async function main() {
     },
   });
 
-  // 2. Tạo Chi nhánh
+  // 2. Tạo Chi nhánh 1 & 2
   const branch = await prisma.branch.upsert({
     where: { code: 'HV-Q1' },
     update: {},
     create: {
+      id: 'branch-001',
       restaurantId: restaurant.id,
       name: 'Hương Việt - Chi nhánh Quận 1',
       code: 'HV-Q1',
@@ -43,9 +44,28 @@ export async function main() {
     },
   });
 
+  const branch2 = await prisma.branch.upsert({
+    where: { code: 'HV-Q3' },
+    update: {},
+    create: {
+      id: 'branch-002',
+      restaurantId: restaurant.id,
+      name: 'Hương Việt - Chi nhánh Quận 3',
+      code: 'HV-Q3',
+      address: '254 Nam Kỳ Khởi Nghĩa, Phường Võ Thị Sáu, Quận 3, TP. Hồ Chí Minh',
+      phone: '028 3930 6868',
+      openTime: '08:00',
+      closeTime: '22:30',
+      isActive: true,
+    },
+  });
+
   // 3. Tạo Khu vực
-  const area1 = await prisma.area.create({
-    data: {
+  const area1 = await prisma.area.upsert({
+    where: { id: 'area-001' },
+    update: {},
+    create: {
+      id: 'area-001',
       branchId: branch.id,
       name: 'Sảnh Trệt (Trong nhà)',
       floor: 1,
@@ -53,8 +73,11 @@ export async function main() {
     },
   });
 
-  const area2 = await prisma.area.create({
-    data: {
+  const area2 = await prisma.area.upsert({
+    where: { id: 'area-002' },
+    update: {},
+    create: {
+      id: 'area-002',
       branchId: branch.id,
       name: 'Sân Vườn Sinh Thái',
       floor: 1,
@@ -62,8 +85,11 @@ export async function main() {
     },
   });
 
-  const area3 = await prisma.area.create({
-    data: {
+  const area3 = await prisma.area.upsert({
+    where: { id: 'area-003' },
+    update: {},
+    create: {
+      id: 'area-003',
       branchId: branch.id,
       name: 'Phòng VIP Hoàng Gia',
       floor: 2,
@@ -105,29 +131,51 @@ export async function main() {
   const defaultPasswordHash = await bcrypt.hash('Admin@123456', 10);
 
   const usersData = [
-    { email: 'admin@huongviet.com', fullName: 'Võ Minh Quân (Admin)', role: UserRole.SUPER_ADMIN, phone: '0901000001' },
-    { email: 'quanly@huongviet.com', fullName: 'Trần Thị Thu Trang', role: UserRole.MANAGER, phone: '0901000002' },
-    { email: 'letan@huongviet.com', fullName: 'Nguyễn Bích Phương', role: UserRole.RECEPTIONIST, phone: '0901000003' },
-    { email: 'phucvu@huongviet.com', fullName: 'Lê Hoàng Nam', role: UserRole.WAITER, phone: '0901000004' },
-    { email: 'bep@huongviet.com', fullName: 'Phạm Hải Đăng (Bếp Trưởng)', role: UserRole.CHEF, phone: '0901000005' },
-    { email: 'thungan@huongviet.com', fullName: 'Hoàng Kim Chi', role: UserRole.CASHIER, phone: '0901000006' },
-    { email: 'kho@huongviet.com', fullName: 'Đặng Tuấn Anh', role: UserRole.INVENTORY_MANAGER, phone: '0901000007' },
-    { email: 'khachhang@gmail.com', fullName: 'Nguyễn Văn Khách', role: UserRole.CUSTOMER, phone: '0909123456' },
+    { email: 'admin@huongviet.com', fullName: 'Võ Minh Quân (Admin)', role: UserRole.SUPER_ADMIN, phone: '0901000001', branchId: null },
+    { email: 'quanly@huongviet.com', fullName: 'Trần Thị Thu Trang', role: UserRole.MANAGER, phone: '0901000002', branchId: branch.id, code: 'EMP-MGR-01', position: 'Quản Lý Chi Nhánh Q1' },
+    { email: 'letan@huongviet.com', fullName: 'Nguyễn Bích Phương', role: UserRole.RECEPTIONIST, phone: '0901000003', branchId: branch.id, code: 'EMP-REC-01', position: 'Lễ Tân Tiếp Đón' },
+    { email: 'phucvu@huongviet.com', fullName: 'Lê Hoàng Nam', role: UserRole.WAITER, phone: '0901000004', branchId: branch.id, code: 'EMP-WTR-01', position: 'Bồi Bàn Phục Vụ' },
+    { email: 'bep@huongviet.com', fullName: 'Phạm Hải Đăng (Bếp Trưởng)', role: UserRole.CHEF, phone: '0901000005', branchId: branch.id, code: 'EMP-CHF-01', position: 'Bếp Trưởng Điều Hành' },
+    { email: 'thungan@huongviet.com', fullName: 'Hoàng Kim Chi', role: UserRole.CASHIER, phone: '0901000006', branchId: branch.id, code: 'EMP-CSH-01', position: 'Thu Ngân POS' },
+    { email: 'kho@huongviet.com', fullName: 'Đặng Tuấn Anh', role: UserRole.INVENTORY_MANAGER, phone: '0901000007', branchId: branch.id, code: 'EMP-INV-01', position: 'Thủ Kho Nguyên Liệu' },
+    { email: 'quanly.q3@huongviet.com', fullName: 'Lê Văn Quản Lý Q3', role: UserRole.MANAGER, phone: '0901000008', branchId: branch2.id, code: 'EMP-MGR-02', position: 'Quản Lý Chi Nhánh Q3' },
+    { email: 'khachhang@gmail.com', fullName: 'Nguyễn Văn Khách', role: UserRole.CUSTOMER, phone: '0909123456', branchId: null },
   ];
 
   for (const u of usersData) {
-    await prisma.user.upsert({
+    const createdUser = await prisma.user.upsert({
       where: { email: u.email },
-      update: {},
+      update: {
+        branchId: u.branchId,
+        role: u.role,
+        fullName: u.fullName,
+      },
       create: {
         email: u.email,
         phone: u.phone,
         passwordHash: defaultPasswordHash,
         fullName: u.fullName,
         role: u.role,
+        branchId: u.branchId,
         isActive: true,
       },
     });
+
+    if (u.code && u.branchId) {
+      await prisma.employeeProfile.upsert({
+        where: { userId: createdUser.id },
+        update: {
+          branchId: u.branchId,
+          position: u.position || 'Nhân viên',
+        },
+        create: {
+          userId: createdUser.id,
+          branchId: u.branchId,
+          employeeCode: u.code,
+          position: u.position || 'Nhân viên',
+        },
+      });
+    }
   }
 
   // 6. Danh mục thực đơn & Món ăn
@@ -233,8 +281,11 @@ export async function main() {
   }
 
   // 7. Nhà cung cấp & Nguyên liệu tồn kho
-  const supplier = await prisma.supplier.create({
-    data: {
+  const supplier = await prisma.supplier.upsert({
+    where: { id: 'sup-dalat-001' },
+    update: {},
+    create: {
+      id: 'sup-dalat-001',
       name: 'Nông Sản Xanh Dalat Farm',
       contactPerson: 'Trần Văn Hòa',
       phone: '0988777666',

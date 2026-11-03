@@ -5,11 +5,154 @@ import { NotFoundError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 
 export class TablesService {
-  async getTables(branchId?: string) {
+  /**
+   * Lấy sơ đồ trạng thái bàn công khai dành cho khách hàng
+   * Bảo mật thông tin: Không trả về tên khách, danh sách món ăn, đơn hàng hoặc hóa đơn
+   */
+  async getPublicTableStatus(branchId?: string) {
+    try {
+      const now = new Date();
+      const resStart = new Date(now.getTime() - 60 * 60 * 1000); // 1 giờ trước
+      const resEnd = new Date(now.getTime() + 90 * 60 * 1000); // 90 phút tới
+
+      const tables = await prisma.restaurantTable.findMany({
+        where: branchId ? { branchId, isActive: true } : { isActive: true },
+        select: {
+          id: true,
+          code: true,
+          capacity: true,
+          status: true,
+          positionX: true,
+          positionY: true,
+          area: {
+            select: {
+              id: true,
+              name: true,
+              description: true,
+            },
+          },
+          serviceSessions: {
+            where: { status: { in: ['OPEN', 'PAYMENT_PENDING'] } },
+            select: { id: true, status: true },
+            take: 1,
+          },
+          reservations: {
+            where: {
+              status: { in: ['CONFIRMED', 'PENDING'] },
+              reservationTime: { gte: resStart, lte: resEnd },
+            },
+            select: { id: true, status: true },
+            take: 1,
+          },
+        },
+        orderBy: { code: 'asc' },
+      });
+
+      if (tables.length > 0) {
+        return tables.map((t) => {
+          let effectiveStatus = t.status as string;
+          if (t.status === 'MAINTENANCE') effectiveStatus = 'MAINTENANCE';
+          else if (t.status === 'CLEANING') effectiveStatus = 'CLEANING';
+          else if (t.serviceSessions.length > 0) effectiveStatus = 'OCCUPIED';
+          else if (t.status === 'OCCUPIED') effectiveStatus = 'OCCUPIED';
+          else if (t.reservations.length > 0) effectiveStatus = 'RESERVED';
+
+          return {
+            id: t.id,
+            code: t.code,
+            capacity: t.capacity,
+            status: t.status,
+            effectiveStatus,
+            positionX: t.positionX,
+            positionY: t.positionY,
+            area: t.area,
+            hasActiveSession: t.serviceSessions.length > 0,
+          };
+        });
+      }
+    } catch (err: any) {
+      logger.warn('Prisma get public table status fallback: ' + err.message);
+    }
+
+    return inMemoryDB.tables.map((t) => {
+      const activeSession = inMemoryDB.sessions.find(
+        (s) => s.tableId === t.id && (s.status === 'OPEN' || s.status === 'PAYMENT_PENDING')
+      );
+      const activeRes = inMemoryDB.reservations.find(
+        (r) => r.tableId === t.id && (r.status === 'CONFIRMED' || r.status === 'PENDING')
+      );
+      let effectiveStatus = t.status;
+      if (t.status === 'MAINTENANCE') effectiveStatus = 'MAINTENANCE';
+      else if (t.status === 'CLEANING') effectiveStatus = 'CLEANING';
+      else if (activeSession) effectiveStatus = 'OCCUPIED';
+      else if (t.status === 'OCCUPIED') effectiveStatus = 'OCCUPIED';
+      else if (activeRes) effectiveStatus = 'RESERVED';
+
+      return {
+        id: t.id,
+        code: t.code,
+        capacity: t.capacity,
+        status: t.status,
+        effectiveStatus,
+        positionX: t.positionX,
+        positionY: t.positionY,
+        area: inMemoryDB.areas.find((a) => a.id === t.areaId),
+        hasActiveSession: !!activeSession,
+      };
+    });
+  }
+
+  async getTables(branchId?: string, isStaff = false) {
+    // Nếu người yêu cầu không phải nhân viên nội bộ (ví dụ khách hàng hoặc khách vãng lai),
+    // chuyển hướng an toàn trả về sơ đồ bàn công khai để tuyệt đối không lộ đơn hàng và hóa đơn của bàn khác
+    if (!isStaff) {
+      return this.getPublicTableStatus(branchId);
+    }
+
     try {
       const tables = await prisma.restaurantTable.findMany({
         where: branchId ? { branchId, isActive: true } : { isActive: true },
-        include: { area: true },
+        include: {
+          area: true,
+          serviceSessions: {
+            where: { status: { in: ['OPEN', 'PAYMENT_PENDING'] } },
+            include: {
+              orders: {
+                select: {
+                  id: true,
+                  orderNumber: true,
+                  status: true,
+                  totalEstimatedAmount: true,
+                  createdAt: true,
+                  orderItems: {
+                    select: {
+                      id: true,
+                      itemName: true,
+                      quantity: true,
+                      itemPrice: true,
+                      status: true,
+                    },
+                  },
+                },
+                orderBy: { createdAt: 'desc' },
+              },
+              invoice: {
+                select: {
+                  id: true,
+                  invoiceNumber: true,
+                  finalAmount: true,
+                  status: true,
+                },
+              },
+            },
+            take: 1,
+          },
+          reservations: {
+            where: { status: { in: ['CONFIRMED', 'PENDING'] } },
+            orderBy: { reservationTime: 'asc' },
+            take: 1,
+          },
+        },
         orderBy: { code: 'asc' },
       });
       if (tables.length > 0) return tables;
@@ -45,6 +188,44 @@ export class TablesService {
     };
     realtimeEvents.notifyTableStatusChanged(tableWithArea);
     return tableWithArea;
+  }
+
+  async updateTablePositions(positions: Array<{ id: string; positionX: number; positionY: number }>) {
+    const updatedTables: any[] = [];
+
+    for (const pos of positions) {
+      if (!pos.id || typeof pos.positionX !== 'number' || typeof pos.positionY !== 'number') {
+        continue;
+      }
+      const clampedX = Math.max(0, Math.min(1000, Math.round(pos.positionX)));
+      const clampedY = Math.max(0, Math.min(1000, Math.round(pos.positionY)));
+
+      try {
+        const updated = await prisma.restaurantTable.update({
+          where: { id: pos.id },
+          data: { positionX: clampedX, positionY: clampedY },
+          include: { area: true },
+        });
+        updatedTables.push(updated);
+      } catch (err: any) {
+        logger.warn(`Prisma update table position fallback for ${pos.id}: ` + err.message);
+        const memTbl = inMemoryDB.tables.find((t) => t.id === pos.id);
+        if (memTbl) {
+          memTbl.positionX = clampedX;
+          memTbl.positionY = clampedY;
+          updatedTables.push({
+            ...memTbl,
+            area: inMemoryDB.areas.find((a) => a.id === memTbl.areaId),
+          });
+        }
+      }
+    }
+
+    if (updatedTables.length > 0) {
+      realtimeEvents.notifyTableLayoutUpdated(updatedTables);
+    }
+
+    return updatedTables;
   }
 }
 

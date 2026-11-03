@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { reservationService } from '../src/modules/reservations/reservation.service.js';
+import { prisma } from '../src/lib/prisma.js';
 
 describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & Chống xung đột)', () => {
   it('Từ chối đặt bàn nếu thời gian ở trong quá khứ', async () => {
@@ -17,7 +18,8 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Tạo đặt bàn hợp lệ trong tương lai thành công và sinh mã RES-XXXX', async () => {
-    const futureTime = new Date(Date.now() + 3600 * 1000 * 48).toISOString();
+    const randomOffsetHours = 50 + Math.floor(Math.random() * 40);
+    const futureTime = new Date(Date.now() + 3600 * 1000 * randomOffsetHours).toISOString();
     const result = await reservationService.createReservation({
       branchId: 'branch-001',
       guestName: 'Trần Thị Hằng',
@@ -31,5 +33,156 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
     expect(result.reservationCode).toMatch(/^RES-\d{6}-\d{4}$/);
     expect(result.guestCount).toBe(4);
     expect(result.status).toBe('CONFIRMED');
+  });
+
+  it('Từ chối đặt bàn nếu số lượng khách <= 0 hoặc không phải số nguyên', async () => {
+    const futureTime = new Date(Date.now() + 3600 * 1000 * 100).toISOString();
+    await expect(
+      reservationService.createReservation({
+        branchId: 'branch-001',
+        guestName: 'Nguyễn Văn Test',
+        guestPhone: '0901234567',
+        guestCount: -2,
+        reservationTime: futureTime,
+        durationMinutes: 90,
+      })
+    ).rejects.toThrow('Số lượng khách phải là số nguyên dương lớn hơn 0');
+
+    await expect(
+      reservationService.createReservation({
+        branchId: 'branch-001',
+        guestName: 'Nguyễn Văn Test',
+        guestPhone: '0901234567',
+        guestCount: 0,
+        reservationTime: futureTime,
+        durationMinutes: 90,
+      })
+    ).rejects.toThrow('Số lượng khách phải là số nguyên dương lớn hơn 0');
+  });
+
+  it('Chính sách hủy đặt bàn: Từ chối hủy nếu thời gian đến giờ hẹn còn dưới 2 tiếng', async () => {
+    // Tạo đặt bàn hẹn sau 1 tiếng (1h < 2h)
+    const soonTime = new Date(Date.now() + 3600 * 1000 * 1).toISOString();
+    const res = await reservationService.createReservation({
+      branchId: 'branch-001',
+      guestName: 'Khách Hủy Muộn',
+      guestPhone: '0909999888',
+      guestCount: 2,
+      reservationTime: soonTime,
+      durationMinutes: 60,
+      userId: 'usr-cus-a',
+    });
+
+    await expect(
+      reservationService.cancelUserReservation(res.id, 'usr-cus-a', 'Đổi ý')
+    ).rejects.toThrow('Chỉ có thể hủy đặt bàn trước giờ hẹn ít nhất 2 tiếng');
+  });
+
+  it('Chính sách hủy đặt bàn: Cho phép hủy thành công nếu trước giờ hẹn trên 2 tiếng', async () => {
+    // Tạo đặt bàn hẹn sau 24 tiếng (> 2h)
+    const farFuture = new Date(Date.now() + 3600 * 1000 * 24).toISOString();
+    const res = await reservationService.createReservation({
+      branchId: 'branch-001',
+      guestName: 'Khách Hủy Đúng Hạn',
+      guestPhone: '0909999777',
+      guestCount: 2,
+      reservationTime: farFuture,
+      durationMinutes: 60,
+      userId: 'usr-cus-b',
+    });
+
+    const cancelled = await reservationService.cancelUserReservation(res.id, 'usr-cus-b', 'Bận việc');
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.cancellationReason).toBe('Bận việc');
+  });
+
+  it('Bàn bảo trì (MAINTENANCE) bị từ chối khi khách cố gắng đặt chỗ trực tiếp', async () => {
+    const table = await prisma.restaurantTable.findFirst({
+      where: { branchId: 'branch-001' },
+    });
+    if (!table) return;
+
+    const originalStatus = table.status;
+    try {
+      await prisma.restaurantTable.update({
+        where: { id: table.id },
+        data: { status: 'MAINTENANCE' },
+      });
+
+      const futureTime = new Date(Date.now() + 3600 * 1000 * 120).toISOString();
+      await expect(
+        reservationService.createReservation({
+          branchId: 'branch-001',
+          tableId: table.id,
+          guestName: 'Khách Đặt Bàn Bảo Trì',
+          guestPhone: '0901234567',
+          guestCount: 2,
+          reservationTime: futureTime,
+          durationMinutes: 60,
+        })
+      ).rejects.toThrow('Bàn đã chọn đang trong quá trình bảo trì');
+    } finally {
+      await prisma.restaurantTable.update({
+        where: { id: table.id },
+        data: { status: originalStatus },
+      });
+    }
+  });
+
+  it('Bảo mật PII: Tra cứu công khai getReservationByCode tự động che số điện thoại và email', async () => {
+    const futureTime = new Date(Date.now() + 3600 * 1000 * 50).toISOString();
+    const res = await reservationService.createReservation({
+      branchId: 'branch-001',
+      guestName: 'Nguyễn Hoàng Bảo Mật',
+      guestPhone: '0901234567',
+      guestEmail: 'bao_mat_khach@huongviet.vn',
+      guestCount: 2,
+      reservationTime: futureTime,
+      durationMinutes: 60,
+    });
+
+    // 1. Tra cứu công khai (unauthenticated): Phải che SĐT & Email
+    const publicLookup = await reservationService.getReservationByCode(res.reservationCode);
+    expect(publicLookup.guestPhone).toBe('090****567');
+    expect(publicLookup.guestEmail).toContain('***');
+    expect(publicLookup.guestEmail).not.toBe('bao_mat_khach@huongviet.vn');
+
+    // 2. Tra cứu bởi nhân viên: Trả về đầy đủ
+    const staffLookup = await reservationService.getReservationByCode(res.reservationCode, {
+      userId: 'usr-staff',
+      role: 'RECEPTIONIST',
+    });
+    expect(staffLookup.guestPhone).toBe('0901234567');
+    expect(staffLookup.guestEmail).toBe('bao_mat_khach@huongviet.vn');
+  });
+
+  it('Hủy đặt bàn qua cổng tra cứu trực tuyến với xác thực số điện thoại', async () => {
+    const futureTime = new Date(Date.now() + 3600 * 1000 * 80).toISOString();
+    const res = await reservationService.createReservation({
+      branchId: 'branch-001',
+      guestName: 'Khách Tra Cứu Hủy',
+      guestPhone: '0988776655',
+      guestCount: 2,
+      reservationTime: futureTime,
+      durationMinutes: 60,
+    });
+
+    // Sai số điện thoại xác thực -> Bị từ chối
+    await expect(
+      reservationService.cancelReservationByLookupCode(
+        res.reservationCode,
+        'Bận việc',
+        '0911111111'
+      )
+    ).rejects.toThrow('Vui lòng nhập chính xác số điện thoại');
+
+    // Đúng số điện thoại hoặc 4 số cuối (6655) -> Hủy thành công
+    const cancelled = await reservationService.cancelReservationByLookupCode(
+      res.reservationCode,
+      'Bận việc đột xuất',
+      '6655'
+    );
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.cancellationReason).toBe('Bận việc đột xuất');
   });
 });

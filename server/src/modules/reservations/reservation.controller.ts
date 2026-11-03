@@ -21,11 +21,69 @@ export class ReservationController {
     }
   }
 
-  async getReservations(req: Request, res: Response, next: NextFunction) {
+  async checkCapacity(req: Request, res: Response, next: NextFunction) {
     try {
-      const branchId = req.query.branchId as string;
+      const branchId = (req.query.branchId as string) || 'branch-001';
+      const guestCount = parseInt(req.query.guestCount as string, 10);
+      const reservationTime = (req.query.reservationTime as string) || new Date().toISOString();
+      const areaId = req.query.areaId as string;
+      const durationMinutes = req.query.durationMinutes ? parseInt(req.query.durationMinutes as string, 10) : 90;
+
+      const result = await reservationService.checkCapacity({
+        branchId,
+        guestCount,
+        reservationTime,
+        durationMinutes,
+        areaId,
+      });
+
+      res.json({
+        success: true,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getReservations(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      let branchId = req.query.branchId as string;
+      // Branch scoping: If user is staff (not SUPER_ADMIN), scope strictly to their branch
+      if (req.user && req.user.role !== 'SUPER_ADMIN' && req.user.branchId) {
+        branchId = req.user.branchId;
+      }
+
       const list = await reservationService.getReservations(branchId);
       res.json({ success: true, data: list });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getMyReservations(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const list = await reservationService.getUserReservations(req.user!.userId);
+      res.json({ success: true, data: list });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cancelMyReservation(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { cancellationReason } = req.body;
+      const result = await reservationService.cancelUserReservation(
+        id,
+        req.user!.userId,
+        cancellationReason
+      );
+      res.json({
+        success: true,
+        message: 'Đã hủy lượt đặt bàn thành công',
+        data: result,
+      });
     } catch (error) {
       next(error);
     }
@@ -34,8 +92,30 @@ export class ReservationController {
   async getByCode(req: Request, res: Response, next: NextFunction) {
     try {
       const { code } = req.params;
-      const reservation = await reservationService.getReservationByCode(code);
+      const user = (req as AuthenticatedRequest).user;
+      const reservation = await reservationService.getReservationByCode(code, user);
       res.json({ success: true, data: reservation });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cancelByLookupCode(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { code } = req.params;
+      const { cancellationReason, phone } = req.body;
+      const user = (req as AuthenticatedRequest).user;
+      const result = await reservationService.cancelReservationByLookupCode(
+        code,
+        cancellationReason,
+        phone,
+        user
+      );
+      res.json({
+        success: true,
+        message: 'Đã hủy lượt đặt bàn thành công',
+        data: result,
+      });
     } catch (error) {
       next(error);
     }

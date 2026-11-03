@@ -36,6 +36,8 @@ export interface Table {
   positionX: number;
   positionY: number;
   area?: Area;
+  serviceSessions?: any[];
+  reservations?: Reservation[];
 }
 
 export interface Branch {
@@ -88,6 +90,7 @@ export interface Reservation {
   depositAmount: number;
   depositPaid: boolean;
   specialRequests?: string | null;
+  mergedTableIds?: string | null;
   cancellationReason?: string;
   createdAt: string;
   table?: Table;

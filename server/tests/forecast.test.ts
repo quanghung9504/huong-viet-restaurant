@@ -22,4 +22,27 @@ describe('AI & Time-Series Forecasting (Module Dự báo AI & Thống kê)', () 
     expect(list.length).toBeGreaterThan(0);
     expect(list.some((item) => item.urgency === 'HIGH')).toBe(true);
   });
+
+  it('Kiểm tra thuật toán Holt-Winters với dữ liệu rỗng: Không sinh NaN hoặc Infinity', () => {
+    const emptyResults = forecastService.computeHoltWinters([]);
+    expect(emptyResults).toHaveLength(7);
+    for (const p of emptyResults) {
+      expect(p.forecast).toBe(0);
+      expect(p.trend).toBe(0);
+      expect(Number.isNaN(p.forecast)).toBe(false);
+      expect(Number.isFinite(p.forecast)).toBe(true);
+    }
+  });
+
+  it('Kiểm tra thuật toán Holt-Winters với dữ liệu thưa thớt (Sparse data 2 ngày): Không sinh NaN hoặc Infinity', () => {
+    const sparseResults = forecastService.computeHoltWinters([5000000, 7000000]);
+    expect(sparseResults).toHaveLength(7);
+    for (const p of sparseResults) {
+      expect(p.forecast).toBeGreaterThan(0);
+      expect(Number.isNaN(p.forecast)).toBe(false);
+      expect(Number.isFinite(p.forecast)).toBe(true);
+      expect(Number.isNaN(p.trend)).toBe(false);
+      expect(Number.isFinite(p.trend)).toBe(true);
+    }
+  });
 });

@@ -5,33 +5,58 @@ import {
   createReservationSchema,
   updateReservationStatusSchema,
 } from './reservation.validator.js';
-import { authenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import {
+  authenticate,
+  optionalAuthenticate,
+  requirePermissions,
+} from '../../middleware/authMiddleware.js';
 
 const router = Router();
 
-// Public: Customer creates reservation & looks up reservation by code
-router.post('/', validateBody(createReservationSchema), reservationController.createReservation);
-router.get('/lookup/:code', reservationController.getByCode);
+// Public / Customer Booking & Lookup
+router.get('/capacity-check', reservationController.checkCapacity);
+router.post(
+  '/',
+  optionalAuthenticate,
+  validateBody(createReservationSchema),
+  reservationController.createReservation
+);
+router.get('/lookup/:code', optionalAuthenticate, reservationController.getByCode);
+router.post('/lookup/:code/cancel', optionalAuthenticate, reservationController.cancelByLookupCode);
 
-// Staff/Admin endpoints
+// Customer Personal Reservations & Self-Cancellation (Anti-IDOR)
+router.get(
+  '/my',
+  authenticate,
+  requirePermissions('reservations.read_own'),
+  reservationController.getMyReservations
+);
+router.patch(
+  '/:id/cancel',
+  authenticate,
+  requirePermissions('reservations.cancel_own'),
+  reservationController.cancelMyReservation
+);
+
+// Staff Operations (Receptionist, Manager)
 router.get(
   '/',
   authenticate,
-  requireRoles('MANAGER', 'RECEPTIONIST', 'WAITER'),
+  requirePermissions('reservations.read'),
   reservationController.getReservations
 );
 
 router.post(
   '/:id/check-in',
   authenticate,
-  requireRoles('MANAGER', 'RECEPTIONIST'),
+  requirePermissions('reservations.check_in'),
   reservationController.checkIn
 );
 
 router.patch(
   '/:id/status',
   authenticate,
-  requireRoles('MANAGER', 'RECEPTIONIST'),
+  requirePermissions('reservations.update'),
   validateBody(updateReservationStatusSchema),
   reservationController.updateStatus
 );

@@ -1,14 +1,26 @@
 import { Router } from 'express';
 import { tablesController } from './tables.controller.js';
-import { authenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import { authenticate, optionalAuthenticate, requirePermissions } from '../../middleware/authMiddleware.js';
 
 const router = Router();
 
-router.get('/', tablesController.getTables);
+// Sơ đồ bàn công khai (chỉ xem trạng thái tổng quát, không chứa thông tin riêng tư)
+router.get('/public-status', tablesController.getPublicStatus);
+
+// Sơ đồ bàn: Tự động phân cấp (Nhân viên xem chi tiết, Khách hàng xem trạng thái an toàn)
+router.get('/', optionalAuthenticate, tablesController.getTables);
+
+router.patch(
+  '/layout/positions',
+  authenticate,
+  requirePermissions('tables.manage'),
+  tablesController.updatePositions
+);
+
 router.patch(
   '/:id/status',
   authenticate,
-  requireRoles('MANAGER', 'RECEPTIONIST', 'WAITER', 'CASHIER'),
+  requirePermissions('tables.update_status'),
   tablesController.updateStatus
 );
 

@@ -21,8 +21,11 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { ShieldCheck } from 'lucide-react';
 
 export const AdminDashboardPage: React.FC = () => {
+  const { user } = useAuth();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -55,15 +58,29 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Header */}
         <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-1">
-              Trung Tâm Quản Trị Hệ Thống
-            </span>
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block">
+                {user?.role === 'SUPER_ADMIN' ? 'Tổng Quan Toàn Hệ Thống' : 'Quản Lý Vận Hành Chi Nhánh'}
+              </span>
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-stone-100 text-stone-700 border border-stone-200">
+                {user?.branch?.name || (user?.branchId ? `Chi nhánh: ${user.branchId}` : 'Toàn hệ thống')}
+              </span>
+            </div>
             <h1 className="text-2xl sm:text-3xl font-bold font-display text-stone-900">
               Báo Cáo Hoạt Động & Doanh Thu
             </h1>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {user?.role === 'SUPER_ADMIN' && (
+              <Link
+                to="/super-admin"
+                className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5"
+              >
+                <ShieldCheck className="w-4 h-4 text-white" />
+                Super Admin Center
+              </Link>
+            )}
             <Link
               to="/admin/forecast"
               className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5"

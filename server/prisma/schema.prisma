@@ -133,6 +133,7 @@ model Branch {
   reservations   Reservation[]
   serviceSessions ServiceSession[]
   employees      EmployeeProfile[]
+  users          User[]
 }
 
 model Area {
@@ -176,6 +177,7 @@ model User {
   passwordHash         String
   fullName             String
   role                 UserRole  @default(CUSTOMER)
+  branchId             String?
   avatarUrl            String?
   isActive             Boolean   @default(true)
   loyaltyPoints        Int       @default(0)
@@ -185,6 +187,7 @@ model User {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
+  branch               Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   employeeProfile      EmployeeProfile?
   reservations         Reservation[]
   openedSessions       ServiceSession[]     @relation("SessionOpenedBy")
@@ -240,6 +243,7 @@ model Reservation {
   depositAmount    Decimal           @default(0)
   depositPaid      Boolean           @default(false)
   specialRequests  String?           // Ghi chú: Kỷ niệm ngày cưới, cần ghế trẻ em...
+  mergedTableIds   String?           // Danh sách ID bàn ghép (JSON string): ["id1", "id2"]
   cancellationReason String?
   checkedInAt      DateTime?
   createdAt        DateTime          @default(now())

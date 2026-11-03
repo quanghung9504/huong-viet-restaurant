@@ -1,19 +1,32 @@
-import { Request, Response, NextFunction } from 'express';
+import { Response, NextFunction } from 'express';
 import { reportsService } from './reports.service.js';
+import { AuthenticatedRequest } from '../../middleware/authMiddleware.js';
 
 export class ReportsController {
-  async getDashboardSummary(_req: Request, res: Response, next: NextFunction) {
+  async getDashboardSummary(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const data = await reportsService.getDashboardSummary();
+      const user = req.user;
+      const branchId =
+        user?.role === 'SUPER_ADMIN'
+          ? (req.query.branchId as string | undefined)
+          : (user?.branchId || undefined);
+
+      const data = await reportsService.getDashboardSummary(branchId);
       res.json({ success: true, data });
     } catch (error) {
       next(error);
     }
   }
 
-  async exportCSV(_req: Request, res: Response, next: NextFunction) {
+  async exportCSV(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      const csv = await reportsService.exportRevenueCSV();
+      const user = req.user;
+      const branchId =
+        user?.role === 'SUPER_ADMIN'
+          ? (req.query.branchId as string | undefined)
+          : (user?.branchId || undefined);
+
+      const csv = await reportsService.exportRevenueCSV(branchId);
       res.header('Content-Type', 'text/csv; charset=utf-8');
       res.attachment('bao-cao-doanh-thu-huong-viet.csv');
       res.send('\uFEFF' + csv); // Include UTF-8 BOM for Excel in Vietnam

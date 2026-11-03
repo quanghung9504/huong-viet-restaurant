@@ -51,3 +51,60 @@
 .pulse-glow {
   animation: pulseGlow 3s infinite ease-in-out;
 }
+
+/* 2D Character Simulation Keyframe Animations */
+@keyframes char-walk-bob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25% { transform: translateY(-3.5px) rotate(-1.5deg); }
+  75% { transform: translateY(-1.5px) rotate(1.5deg); }
+}
+
+@keyframes char-serve-lean {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(3deg) scale(1.03); }
+}
+
+@keyframes char-cook-pan {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  30% { transform: translateY(-3px) rotate(-2.5deg); }
+  60% { transform: translateY(1.5px) rotate(2deg); }
+}
+
+@keyframes char-pass-motion {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px) scale(1.02); }
+}
+
+@keyframes char-wipe-sweep {
+  0%, 100% { transform: translateX(0px) rotate(0deg); }
+  30% { transform: translateX(3px) rotate(2.5deg); }
+  70% { transform: translateX(-3px) rotate(-2.5deg); }
+}
+
+@keyframes char-greet-bow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  40% { transform: translateY(2.5px) rotate(2deg); }
+  70% { transform: translateY(-1px) rotate(-1deg); }
+}
+
+@keyframes char-dine-eat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes char-idle-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.025); }
+}
+
+/* Accessibility: Respect OS prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .group\/waiter img,
+  .group\/chef img,
+  .group\/host img,
+  .group\/cleaner img,
+  .group\/guest img {
+    animation: none !important;
+    transition: none !important;
+  }
+}

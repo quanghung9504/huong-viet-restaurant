@@ -33,7 +33,15 @@ export function errorHandler(
     });
   }
 
-  // 3. Prisma Known Request Errors
+  // 3. CORS Policy Rejection
+  if (err.message && typeof err.message === 'string' && err.message.includes('Chính sách CORS từ chối')) {
+    return res.status(403).json({
+      success: false,
+      message: err.message,
+    });
+  }
+
+  // 4. Prisma Known Request Errors
   if (err.code === 'P2002') {
     const target = (err.meta?.target as string[])?.join(', ') || 'dữ liệu';
     return res.status(409).json({
@@ -49,11 +57,13 @@ export function errorHandler(
     });
   }
 
-  // 4. Default 500 Internal Server Error
+  // 5. Default 500 Internal Server Error (Hide stack trace & internal DB error in production)
   const isDev = process.env.NODE_ENV !== 'production';
+  const requestId = (_req as any).id || _req.headers['x-request-id'];
   return res.status(500).json({
     success: false,
     message: 'Đã xảy ra lỗi máy chủ nội bộ. Vui lòng thử lại sau',
+    ...(requestId && { requestId }),
     ...(isDev && { error: err.message, stack: err.stack }),
   });
 }

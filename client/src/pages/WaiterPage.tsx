@@ -34,8 +34,9 @@ export const WaiterPage: React.FC = () => {
       ]);
       setTables(tbls);
       setSession(sess);
-      setMenuItems(items);
-      if (items.length > 0 && !quickDishId) setQuickDishId(items[0].id);
+      const realItems = items.filter((i) => !i.code.startsWith('ITEM-'));
+      setMenuItems(realItems);
+      if (realItems.length > 0 && !quickDishId) setQuickDishId(realItems[0].id);
     } catch (err) {
       console.error(err);
     } finally {
@@ -51,7 +52,14 @@ export const WaiterPage: React.FC = () => {
 
     socket.on('notification:call_staff', (data: any) => {
       setWaiterAlerts((prev) => [
-        `🔔 Bàn ${data.tableCode} đang vẫy gọi nhân viên (${new Date().toLocaleTimeString('vi-VN')})`,
+        `🔔 Bàn ${data.tableCode}: ${data.reason || 'Khách đang gọi nhân viên hỗ trợ'} (${new Date().toLocaleTimeString('vi-VN')})`,
+        ...prev.slice(0, 5),
+      ]);
+    });
+
+    socket.on('notification:walkin_checkin', (data: any) => {
+      setWaiterAlerts((prev) => [
+        `🍽️ Bàn ${data.tableCode} vừa có khách check-in (${data.guestCount} khách) — Ra bàn tiếp đón và hỗ trợ gọi món ngay!`,
         ...prev.slice(0, 5),
       ]);
     });
@@ -68,6 +76,7 @@ export const WaiterPage: React.FC = () => {
 
     return () => {
       socket.off('notification:call_staff');
+      socket.off('notification:walkin_checkin');
       socket.off('waiter:item_updated');
     };
   }, [selectedTableCode]);

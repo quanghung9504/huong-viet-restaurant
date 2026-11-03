@@ -1,27 +1,33 @@
 import { Router } from 'express';
 import { inventoryController } from './inventory.controller.js';
-import { authenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import {
+  authenticate,
+  requirePermissions,
+  requireAnyPermission,
+} from '../../middleware/authMiddleware.js';
 
 const router = Router();
 
+// Chef, Manager, Inventory Staff can see ingredients and stock levels
 router.get(
   '/ingredients',
   authenticate,
-  requireRoles('INVENTORY_MANAGER', 'MANAGER', 'CHEF'),
+  requirePermissions('inventory.read'),
   inventoryController.getIngredients
 );
 
+// Stock movements & Ledger (Inventory Staff & Manager)
 router.get(
   '/movements',
   authenticate,
-  requireRoles('INVENTORY_MANAGER', 'MANAGER'),
+  requirePermissions('inventory.read'),
   inventoryController.getMovements
 );
 
 router.post(
   '/movements',
   authenticate,
-  requireRoles('INVENTORY_MANAGER', 'MANAGER'),
+  requireAnyPermission('inventory.receive', 'inventory.issue', 'inventory.adjust'),
   inventoryController.addMovement
 );
 

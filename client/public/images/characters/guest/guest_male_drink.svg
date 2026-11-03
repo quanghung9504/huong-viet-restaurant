@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 85" width="70" height="85">
+  <defs>
+    <radialGradient id="gm2_skin" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#fed7aa"/>
+      <stop offset="70%" stop-color="#fdba74"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </radialGradient>
+    <filter id="gm2_sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  <ellipse cx="35" cy="80" rx="18" ry="4" fill="#000000" opacity="0.25" filter="blur(2px)"/>
+  <g filter="url(#gm2_sh)">
+    <rect x="22" y="38" width="26" height="34" rx="4" fill="#451a03" opacity="0.6"/>
+
+    <!-- Torso: Olive Green Linen shirt -->
+    <path d="M23 44 Q35 41 47 44 L45 74 Q35 76 25 74 Z" fill="#15803d"/>
+    <circle cx="35" cy="51" r="1.2" fill="#bbf7d0"/>
+    <circle cx="35" cy="58" r="1.2" fill="#bbf7d0"/>
+
+    <!-- Left hand resting gently -->
+    <path d="M24 47 Q18 55 25 63" stroke="#15803d" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="26" cy="63" r="3" fill="url(#gm2_skin)"/>
+
+    <!-- Right hand raising a wine goblet -->
+    <path d="M46 47 Q54 52 48 58 L46 54" stroke="#15803d" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="47" cy="55" r="3" fill="url(#gm2_skin)"/>
+    <!-- Wine glass with burgundy wine -->
+    <ellipse cx="48" cy="48" rx="3.5" ry="4.5" fill="#e0e7ff" opacity="0.8"/>
+    <ellipse cx="48" cy="49" rx="3" ry="3" fill="#991b1b"/>
+    <line x1="48" y1="52" x2="48" y2="57" stroke="#cbd5e1" stroke-width="1.2"/>
+    <ellipse cx="48" cy="57" rx="2.5" ry="1" fill="#cbd5e1"/>
+
+    <!-- Head & Distinguished Grey-trimmed Hair -->
+    <ellipse cx="35" cy="26" rx="12" ry="13" fill="url(#gm2_skin)"/>
+    <path d="M23 23 C23 12 28 9 35 9 C42 9 47 12 47 23 C46 17 41 15 35 15 C29 15 25 17 23 23 Z" fill="#475569"/>
+    <!-- Eyeglasses (Sophisticated look) -->
+    <rect x="28" y="24" width="6" height="4.5" rx="1.5" fill="none" stroke="#ca8a04" stroke-width="1.2"/>
+    <rect x="36" y="24" width="6" height="4.5" rx="1.5" fill="none" stroke="#ca8a04" stroke-width="1.2"/>
+    <line x1="34" y1="26" x2="36" y2="26" stroke="#ca8a04" stroke-width="1.2"/>
+    <circle cx="31" cy="26.5" r="1.3" fill="#1c1917"/>
+    <circle cx="39" cy="26.5" r="1.3" fill="#1c1917"/>
+
+    <path d="M32 33 Q35 36 38 33" stroke="#b91c1c" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

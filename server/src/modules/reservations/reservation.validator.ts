@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const createReservationSchema = z.object({
   branchId: z.string().min(1, 'Vui lòng chọn chi nhánh'),
   tableId: z.string().optional().nullable(),
+  mergedTableIds: z.array(z.string()).optional().nullable(),
   guestName: z.string().min(2, 'Họ và tên khách hàng từ 2 ký tự trở lên'),
   guestPhone: z.string().regex(/^(0|\+84)[3|5|7|8|9][0-9]{8}$/, 'Số điện thoại không hợp lệ'),
   guestEmail: z.string().email('Email không đúng định dạng').optional().nullable(),

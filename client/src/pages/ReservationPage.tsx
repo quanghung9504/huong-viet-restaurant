@@ -11,9 +11,22 @@ import {
   ArrowRight,
   ShieldAlert,
   Info,
+  UtensilsCrossed,
+  Layers,
+  Crown,
+  Sparkles,
+  PhoneCall,
+  RefreshCw,
+  Link as LinkIcon,
+  Plus,
+  Minus,
+  Trash2,
+  Search,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { Branch, Table } from '../types';
+import { getTableImage } from './QROrderPage';
+import { CULINARY_50_DISHES } from './MenuPage';
 
 export const ReservationPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -27,10 +40,41 @@ export const ReservationPage: React.FC = () => {
   );
   const [time, setTime] = useState(searchParams.get('time') || '18:30');
   const [guestCount, setGuestCount] = useState(Number(searchParams.get('guests')) || 4);
+  const [selectedAreaId, setSelectedAreaId] = useState<string>('all');
+
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
+  const dishCodeParam = searchParams.get('dishCode');
+  const dishNameParam = searchParams.get('dishName');
+
+  // Pre-ordered dishes state (Chọn món trước trong Đặt bàn trực tuyến)
+  const [selectedDishes, setSelectedDishes] = useState<
+    Array<{ code: string; name: string; price: number; quantity: number }>
+  >(() => {
+    if (dishCodeParam) {
+      const found = CULINARY_50_DISHES.find((d) => d.code === dishCodeParam);
+      return [
+        {
+          code: dishCodeParam,
+          name: dishNameParam || found?.name || dishCodeParam,
+          price: found?.price || 150000,
+          quantity: 1,
+        },
+      ];
+    }
+    return [];
+  });
+  const [showDishPicker, setShowDishPicker] = useState(false);
+  const [dishSearch, setDishSearch] = useState('');
+
   const [specialRequests, setSpecialRequests] = useState('');
+
+  // Capacity & smart table matching state
+  const [capacityResult, setCapacityResult] = useState<any | null>(null);
+  const [checkingCapacity, setCheckingCapacity] = useState(false);
+  const [selectedSingleTableId, setSelectedSingleTableId] = useState<string | null>(null);
+  const [selectedMergedClusterKey, setSelectedMergedClusterKey] = useState<string | null>(null);
 
   // UI status
   const [loading, setLoading] = useState(false);
@@ -47,9 +91,45 @@ export const ReservationPage: React.FC = () => {
       .catch((err) => console.error('Lỗi tải chi nhánh:', err));
   }, []);
 
+  // Live Capacity Check Engine Trigger
+  useEffect(() => {
+    if (!selectedBranchId || !date || !time || !guestCount || guestCount <= 0) return;
+    const reservationTimeIso = `${date}T${time}:00.000Z`;
+
+    setCheckingCapacity(true);
+    api.checkCapacity({
+      branchId: selectedBranchId,
+      guestCount,
+      reservationTime: reservationTimeIso,
+      areaId: selectedAreaId !== 'all' ? selectedAreaId : undefined,
+    })
+      .then((res: any) => {
+        const data = res?.data || res;
+        setCapacityResult(data);
+
+        // Auto select best fitting option
+        if (data?.singleTableOptions?.length > 0) {
+          setSelectedSingleTableId(data.singleTableOptions[0].tableId);
+          setSelectedMergedClusterKey(null);
+        } else if (data?.mergedTableOptions?.length > 0) {
+          setSelectedSingleTableId(null);
+          setSelectedMergedClusterKey(data.mergedTableOptions[0].clusterKey);
+        } else {
+          setSelectedSingleTableId(null);
+          setSelectedMergedClusterKey(null);
+        }
+      })
+      .catch((err: any) => {
+        console.error('Lỗi kiểm tra sức chứa:', err);
+      })
+      .finally(() => {
+        setCheckingCapacity(false);
+      });
+  }, [selectedBranchId, date, time, guestCount, selectedAreaId]);
+
   const timeSlots = [
     '11:00', '11:30', '12:00', '12:30', '13:00',
-    '17:30', '18:00', '18:30', '19:00', '19:30', '20:00'
+    '17:30', '18:00', '18:30', '19:00', '19:30', '20:00',
   ];
 
   const requiresDeposit = guestCount >= 6;
@@ -68,22 +148,47 @@ export const ReservationPage: React.FC = () => {
       return;
     }
 
+    // Check plan C
+    if (capacityResult?.planType === 'C' && guestCount < 15) {
+      setErrorMsg(
+        `Hiện tại nhà hàng chưa có bàn phù hợp cho ${guestCount} khách vào khung giờ này. Vui lòng chọn khung giờ hoặc khu vực khác.`
+      );
+      return;
+    }
+
     const reservationTimeIso = `${date}T${time}:00.000Z`;
+
+    const selectedMergedOption = capacityResult?.mergedTableOptions?.find(
+      (m: any) => m.clusterKey === selectedMergedClusterKey
+    );
+
+    const dishSummary =
+      selectedDishes.length > 0
+        ? `[Món đặt trước: ${selectedDishes.map((d) => `${d.name} x${d.quantity}`).join(', ')}]`
+        : '';
+    const finalRequests = [dishSummary, specialRequests.trim()].filter(Boolean).join(' | ');
+
+    const payload: any = {
+      branchId: selectedBranchId,
+      guestName,
+      guestPhone,
+      guestEmail: guestEmail.trim() || undefined,
+      guestCount,
+      reservationTime: reservationTimeIso,
+      durationMinutes: 90,
+      specialRequests: finalRequests || undefined,
+      depositAmount,
+    };
+
+    if (selectedMergedOption) {
+      payload.mergedTableIds = selectedMergedOption.tableIds;
+    } else if (selectedSingleTableId) {
+      payload.tableId = selectedSingleTableId;
+    }
 
     try {
       setLoading(true);
-      const res = await api.createReservation({
-        branchId: selectedBranchId,
-        guestName,
-        guestPhone,
-        guestEmail: guestEmail.trim() || undefined,
-        guestCount,
-        reservationTime: reservationTimeIso,
-        durationMinutes: 90,
-        specialRequests: specialRequests.trim() || undefined,
-        depositAmount,
-      });
-
+      const res = await api.createReservation(payload);
       setConfirmedReservation(res);
     } catch (err: any) {
       setErrorMsg(err.message || 'Đã có lỗi xảy ra khi đặt bàn. Vui lòng thử lại.');
@@ -101,18 +206,18 @@ export const ReservationPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#faf8f5] py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="text-center mb-10">
-          <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
-            Hệ Thống Đặt Bàn Trực Tuyến
+          <span className="text-xs font-extrabold text-[#a3481e] uppercase tracking-widest block mb-2">
+            Hương Việt • Ẩm Thực Tinh Hoa
           </span>
-          <h1 className="text-3xl sm:text-5xl font-bold font-display text-stone-900 mb-4">
-            Giữ Chỗ Bàn Tiệc Tại Hương Việt
+          <h1 className="text-3xl sm:text-5xl font-bold font-serif text-stone-900 mb-4">
+            Giữ Chỗ Bàn Tiệc Trực Tuyến
           </h1>
           <p className="text-sm sm:text-base text-stone-600 max-w-2xl mx-auto">
-            Hệ thống tự động kiểm tra xung đột thời gian thực, đảm bảo luôn có chỗ ngồi lý tưởng đúng theo yêu cầu của quý khách.
+            Hệ thống phân bổ bàn thông minh tự động kiểm tra sức chứa, đề xuất bàn đơn hoặc tổ hợp ghép bàn liền kề tối ưu cho từng đoàn khách.
           </p>
         </div>
 
@@ -124,21 +229,23 @@ export const ReservationPage: React.FC = () => {
             </div>
 
             <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest block mb-2">
-              Đặt Bàn Thành Công
+              {confirmedReservation.status === 'PENDING' ? 'Yêu Cầu Đang Chờ Duyệt' : 'Đặt Bàn Thành Công'}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-bold font-display text-stone-900 mb-4">
+            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900 mb-4">
               Cảm Ơn Quý Khách {confirmedReservation.guestName}!
             </h2>
             <p className="text-sm text-stone-600 mb-8 max-w-md mx-auto">
-              Thông tin đặt bàn của quý khách đã được ghi nhận vào hệ thống quản lý chi nhánh. Vui lòng lưu lại mã đặt bàn dưới đây:
+              {confirmedReservation.status === 'PENDING'
+                ? 'Yêu cầu tiệc lớn của quý khách đã được chuyển tới Quản lý nhà hàng. Chúng tôi sẽ liên hệ trong 15 phút để hoàn tất bố trí không gian.'
+                : 'Thông tin đặt bàn của quý khách đã được ghi nhận vào hệ thống. Vui lòng lưu lại mã đặt bàn dưới đây:'}
             </p>
 
             {/* Code Box */}
-            <div className="bg-stone-50 border-2 border-dashed border-stone-300 rounded-2xl p-6 max-w-md mx-auto mb-8 relative">
+            <div className="bg-[#faf8f5] border-2 border-dashed border-stone-300 rounded-2xl p-6 max-w-md mx-auto mb-8 relative">
               <div className="text-xs text-stone-500 font-medium mb-1 uppercase tracking-wider">
                 Mã Đặt Bàn Của Bạn
               </div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-brand-600 tracking-wider mb-2 font-mono">
+              <div className="text-2xl sm:text-3xl font-extrabold text-[#a3481e] tracking-wider mb-2 font-mono">
                 {confirmedReservation.reservationCode}
               </div>
               <button
@@ -168,14 +275,18 @@ export const ReservationPage: React.FC = () => {
               </div>
               <div>
                 <span className="text-xs text-stone-500 block">Trạng Thái</span>
-                <span className="inline-block text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full mt-0.5">
-                  Đã Xác Nhận
+                <span className={`inline-block text-xs font-bold px-2 py-0.5 rounded-full mt-0.5 ${
+                  confirmedReservation.status === 'PENDING'
+                    ? 'text-amber-800 bg-amber-100'
+                    : 'text-emerald-700 bg-emerald-100'
+                }`}>
+                  {confirmedReservation.status === 'PENDING' ? 'Chờ Xác Nhận' : 'Đã Xác Nhận'}
                 </span>
               </div>
               <div>
-                <span className="text-xs text-stone-500 block">Bàn Dự Kiến</span>
+                <span className="text-xs text-stone-500 block">Bàn Phục Vụ</span>
                 <strong className="text-stone-900">
-                  {confirmedReservation.table?.code || 'Bàn Tiêu Chuẩn'}
+                  {confirmedReservation.table?.code || 'Cụm bàn ghép'}
                 </strong>
               </div>
             </div>
@@ -184,14 +295,14 @@ export const ReservationPage: React.FC = () => {
             <div className="flex items-start gap-3 bg-amber-50 text-amber-800 p-4 rounded-xl text-xs text-left max-w-xl mx-auto mb-8 border border-amber-200/60">
               <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
               <span>
-                Nhà hàng giữ bàn tối đa <strong>15 phút</strong> sau giờ hẹn. Quý khách có thể hủy hoặc đổi lịch trước tối thiểu <strong>2 tiếng</strong> thông qua trang Tra cứu đặt bàn.
+                Nhà hàng giữ bàn tối đa <strong>15 phút</strong> sau giờ hẹn. Quý khách có thể xem và quản lý lịch hẹn qua trang Tra cứu đặt bàn.
               </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
                 onClick={() => navigate(`/lookup?code=${confirmedReservation.reservationCode}`)}
-                className="px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm shadow-md transition-all flex items-center gap-2"
+                className="px-6 py-3 rounded-xl bg-[#a3481e] hover:bg-[#8a3311] text-white font-semibold text-sm shadow-md transition-all flex items-center gap-2"
               >
                 Tra Cứu / Quản Lý Đặt Bàn
                 <ArrowRight className="w-4 h-4" />
@@ -214,29 +325,57 @@ export const ReservationPage: React.FC = () => {
               </div>
             )}
 
+            {dishCodeParam && (
+              <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <UtensilsCrossed className="w-4 h-4 text-[#a3481e]" />
+                  <span>
+                    Quý khách đang đặt bàn để thưởng thức món: <strong className="font-mono text-[#a3481e] bg-amber-100 px-2 py-0.5 rounded">{dishCodeParam}</strong>
+                  </span>
+                </div>
+                <span className="text-xs text-[#a3481e] font-semibold">Đã ghi chú</span>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-8">
-              {/* Section 1: Thời gian & Chi nhánh */}
+              {/* Section 1: Chi nhánh, Khu vực & Thời gian */}
               <div>
                 <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-brand-600" />
-                  1. Chọn Chi Nhánh & Thời Gian
+                  <MapPin className="w-5 h-5 text-[#a3481e]" />
+                  1. Chi Nhánh, Khu Vực & Thời Gian
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
                   <div>
                     <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                      Chi Nhánh Nhà Hàng
+                      Chi Nhánh
                     </label>
                     <select
                       value={selectedBranchId}
                       onChange={(e) => setSelectedBranchId(e.target.value)}
-                      className="w-full h-12 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
                     >
                       {branches.map((b) => (
                         <option key={b.id} value={b.id}>
-                          {b.name} - {b.address}
+                          {b.name}
                         </option>
                       ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                      Khu Vực Ưa Thích
+                    </label>
+                    <select
+                      value={selectedAreaId}
+                      onChange={(e) => setSelectedAreaId(e.target.value)}
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                    >
+                      <option value="all">Tất cả khu vực</option>
+                      <option value="area-001">Sảnh Trệt (Trong nhà)</option>
+                      <option value="area-002">Sân Vườn Sinh Thái</option>
+                      <option value="area-003">Phòng VIP Hoàng Gia</option>
                     </select>
                   </div>
 
@@ -249,7 +388,7 @@ export const ReservationPage: React.FC = () => {
                       value={date}
                       min={new Date().toISOString().split('T')[0]}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full h-12 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
                     />
                   </div>
                 </div>
@@ -266,8 +405,8 @@ export const ReservationPage: React.FC = () => {
                         onClick={() => setTime(slot)}
                         className={`py-2.5 px-2 rounded-xl text-xs font-semibold border transition-all ${
                           time === slot
-                            ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-brand-300'
+                            ? 'bg-[#a3481e] text-white border-[#a3481e] shadow-sm'
+                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
                         }`}
                       >
                         {slot}
@@ -279,24 +418,31 @@ export const ReservationPage: React.FC = () => {
 
               {/* Section 2: Số khách */}
               <div className="pt-6 border-t border-stone-100">
-                <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-brand-600" />
-                  2. Số Lượng Khách
-                </h3>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
+                    <Users className="w-5 h-5 text-[#a3481e]" />
+                    2. Số Lượng Khách Đến
+                  </h3>
+                  {checkingCapacity && (
+                    <span className="text-xs text-amber-600 flex items-center gap-1">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Đang tính toán sức chứa...
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2 mb-3">
-                  {[2, 3, 4, 5, 6, 8, 10, 12, 16].map((num) => (
+                  {[2, 3, 4, 6, 8, 10, 12, 14, 16, 20].map((num) => (
                     <button
                       key={num}
                       type="button"
                       onClick={() => setGuestCount(num)}
                       className={`h-11 px-4 rounded-xl text-sm font-semibold border transition-all ${
                         guestCount === num
-                          ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                          : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-brand-300'
+                          ? 'bg-[#a3481e] text-white border-[#a3481e] shadow-sm'
+                          : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
                       }`}
                     >
-                      {num} người
+                      {num} khách
                     </button>
                   ))}
                 </div>
@@ -305,17 +451,359 @@ export const ReservationPage: React.FC = () => {
                   <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
                     <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div>
-                      <strong>Chính sách đặt cọc bàn tiệc từ 6 người:</strong> Để đảm bảo giữ bàn chu đáo, đoàn khách từ 6 người áp dụng phí cọc <strong>200.000đ</strong>. Khoản cọc sẽ được hoàn lại hoặc trừ trực tiếp vào hóa đơn khi thanh toán.
+                      <strong>Chính sách đặt cọc bàn tiệc từ 6 người:</strong> Đoàn khách từ 6 người áp dụng cọc giữ chỗ <strong>200.000đ</strong> để nhà hàng chuẩn bị nguyên liệu và nhân sự phục vụ chu đáo nhất. Khoản cọc sẽ được hoàn lại hoặc trừ trực tiếp vào hóa đơn.
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Section 3: Thông tin liên hệ */}
+              {/* Section 3: Phương án Bàn Thông Minh (Smart Capacity Options) */}
+              <div className="pt-6 border-t border-stone-100">
+                <h3 className="text-lg font-bold text-stone-900 mb-2 flex items-center gap-2">
+                  <Layers className="w-5 h-5 text-[#a3481e]" />
+                  3. Phương Án Bố Trí Bàn Phù Hợp
+                </h3>
+                <p className="text-xs text-stone-500 mb-3">
+                  Dựa trên số lượng {guestCount} khách và khung giờ {time} ngày {date}:
+                </p>
+
+                {/* Day & Capacity Summary Banner */}
+                {capacityResult?.dayStats && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4 p-3.5 bg-amber-50/60 rounded-2xl border border-amber-200/80 text-xs shadow-2xs">
+                    <div>
+                      <span className="text-[10px] text-stone-500 uppercase tracking-wider block font-semibold">Ngày Đặt Bàn</span>
+                      <strong className="text-stone-900 font-bold">{new Date(date).toLocaleDateString('vi-VN')}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-stone-500 uppercase tracking-wider block font-semibold">Lượt Đặt Trước Trong Ngày</span>
+                      <strong className="text-amber-800 font-extrabold">{capacityResult.dayStats.dayReservationsCount} lượt đã xác nhận</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-stone-500 uppercase tracking-wider block font-semibold">Bàn Khả Dụng Khung Giờ</span>
+                      <strong className="text-emerald-700 font-extrabold">{capacityResult.dayStats.availableTablesInSlot} / {capacityResult.dayStats.totalTables} bàn</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-stone-500 uppercase tracking-wider block font-semibold">Khung Giờ Dự Kiến</span>
+                      <strong className="text-[#a3481e] font-bold">{capacityResult.dayStats.timeSlot}</strong>
+                    </div>
+                  </div>
+                )}
+
+                {/* Case Plan A: Bàn đơn tối ưu */}
+                {capacityResult?.singleTableOptions?.length > 0 && (
+                  <div className="mb-4">
+                    <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 mb-3">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>Phương án A: Có {capacityResult.singleTableOptions.length} bàn đơn đáp ứng đủ sức chứa</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                      {capacityResult.singleTableOptions.map((tbl: any) => {
+                        const isSelected = selectedSingleTableId === tbl.tableId;
+                        const img = getTableImage(tbl.code, tbl.areaName, tbl.capacity);
+                        return (
+                          <div
+                            key={tbl.tableId}
+                            onClick={() => {
+                              setSelectedSingleTableId(tbl.tableId);
+                              setSelectedMergedClusterKey(null);
+                            }}
+                            className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+                              isSelected
+                                ? 'bg-amber-50/80 border-[#a3481e] shadow-sm ring-1 ring-[#a3481e]'
+                                : 'bg-stone-50 hover:bg-white border-stone-200'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 mb-2">
+                              <img
+                                src={img}
+                                alt={tbl.code}
+                                className="w-12 h-12 rounded-xl object-cover shrink-0 border border-stone-200"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1 font-mono font-bold text-sm text-stone-900">
+                                  <span>Bàn {tbl.code}</span>
+                                  {tbl.capacity >= 8 && <Crown className="w-3.5 h-3.5 text-amber-600" />}
+                                </div>
+                                <div className="text-xs text-stone-600 truncate">{tbl.areaName}</div>
+                                <div className="text-[11px] font-semibold text-emerald-700">
+                                  Sức chứa: {tbl.capacity} chỗ
+                                </div>
+                              </div>
+                            </div>
+                            {tbl.reason && (
+                              <p className="text-[11px] text-stone-600 bg-white/80 p-2 rounded-xl border border-stone-200/60 leading-tight">
+                                💡 {tbl.reason}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Case Plan B: Ghép nhiều bàn liền kề */}
+                {capacityResult?.mergedTableOptions?.length > 0 && (
+                  <div className="mb-4">
+                    <div className="flex items-center gap-2 text-xs font-bold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 mb-3">
+                      <LinkIcon className="w-4 h-4 text-amber-700 shrink-0" />
+                      <span>Phương án B: Đề xuất ghép bàn liền kề</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {capacityResult.mergedTableOptions.map((merged: any) => {
+                        const isSelected = selectedMergedClusterKey === merged.clusterKey;
+                        return (
+                          <div
+                            key={merged.clusterKey}
+                            onClick={() => {
+                              setSelectedMergedClusterKey(merged.clusterKey);
+                              setSelectedSingleTableId(null);
+                            }}
+                            className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+                              isSelected
+                                ? 'bg-amber-50/80 border-[#a3481e] shadow-sm ring-1 ring-[#a3481e]'
+                                : 'bg-stone-50 hover:bg-white border-stone-200'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="font-mono font-extrabold text-sm text-[#a3481e] flex items-center gap-1.5">
+                                  <LinkIcon className="w-3.5 h-3.5" />
+                                  {merged.tableCodes.join(' + ')}
+                                </span>
+                                <span className="text-xs font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                                  Tổng {merged.totalCapacity} chỗ
+                                </span>
+                              </div>
+                              <div className="text-xs text-stone-700 mb-1">{merged.description}</div>
+                              <div className="text-[11px] text-stone-500 mb-2">{merged.areaName} • Bàn liền kề thuận tiện di chuyển</div>
+                            </div>
+                            {merged.reason && (
+                              <p className="text-[11px] text-stone-600 bg-white/80 p-2 rounded-xl border border-stone-200/60 leading-tight">
+                                💡 {merged.reason}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Case Plan C: Không đủ sức chứa */}
+                {capacityResult?.planType === 'C' && (
+                  <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 mb-4">
+                    <div className="flex items-start gap-3 mb-3">
+                      <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                      <div>
+                        <strong className="block text-sm font-bold text-rose-900 mb-1">
+                          Chưa Có Bàn Phù Hợp Cho {guestCount} Khách Vào Khung Giờ {time}
+                        </strong>
+                        <p className="text-xs text-rose-700 leading-relaxed">
+                          Hiện tại các bàn và cụm bàn phù hợp đã kín chỗ hoặc đang trong thời gian phục vụ khách trước. Quý khách vui lòng chọn các khung giờ hoặc khu vực gợi ý dưới đây:
+                        </p>
+                      </div>
+                    </div>
+
+                    {capacityResult.alternatives && (
+                      <div className="mt-3 pt-3 border-t border-rose-200/60">
+                        <span className="text-xs font-bold text-rose-900 block mb-2">
+                          Gợi ý khung giờ khác còn trống hôm nay:
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {capacityResult.alternatives.suggestedTimes.map((altTime: string) => (
+                            <button
+                              key={altTime}
+                              type="button"
+                              onClick={() => setTime(altTime)}
+                              className="px-3 py-1.5 text-xs font-semibold bg-white hover:bg-rose-100 text-rose-800 rounded-lg border border-rose-300 transition-all shadow-xs"
+                            >
+                              🕒 Đổi sang {altTime}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Case Plan D: Đoàn tiệc lớn 15-20+ người */}
+                {guestCount >= 15 && (
+                  <div className="p-4 rounded-2xl bg-purple-50 border border-purple-200 text-purple-900 text-xs mb-4 flex items-start gap-3">
+                    <Sparkles className="w-5 h-5 text-purple-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="block text-sm font-bold text-purple-950 mb-1">
+                        Dịch Vụ Tiệc Đoàn & Sự Kiện Hương Việt ({guestCount} Khách)
+                      </strong>
+                      <span>
+                        Với quy mô từ 15 người trở lên, Hương Việt hỗ trợ setup menu tiệc theo yêu cầu, dàn âm thanh và phòng tiệc riêng tư. Yêu cầu của bạn sẽ được tiếp nhận và nhân viên chăm sóc khách hàng sẽ liên hệ xác nhận chi tiết.
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Section 3: Chọn Món Ăn Đặt Trước (Tùy Chọn) */}
+              <div className="pt-6 border-t border-stone-100">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
+                    <UtensilsCrossed className="w-5 h-5 text-[#a3481e]" />
+                    3. Chọn Món Ăn Đặt Trước (Tùy Chọn)
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowDishPicker(!showDishPicker)}
+                    className="text-xs font-bold text-[#a3481e] hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>{showDishPicker ? 'Thu gọn thực đơn' : '+ Chọn thêm món từ thực đơn'}</span>
+                  </button>
+                </div>
+
+                <p className="text-xs text-stone-500 mb-4">
+                  Quý khách có thể chọn trước các món đặc sắc để bếp trưởng chuẩn bị nguyên liệu tươi ngon nhất và phục vụ nhanh chóng ngay khi quý khách tới.
+                </p>
+
+                {/* Danh sách món đã chọn */}
+                {selectedDishes.length > 0 ? (
+                  <div className="mb-4 space-y-2 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
+                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 pb-2 border-b border-stone-200">
+                      <span>Món Đã Chọn ({selectedDishes.length})</span>
+                      <span className="text-[#a3481e]">
+                        Tạm tính: {selectedDishes.reduce((acc, d) => acc + d.price * d.quantity, 0).toLocaleString('vi-VN')} đ
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 pt-1">
+                      {selectedDishes.map((dish) => (
+                        <div
+                          key={dish.code}
+                          className="flex items-center justify-between gap-3 p-2 bg-white rounded-xl text-xs border border-stone-200/60"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-stone-900 block truncate">{dish.name}</span>
+                            <span className="text-red-600 font-semibold">{dish.price.toLocaleString('vi-VN')} đ</span>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedDishes((prev) =>
+                                  prev
+                                    .map((d) => (d.code === dish.code ? { ...d, quantity: d.quantity - 1 } : d))
+                                    .filter((d) => d.quantity > 0)
+                                );
+                              }}
+                              className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="w-5 text-center font-bold text-stone-900">{dish.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedDishes((prev) =>
+                                  prev.map((d) => (d.code === dish.code ? { ...d, quantity: d.quantity + 1 } : d))
+                                );
+                              }}
+                              className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedDishes((prev) => prev.filter((d) => d.code !== dish.code));
+                              }}
+                              className="p-1 text-stone-400 hover:text-red-600 ml-1"
+                              title="Xóa món"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mb-4 p-3 bg-stone-50 rounded-xl text-xs text-stone-500 border border-stone-200/60 text-center">
+                    Chưa có món nào được chọn. Quý khách có thể chọn món trước hoặc để trống và gọi món trực tiếp tại bàn.
+                  </div>
+                )}
+
+                {/* Modal / Panel chọn món */}
+                {showDishPicker && (
+                  <div className="mb-6 p-4 rounded-2xl bg-amber-50/50 border border-amber-200/80">
+                    <div className="relative mb-3">
+                      <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
+                      <input
+                        type="text"
+                        placeholder="Tìm món ngon Hương Việt (lẩu, cá bống, bò wagyu, gà đồi...)..."
+                        value={dishSearch}
+                        onChange={(e) => setDishSearch(e.target.value)}
+                        className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-stone-200 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                      {CULINARY_50_DISHES.filter((d) => {
+                        if (!dishSearch.trim()) return true;
+                        const q = dishSearch.toLowerCase();
+                        return d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q);
+                      })
+                        .slice(0, 12)
+                        .map((dish) => {
+                          const isPicked = selectedDishes.some((d) => d.code === dish.code);
+                          return (
+                            <div
+                              key={dish.code}
+                              className="flex items-center justify-between gap-2 p-2 bg-white rounded-xl border border-stone-200/70 text-xs hover:border-[#a3481e] transition-colors"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <span className="font-semibold text-stone-900 block truncate">{dish.name}</span>
+                                <span className="text-[#a3481e] font-bold">{dish.price.toLocaleString('vi-VN')} đ</span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedDishes((prev) => {
+                                    const idx = prev.findIndex((d) => d.code === dish.code);
+                                    if (idx >= 0) {
+                                      const next = [...prev];
+                                      next[idx].quantity += 1;
+                                      return next;
+                                    }
+                                    return [
+                                      ...prev,
+                                      { code: dish.code, name: dish.name, price: dish.price, quantity: 1 },
+                                    ];
+                                  });
+                                }}
+                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
+                                  isPicked
+                                    ? 'bg-amber-600 text-white shadow-xs'
+                                    : 'bg-stone-100 hover:bg-[#a3481e] text-stone-700 hover:text-white'
+                                }`}
+                              >
+                                <Plus className="w-3 h-3" />
+                                <span>{isPicked ? 'Thêm' : 'Chọn'}</span>
+                              </button>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Section 4: Thông tin liên hệ */}
               <div className="pt-6 border-t border-stone-100">
                 <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-                  <CalendarCheck className="w-5 h-5 text-brand-600" />
-                  3. Thông Tin Liên Hệ Khách Hàng
+                  <CalendarCheck className="w-5 h-5 text-[#a3481e]" />
+                  4. Thông Tin Liên Hệ Khách Hàng
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
@@ -329,7 +817,7 @@ export const ReservationPage: React.FC = () => {
                       placeholder="VD: Nguyễn Văn Anh"
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full h-12 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
                     />
                   </div>
 
@@ -343,7 +831,7 @@ export const ReservationPage: React.FC = () => {
                       placeholder="VD: 0901234567"
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
-                      className="w-full h-12 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
                     />
                   </div>
                 </div>
@@ -357,20 +845,20 @@ export const ReservationPage: React.FC = () => {
                     placeholder="VD: email@gmail.com"
                     value={guestEmail}
                     onChange={(e) => setGuestEmail(e.target.value)}
-                    className="w-full h-12 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-                    Yêu Cầu Đặc Biệt (Ghi chú tiệc sinh nhật, kỷ niệm, ghế trẻ em...)
+                    Yêu Cầu Đặc Biệt (Tiệc sinh nhật, kỷ niệm, ghế trẻ em...)
                   </label>
                   <textarea
                     rows={2}
                     placeholder="VD: Chúng tôi cần 1 ghế trẻ em và bàn gần cửa sổ..."
                     value={specialRequests}
                     onChange={(e) => setSpecialRequests(e.target.value)}
-                    className="w-full p-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    className="w-full p-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
                   />
                 </div>
               </div>
@@ -379,10 +867,14 @@ export const ReservationPage: React.FC = () => {
               <div className="pt-4">
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="w-full h-14 rounded-xl bg-gradient-to-r from-brand-600 to-amber-600 hover:from-brand-500 hover:to-amber-500 text-white font-bold text-base shadow-lg shadow-brand-600/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+                  disabled={loading || (capacityResult?.planType === 'C' && guestCount < 15)}
+                  className="w-full h-14 rounded-xl bg-gradient-to-r from-[#a3481e] to-amber-700 hover:from-[#8a3311] hover:to-amber-800 text-white font-bold text-base shadow-lg shadow-[#a3481e]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
                 >
-                  {loading ? 'Hệ Thống Đang Xử Lý & Khóa Chỗ...' : 'Hoàn Tất Đặt Bàn Ngay'}
+                  {loading ? 'Hệ Thống Đang Xử Lý & Khóa Chỗ...' : (
+                    guestCount >= 15
+                      ? 'Gửi Yêu Cầu Đặt Tiệc Đoàn Lớn'
+                      : 'Hoàn Tất Đặt Bàn Ngay'
+                  )}
                   {!loading && <ArrowRight className="w-5 h-5" />}
                 </button>
               </div>
