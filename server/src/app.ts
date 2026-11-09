@@ -22,7 +22,6 @@ import { correlationMiddleware } from './middleware/correlationMiddleware.js';
 import {
   securityHeaders,
   generalApiRateLimiter,
-  authRateLimiter,
   publicBookingRateLimiter,
 } from './middleware/securityMiddleware.js';
 import { isDatabaseOnline, isPersistentDatabaseRequired } from './lib/prisma.js';
@@ -96,7 +95,7 @@ app.get('/api/v1/ready', async (_req, res) => {
 });
 
 // 5. Business API Modules with Route-specific Rate Limiters
-app.use('/api/v1/auth', authRateLimiter, authRoutes);
+app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
 app.use('/api/v1/branches', branchRoutes);

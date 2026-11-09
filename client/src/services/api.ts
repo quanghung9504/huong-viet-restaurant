@@ -33,7 +33,8 @@ export function isTokenValid(token: string | null): boolean {
 }
 
 export function getToken(): string | null {
-  const token = localStorage.getItem('token');
+  if (typeof window === 'undefined') return null;
+  const token = sessionStorage.getItem('token');
   if (!token) return null;
   if (!isTokenValid(token)) {
     removeToken();
@@ -43,20 +44,37 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string) {
-  localStorage.setItem('token', token);
+  if (typeof window === 'undefined') return;
+  sessionStorage.setItem('token', token);
+  // Clean up legacy shared localStorage so it never contaminates other tabs
+  try {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
 }
 
 export function removeToken() {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
+  if (typeof window === 'undefined') return;
+  sessionStorage.removeItem('token');
+  sessionStorage.removeItem('user');
+  // Clean up legacy shared storage as well
+  try {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function getCurrentUser() {
+  if (typeof window === 'undefined') return null;
   const token = getToken();
   if (!token) {
     return null;
   }
-  const user = localStorage.getItem('user');
+  const user = sessionStorage.getItem('user');
   try {
     return user ? JSON.parse(user) : null;
   } catch {
@@ -66,11 +84,23 @@ export function getCurrentUser() {
 }
 
 export function setCurrentUser(user: any) {
+  if (typeof window === 'undefined') return;
   if (!user) {
-    localStorage.removeItem('user');
+    sessionStorage.removeItem('user');
+    try {
+      localStorage.removeItem('user');
+    } catch {
+      // Ignore
+    }
     return;
   }
-  localStorage.setItem('user', JSON.stringify(user));
+  sessionStorage.setItem('user', JSON.stringify(user));
+  // Clean up legacy shared localStorage
+  try {
+    localStorage.removeItem('user');
+  } catch {
+    // Ignore
+  }
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {

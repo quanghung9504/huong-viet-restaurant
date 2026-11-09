@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api, getToken, isTokenValid, setToken as saveTokenStorage, removeToken as clearTokenStorage, getCurrentUser, setCurrentUser, onUnauthorized } from '../services/api';
+import { reconnectSocket, disconnectSocket } from '../services/socket';
 
 export interface AuthUser {
   id: string;
@@ -39,6 +40,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTokenStorage();
       setUser(null);
       setToken(null);
+      disconnectSocket();
       setIsLoading(false);
       return;
     }
@@ -50,17 +52,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (freshProfile && freshProfile.isActive !== false) {
         setUser(freshProfile);
         setCurrentUser(freshProfile);
+        reconnectSocket(storedToken);
       } else {
         // Disabled account or invalid profile
         clearTokenStorage();
         setUser(null);
         setToken(null);
+        disconnectSocket();
       }
     } catch {
       // Token expired, signature invalid, or server unreachable
       clearTokenStorage();
       setUser(null);
       setToken(null);
+      disconnectSocket();
     } finally {
       setIsLoading(false);
     }
@@ -76,6 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTokenStorage();
       setToken(null);
       setUser(null);
+      disconnectSocket();
     };
 
     const unsubscribe = onUnauthorized(handleUnauthorized);
@@ -97,6 +103,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(res.user);
     setToken(res.token);
     setUser(res.user);
+    reconnectSocket(res.token);
     return res.user;
   };
 
@@ -104,6 +111,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     clearTokenStorage();
     setToken(null);
     setUser(null);
+    disconnectSocket();
   };
 
   const refreshUser = async (): Promise<AuthUser | null> => {
