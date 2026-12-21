@@ -42,9 +42,11 @@ router.delete(
   menuController.deleteItem
 );
 
-// Recipe & BOM Management (Định lượng nguyên liệu)
+// Recipe & BOM Management (Định lượng nguyên liệu — DEF-SEC-08: không công khai)
 router.get(
   '/items/:id/recipes',
+  authenticate,
+  requireAnyPermission('inventory.read', 'menu.manage', 'kitchen.read'),
   menuController.getRecipeItems
 );
 

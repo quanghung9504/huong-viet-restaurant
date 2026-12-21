@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { prisma } from '../src/lib/prisma.js';
 import { invoiceService } from '../src/modules/invoices/invoice.service.js';
+import { signMockSandboxWebhook } from '../src/modules/invoices/paymentGateway.js';
 import { orderService } from '../src/modules/orders/order.service.js';
 import { authService } from '../src/modules/auth/auth.service.js';
 
@@ -35,6 +36,23 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
         currentStock: 100,
         minStockAlert: 10,
         costPrice: 50000,
+      },
+    });
+
+    await prisma.branchInventory.upsert({
+      where: {
+        branchId_ingredientId: {
+          branchId,
+          ingredientId: testIngredient.id,
+        },
+      },
+      update: { currentStock: 100, averageCost: 50000 },
+      create: {
+        branchId,
+        ingredientId: testIngredient.id,
+        currentStock: 100,
+        averageCost: 50000,
+        minStockAlert: 10,
       },
     });
 
@@ -75,7 +93,7 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
 
     await prisma.voucher.upsert({
       where: { code: 'V196TEST10' },
-      update: { isActive: true },
+      update: { isActive: true, startDate: past, endDate: future },
       create: {
         code: 'V196TEST10',
         description: 'Voucher 10% tối đa 100k cho đơn từ 200k',
@@ -206,6 +224,7 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
         createdById: cashierUser.id,
         items: [{ menuItemId: testMenuItem.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const idempKey = `idemp-pos-success-${Date.now()}`;
       const invoice = await invoiceService.processPayment({
@@ -271,6 +290,7 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
         createdById: cashierUser.id,
         items: [{ menuItemId: testMenuItem.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const inv = await invoiceService.processPayment({
         sessionId: session.id,
@@ -321,20 +341,28 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
         createdById: cashierUser.id,
         items: [{ menuItemId: testMenuItem.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const inv = await invoiceService.processPayment({
         sessionId: session.id,
         cashierId: cashierUser.id,
-        paymentMethod: 'VNPAY',
+        paymentMethod: 'BANK_TRANSFER',
       });
 
-      // Giả lập webhook đến khi hóa đơn đã PAID
-      const webhookRes = await invoiceService.processGatewayWebhook('sandbox', {
+      // Giả lập webhook trùng lặp đến khi hóa đơn đã PAID (cùng transactionCode & chữ ký HMAC hợp lệ)
+      const existingPay = await prisma.payment.findFirst({ where: { invoiceId: inv.id } });
+      expect(existingPay).toBeTruthy();
+      const dupPayload = {
         invoiceNumber: inv.invoiceNumber,
-        transactionCode: `TXN-${Date.now()}`,
+        transactionCode: existingPay!.transactionCode,
         amount: Number(inv.finalAmount),
         status: 'SUCCESS',
-      });
+      };
+      const webhookRes = await invoiceService.processGatewayWebhook(
+        'sandbox',
+        dupPayload,
+        signMockSandboxWebhook(dupPayload)
+      );
 
       expect(webhookRes.success).toBe(true);
       expect(webhookRes.code).toBe('00');
@@ -362,22 +390,28 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
         createdById: cashierUser.id,
         items: [{ menuItemId: testMenuItem.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const inv = await invoiceService.processPayment({
         sessionId: session.id,
-        paymentMethod: 'VNPAY',
+        paymentMethod: 'BANK_TRANSFER',
       });
 
       // Hoàn tiền hóa đơn
       await invoiceService.refundInvoice(inv.id, 'Hủy đơn', cashierUser.id);
 
-      // Giả lập webhook đến muộn sau khi hóa đơn đã REFUNDED
-      const res = await invoiceService.processGatewayWebhook('sandbox', {
+      // Giả lập webhook đến muộn sau khi hóa đơn đã REFUNDED (có chữ ký HMAC hợp lệ)
+      const latePayload = {
         invoiceNumber: inv.invoiceNumber,
         transactionCode: `TXN-LATE-${Date.now()}`,
         amount: Number(inv.finalAmount),
         status: 'SUCCESS',
-      });
+      };
+      const res = await invoiceService.processGatewayWebhook(
+        'sandbox',
+        latePayload,
+        signMockSandboxWebhook(latePayload)
+      );
 
       expect(res.success).toBe(false);
       expect(res.code).toBe('02');
@@ -414,17 +448,22 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
           serviceFeeAmount: bill.serviceFeeAmount,
           finalAmount: bill.finalAmount,
           status: 'PENDING',
-          paymentMethod: 'VNPAY',
+          paymentMethod: 'BANK_TRANSFER',
         },
       });
 
-      // Giả lập hacker gửi webhook sửa số tiền nhỏ hơn (1,000 VND thay vì 226,000 VND)
-      const res = await invoiceService.processGatewayWebhook('sandbox', {
+      // Giả lập webhook sửa số tiền nhỏ hơn (1,000 VND thay vì 226,000 VND) với chữ ký HMAC hợp lệ
+      const amtPayload = {
         invoiceNumber: pendingInv.invoiceNumber,
         transactionCode: `TXN-HACK-${Date.now()}`,
         amount: 1000,
         status: 'SUCCESS',
-      });
+      };
+      const res = await invoiceService.processGatewayWebhook(
+        'sandbox',
+        amtPayload,
+        signMockSandboxWebhook(amtPayload)
+      );
 
       expect(res.success).toBe(false);
       expect(res.code).toBe('04');
@@ -485,8 +524,10 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
         },
       });
 
-      const initialIng = await prisma.ingredient.findUnique({ where: { id: testIngredient.id } });
-      const initialStock = Number(initialIng!.currentStock);
+      const initialBI = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
+      });
+      const initialStock = Number(initialBI!.currentStock);
 
       const order = await orderService.createOrder({
         sessionId: session.id,
@@ -498,15 +539,19 @@ describe('V1.9.6 — Comprehensive Payment, Invoice, Webhook & BOM Consistency S
       // Chuyển sang COOKING (bếp bắt đầu nấu -> trừ 1.0kg)
       await orderService.updateOrderItemStatus(orderItem.id, 'COOKING');
 
-      const cookingIng = await prisma.ingredient.findUnique({ where: { id: testIngredient.id } });
-      expect(Number(cookingIng!.currentStock)).toBeCloseTo(initialStock - 1.0, 4);
+      const cookingBI = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
+      });
+      expect(Number(cookingBI!.currentStock)).toBeCloseTo(initialStock - 1.0, 4);
 
       // Hủy món khi đang nấu
       await orderService.updateOrderItemStatus(orderItem.id, 'CANCELLED', 'Món bị cháy khét');
 
       // Tồn kho KHÔNG được hoàn về (vẫn là initialStock - 1.0)
-      const finalIng = await prisma.ingredient.findUnique({ where: { id: testIngredient.id } });
-      expect(Number(finalIng!.currentStock)).toBeCloseTo(initialStock - 1.0, 4);
+      const finalBI = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
+      });
+      expect(Number(finalBI!.currentStock)).toBeCloseTo(initialStock - 1.0, 4);
 
       // Bản ghi movement được phân loại thành EXPORT_SPOILAGE
       const movement = await prisma.inventoryMovement.findFirst({

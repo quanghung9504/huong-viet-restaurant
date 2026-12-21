@@ -51,6 +51,7 @@ export type Permission =
   | 'payments.read'
   | 'payments.create'
   | 'payments.refund'
+  | 'payments.reconcile'
 
   // Inventory & BOM
   | 'inventory.read'
@@ -101,6 +102,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[] | ['*']> = {
     'payments.read',
     'payments.create',
     'payments.refund',
+    'payments.reconcile',
     'inventory.read',
     'inventory.receive',
     'inventory.issue',
@@ -130,6 +132,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[] | ['*']> = {
     'branches.read',
     'tables.read',
     'tables.update_status',
+    'reservations.read',
     'orders.read',
     'orders.create',
     'orders.update',
@@ -156,6 +159,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[] | ['*']> = {
     'invoices.create',
     'payments.read',
     'payments.create',
+    'payments.reconcile',
     'profile.read_own',
     'profile.update_own',
   ],

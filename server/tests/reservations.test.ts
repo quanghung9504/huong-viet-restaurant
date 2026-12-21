@@ -147,13 +147,21 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
     expect(publicLookup.guestEmail).toContain('***');
     expect(publicLookup.guestEmail).not.toBe('bao_mat_khach@huongviet.vn');
 
-    // 2. Tra cứu bởi nhân viên: Trả về đầy đủ
+    // 2. Tra cứu bởi nhân viên cùng chi nhánh: Trả về đầy đủ; nhân viên chi nhánh khác: Che PII (DEF-SEC-04)
     const staffLookup = await reservationService.getReservationByCode(res.reservationCode, {
       userId: 'usr-staff',
       role: 'RECEPTIONIST',
+      branchId: 'branch-001',
     });
     expect(staffLookup.guestPhone).toBe('0901234567');
     expect(staffLookup.guestEmail).toBe('bao_mat_khach@huongviet.vn');
+
+    const crossBranchLookup = await reservationService.getReservationByCode(res.reservationCode, {
+      userId: 'usr-staff-q3',
+      role: 'RECEPTIONIST',
+      branchId: 'branch-002',
+    });
+    expect(crossBranchLookup.guestPhone).toBe('090****567');
   });
 
   it('Hủy đặt bàn qua cổng tra cứu trực tuyến với xác thực số điện thoại', async () => {
@@ -176,11 +184,20 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
       )
     ).rejects.toThrow('Vui lòng nhập chính xác số điện thoại');
 
-    // Đúng số điện thoại hoặc 4 số cuối (6655) -> Hủy thành công
+    // Chỉ gửi 4 số cuối (6655) -> Bị từ chối (DEF-SEC-05)
+    await expect(
+      reservationService.cancelReservationByLookupCode(
+        res.reservationCode,
+        'Bận việc',
+        '6655'
+      )
+    ).rejects.toThrow('Vui lòng nhập chính xác số điện thoại');
+
+    // Đúng đầy đủ số điện thoại (0988776655) -> Hủy thành công
     const cancelled = await reservationService.cancelReservationByLookupCode(
       res.reservationCode,
       'Bận việc đột xuất',
-      '6655'
+      '0988776655'
     );
     expect(cancelled.status).toBe('CANCELLED');
     expect(cancelled.cancellationReason).toBe('Bận việc đột xuất');

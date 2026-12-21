@@ -1,10 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { UtensilsCrossed, Lock, Mail, User, Phone, ArrowRight, AlertCircle } from 'lucide-react';
-import { api, setToken, setCurrentUser } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { SYSTEM_SHORT_NAME } from '../utils/pageTitle';
 
 export const RegisterPage: React.FC = () => {
+  useDocumentTitle(
+    `Đăng ký thành viên | ${SYSTEM_SHORT_NAME}`,
+    'Đăng ký tài khoản thành viên nhà hàng Hương Việt để tích điểm thưởng.'
+  );
+
   const navigate = useNavigate();
+  const { register } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -17,9 +25,7 @@ export const RegisterPage: React.FC = () => {
     setErrorMsg('');
     try {
       setLoading(true);
-      const res = await api.register({ fullName, email, phone, password });
-      setToken(res.token);
-      setCurrentUser(res.user);
+      await register({ fullName, email, phone, password });
       navigate('/');
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi đăng ký tài khoản');
@@ -29,92 +35,92 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-stone-100 py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
-      <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-xl border border-stone-200">
-        <div className="text-center mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-brand-600 flex items-center justify-center text-white mx-auto mb-3 shadow-md">
-            <UtensilsCrossed className="w-6 h-6" />
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
+      <div className="max-w-md w-full bg-[#FFFFFF] rounded border border-[#E5E5E5] p-6 shadow-none">
+        <div className="text-center mb-6">
+          <div className="w-10 h-10 rounded bg-[#8F2635]/10 text-[#8F2635] flex items-center justify-center mx-auto mb-2">
+            <UtensilsCrossed className="w-5 h-5" />
           </div>
-          <h2 className="text-2xl font-bold font-display text-stone-900">
+          <h2 className="text-lg font-semibold text-[#292929]">
             Đăng Ký Thành Viên
           </h2>
-          <p className="text-xs text-stone-500 mt-1">
-            Trở thành khách hàng thân thiết để tích điểm và nhận ưu đãi độc quyền
+          <p className="text-xs text-[#777777] mt-0.5">
+            Trở thành khách hàng thân thiết để tích điểm và nhận ưu đãi khi dùng bữa.
           </p>
         </div>
 
         {errorMsg && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+          <div className="mb-4 p-3 rounded bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
+            <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
               Họ và Tên *
             </label>
             <div className="relative">
-              <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
+              <User className="w-3.5 h-3.5 text-[#777777] absolute left-3 top-2.5" />
               <input
                 type="text"
                 required
                 placeholder="Nguyễn Văn A"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full h-11 pl-10 pr-3 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900"
+                className="w-full h-8 pl-8 pr-3 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929] text-xs focus:outline-none focus:border-[#8F2635]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
+            <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
               Số Điện Thoại *
             </label>
             <div className="relative">
-              <Phone className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
+              <Phone className="w-3.5 h-3.5 text-[#777777] absolute left-3 top-2.5" />
               <input
                 type="tel"
                 required
                 placeholder="0901234567"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full h-11 pl-10 pr-3 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900"
+                className="w-full h-8 pl-8 pr-3 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929] text-xs focus:outline-none focus:border-[#8F2635]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
+            <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
               Email *
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
+              <Mail className="w-3.5 h-3.5 text-[#777777] absolute left-3 top-2.5" />
               <input
                 type="email"
                 required
                 placeholder="email@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-11 pl-10 pr-3 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900"
+                className="w-full h-8 pl-8 pr-3 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929] text-xs focus:outline-none focus:border-[#8F2635]"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
+            <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
               Mật Khẩu *
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
+              <Lock className="w-3.5 h-3.5 text-[#777777] absolute left-3 top-2.5" />
               <input
                 type="password"
                 required
                 placeholder="Tối thiểu 6 ký tự"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full h-11 pl-10 pr-3 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900"
+                className="w-full h-8 pl-8 pr-3 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929] text-xs focus:outline-none focus:border-[#8F2635]"
               />
             </div>
           </div>
@@ -122,16 +128,16 @@ export const RegisterPage: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="w-full h-12 bg-brand-600 hover:bg-brand-500 text-white rounded-xl text-xs sm:text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 mt-4"
+            className="w-full h-8 bg-[#8F2635] hover:bg-[#781f2c] text-white rounded text-xs font-medium transition-colors flex items-center justify-center gap-1.5 mt-2"
           >
-            {loading ? 'Đang Tạo Tài Khoản...' : 'Hoàn Tất Đăng Ký'}
-            {!loading && <ArrowRight className="w-4 h-4" />}
+            {loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Thành Viên'}
+            {!loading && <ArrowRight className="w-3.5 h-3.5" />}
           </button>
         </form>
 
-        <div className="mt-6 pt-6 border-t border-stone-100 text-center text-xs text-stone-500">
+        <div className="mt-4 pt-3 border-t border-[#E5E5E5] text-center text-xs text-[#777777]">
           Đã có tài khoản?{' '}
-          <Link to="/login" className="text-brand-600 font-bold hover:underline">
+          <Link to="/login" className="text-[#8F2635] font-medium hover:underline">
             Đăng nhập ngay
           </Link>
         </div>

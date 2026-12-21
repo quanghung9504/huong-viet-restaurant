@@ -60,8 +60,8 @@ export const Navbar: React.FC = () => {
       MANAGER: 'Quản Lý Chi Nhánh',
       RECEPTIONIST: 'Lễ Tân Tiếp Đón',
       WAITER: 'Bồi Bàn Phục Vụ',
-      CHEF: 'Bếp Trưởng KDS',
-      CASHIER: 'Thu Ngân POS',
+      CHEF: 'Bếp trưởng',
+      CASHIER: 'Thu ngân',
       INVENTORY_MANAGER: 'Thủ Kho',
       CUSTOMER: 'Khách Hàng',
     };
@@ -213,7 +213,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <ShieldCheck className="w-4 h-4 text-purple-600" />
-                  Super Admin Command Center
+                  Quản trị hệ thống
                 </Link>
                 <Link
                   to="/admin"
@@ -231,7 +231,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  AI Dự Báo
+                  Dự báo
                 </Link>
                 <Link
                   to="/admin/promotions"
@@ -249,7 +249,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <UtensilsCrossed className="w-4 h-4 text-purple-500" />
-                  Quản Lý Món & BOM
+                  Quản lý thực đơn
                 </Link>
                 <Link
                   to="/admin/shifts"
@@ -282,7 +282,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <UtensilsCrossed className="w-4 h-4 text-brand-600" />
-                  Thực Đơn & BOM
+                  Thực đơn
                 </Link>
                 <Link
                   to="/admin/shifts"
@@ -300,7 +300,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  AI Dự Báo
+                  Dự báo
                 </Link>
                 <Link
                   to="/admin/promotions"
@@ -338,11 +338,20 @@ export const Navbar: React.FC = () => {
                 <Link
                   to="/reception"
                   className={`px-3.5 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5 ${
-                    isActive('/reception') ? 'text-pink-600 bg-pink-50' : 'text-stone-700 hover:text-pink-600 hover:bg-stone-50'
+                    isActive('/reception') && !location.search.includes('tab=reservations') ? 'text-pink-600 bg-pink-50' : 'text-stone-700 hover:text-pink-600 hover:bg-stone-50'
                   }`}
                 >
                   <UserCheck className="w-4 h-4 text-pink-600" />
                   Lễ Tân & Sơ Đồ Bàn
+                </Link>
+                <Link
+                  to="/reception?tab=reservations"
+                  className={`px-3.5 py-2 rounded-lg text-sm font-bold transition-colors flex items-center gap-1.5 ${
+                    location.search.includes('tab=reservations') ? 'text-[#a3481e] bg-amber-50' : 'text-stone-700 hover:text-[#a3481e] hover:bg-stone-50'
+                  }`}
+                >
+                  <CalendarCheck className="w-4 h-4 text-[#a3481e]" />
+                  Sổ Đặt Bàn
                 </Link>
                 <Link
                   to="/lookup"
@@ -408,7 +417,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <ChefHat className="w-4 h-4 text-red-600" />
-                  Màn Hình Bếp KDS Realtime
+                  Màn hình bếp
                 </Link>
                 <Link
                   to="/menu"
@@ -432,7 +441,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <Receipt className="w-4 h-4 text-emerald-600" />
-                  Thu Ngân & Thanh Toán POS
+                  Thu ngân & Thanh toán
                 </Link>
                 <Link
                   to="/lookup"
@@ -447,7 +456,7 @@ export const Navbar: React.FC = () => {
             )}
 
             {/* 9. INVENTORY MANAGER (KHO) */}
-            {isAuthenticated && (role === 'INVENTORY_MANAGER' || role === 'INVENTORY_STAFF') && (
+            {isAuthenticated && role === 'INVENTORY_MANAGER' && (
               <>
                 <Link
                   to="/inventory"
@@ -465,7 +474,7 @@ export const Navbar: React.FC = () => {
                   }`}
                 >
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  AI Dự Báo Tồn Kho
+                  Dự báo nguyên liệu
                 </Link>
               </>
             )}
@@ -712,7 +721,7 @@ export const Navbar: React.FC = () => {
                 onClick={() => setMobileMenuOpen(false)}
                 className="block px-3 py-2 rounded-lg text-base font-medium text-stone-900 hover:bg-stone-50"
               >
-                AI Dự Báo Doanh Thu
+                Dự báo doanh thu
               </Link>
               <Link
                 to="/admin/promotions"
@@ -740,13 +749,29 @@ export const Navbar: React.FC = () => {
 
           {/* Staff Mobile Menu */}
           {isAuthenticated && role === 'RECEPTIONIST' && (
-            <Link
-              to="/reception"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-base font-bold text-pink-700 bg-pink-50"
-            >
-              Lễ Tân & Sơ Đồ Bàn
-            </Link>
+            <>
+              <Link
+                to="/reception"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-base font-bold text-pink-700 bg-pink-50"
+              >
+                Lễ Tân & Sơ Đồ Bàn
+              </Link>
+              <Link
+                to="/reception?tab=reservations"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-base font-bold text-amber-800 bg-amber-50"
+              >
+                Sổ Đặt Bàn & Danh Sách
+              </Link>
+              <Link
+                to="/lookup"
+                onClick={() => setMobileMenuOpen(false)}
+                className="block px-3 py-2 rounded-lg text-base font-medium text-stone-900 hover:bg-stone-50"
+              >
+                Tra Cứu Đặt Bàn
+              </Link>
+            </>
           )}
 
           {isAuthenticated && role === 'WAITER' && (
@@ -775,11 +800,11 @@ export const Navbar: React.FC = () => {
               onClick={() => setMobileMenuOpen(false)}
               className="block px-3 py-2 rounded-lg text-base font-bold text-emerald-700 bg-emerald-50"
             >
-              Thu Ngân & POS
+              Thu ngân
             </Link>
           )}
 
-          {isAuthenticated && (role === 'INVENTORY_MANAGER' || role === 'INVENTORY_STAFF') && (
+          {isAuthenticated && role === 'INVENTORY_MANAGER' && (
             <Link
               to="/inventory"
               onClick={() => setMobileMenuOpen(false)}

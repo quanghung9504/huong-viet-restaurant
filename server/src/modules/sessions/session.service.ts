@@ -1,10 +1,12 @@
-import { prisma } from '../../lib/prisma.js';
+import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { NotFoundError, BadRequestError, UnauthorizedError, ForbiddenError, ConflictError } from '../../lib/errors.js';
 import { realtimeEvents } from '../../realtime/socket.js';
 import { logger } from '../../lib/logger.js';
 import { TokenPayload } from '../../lib/jwt.js';
 import { invoiceService } from '../invoices/invoice.service.js';
+import { assertStaffBranchAccess, resolveScopedBranchId } from '../../lib/branchScope.js';
+import { isTableOccupiedInReservations } from '../reservations/reservation.service.js';
 
 export class SessionService {
   /**
@@ -13,14 +15,53 @@ export class SessionService {
    * - Khách hàng (CUSTOMER): Chỉ được xem chi tiết bàn của chính mình
    * - Khách chưa đăng nhập: Không được xem chi tiết món ăn, đơn hàng, hóa đơn của bàn khác
    */
-  async getSessionByTable(tableCode: string, user?: TokenPayload) {
+  async getSessionByTable(
+    tableCode: string,
+    user?: TokenPayload,
+    sessionToken?: string,
+    branchId?: string
+  ) {
     const isStaff = user && ['WAITER', 'CASHIER', 'CHEF', 'RECEPTIONIST', 'MANAGER', 'SUPER_ADMIN'].includes(user.role);
 
     try {
+      // Nếu khách quét QR mang theo sessionToken hợp lệ, ưu tiên tìm đúng phiên đang mở của token đó để tránh trùng mã bàn giữa các chi nhánh
+      if (!isStaff && sessionToken) {
+        const sessionByToken = await prisma.serviceSession.findFirst({
+          where: {
+            sessionToken,
+            status: { in: ['OPEN', 'PAYMENT_PENDING'] },
+            table: { code: { equals: tableCode, mode: 'insensitive' } },
+          },
+          include: {
+            table: { include: { area: true, branch: { select: { id: true, name: true, code: true } } } },
+            reservation: true,
+            orders: {
+              include: { orderItems: true },
+              orderBy: { createdAt: 'desc' },
+            },
+            invoice: true,
+          },
+        });
+        if (sessionByToken) {
+          if (sessionByToken.table?.status === 'MAINTENANCE') {
+            throw new BadRequestError(`Bàn ${tableCode} hiện đang trong quá trình bảo trì, không thể phục vụ`);
+          }
+          return sessionByToken;
+        }
+      }
+
+      const scopedBranchId = isStaff ? resolveScopedBranchId(user) : branchId;
       const table = await prisma.restaurantTable.findFirst({
-        where: { code: tableCode },
+        where: {
+          code: { equals: tableCode, mode: 'insensitive' },
+          ...(scopedBranchId ? { branchId: scopedBranchId } : {}),
+        },
       });
       if (!table) throw new NotFoundError(`Không tìm thấy bàn ${tableCode}`);
+
+      if (isStaff) {
+        assertStaffBranchAccess(user, table.branchId, `Bạn không có quyền truy cập bàn ${tableCode} của chi nhánh khác`);
+      }
 
       if (table.status === 'MAINTENANCE') {
         throw new BadRequestError(`Bàn ${tableCode} hiện đang trong quá trình bảo trì, không thể phục vụ`);
@@ -70,24 +111,35 @@ export class SessionService {
         return null;
       }
 
-      // Kiểm tra bảo mật IDOR nếu người xem là khách hàng (CUSTOMER)
-      if (user && user.role === 'CUSTOMER') {
-        const isOwner =
-          session.openedById === user.userId ||
-          (session.reservation && session.reservation.userId === user.userId);
+      // Kiểm tra bảo mật IDOR nếu người xem không phải nhân viên nội bộ
+      if (!isStaff) {
+        const hasValidQrToken = Boolean(sessionToken && session.sessionToken === sessionToken);
+        if (!hasValidQrToken) {
+          if (user && user.role === 'CUSTOMER') {
+            const isOwner =
+              session.openedById === user.userId ||
+              (session.reservation && session.reservation.userId === user.userId);
 
-        if (!isOwner) {
-          throw new ForbiddenError(
-            `Bàn ${tableCode} hiện đang phục vụ khách hàng khác. Quý khách chỉ có thể xem chi tiết bàn phục vụ của mình.`
-          );
+            if (!isOwner) {
+              throw new ForbiddenError(
+                `Bàn ${tableCode} hiện đang phục vụ khách hàng khác. Quý khách chỉ có thể xem chi tiết bàn phục vụ của mình.`
+              );
+            }
+          } else if (sessionToken) {
+            throw new ForbiddenError('Mã QR của bàn không hợp lệ hoặc phiên phục vụ đã kết thúc.');
+          } else {
+            throw new UnauthorizedError('Vui lòng đăng nhập để xem chi tiết phiên phục vụ và gọi món tại bàn.');
+          }
         }
-      } else if (!user) {
-        throw new UnauthorizedError('Vui lòng đăng nhập để xem chi tiết phiên phục vụ và gọi món tại bàn.');
       }
 
       return session;
     } catch (err: any) {
       if (err instanceof NotFoundError || err instanceof BadRequestError || err instanceof ForbiddenError || err instanceof UnauthorizedError) {
+        throw err;
+      }
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getSessionByTable failed in persistent DB mode: ' + err.message);
         throw err;
       }
       logger.warn('Prisma get session by table fallback: ' + err.message);
@@ -128,15 +180,22 @@ export class SessionService {
     }
 
     // Kiểm tra quyền sở hữu in-memory
-    if (user && user.role === 'CUSTOMER') {
-      const isOwner = session.openedById === user.userId;
-      if (!isOwner) {
-        throw new ForbiddenError(
-          `Bàn ${tableCode} hiện đang phục vụ khách hàng khác. Quý khách chỉ có thể xem chi tiết bàn phục vụ của mình.`
-        );
+    if (!isStaff) {
+      const hasValidQrToken = Boolean(sessionToken && session.sessionToken === sessionToken);
+      if (!hasValidQrToken) {
+        if (user && user.role === 'CUSTOMER') {
+          const isOwner = session.openedById === user.userId;
+          if (!isOwner) {
+            throw new ForbiddenError(
+              `Bàn ${tableCode} hiện đang phục vụ khách hàng khác. Quý khách chỉ có thể xem chi tiết bàn phục vụ của mình.`
+            );
+          }
+        } else if (sessionToken) {
+          throw new ForbiddenError('Mã QR của bàn không hợp lệ hoặc phiên phục vụ đã kết thúc.');
+        } else {
+          throw new UnauthorizedError('Vui lòng đăng nhập để xem chi tiết phiên phục vụ và gọi món tại bàn.');
+        }
       }
-    } else if (!user) {
-      throw new UnauthorizedError('Vui lòng đăng nhập để xem chi tiết phiên phục vụ và gọi món tại bàn.');
     }
 
     const orders = inMemoryDB.orders.filter((o) => o.sessionId === session!.id);
@@ -173,6 +232,10 @@ export class SessionService {
 
       return session || null;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getMyActiveSession failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get my active session fallback: ' + err.message);
     }
 
@@ -210,8 +273,12 @@ export class SessionService {
     }
 
     try {
+      // DEF-OPS-02: Lọc chính xác theo branchId nếu được truyền để tránh nhầm bàn trùng code giữa Q1 và Q3
       const table = await prisma.restaurantTable.findFirst({
-        where: { code: tableCode },
+        where: {
+          code: tableCode,
+          ...(params.branchId ? { branchId: params.branchId } : {}),
+        },
         include: { area: true },
       });
       if (!table) throw new NotFoundError(`Không tìm thấy bàn ${tableCode}`);
@@ -241,7 +308,7 @@ export class SessionService {
           return existingSession;
         }
         throw new BadRequestError(
-          `Quý khách hiện đang có phiên phục vụ tại Bàn ${existingSession.table?.code}. Vui lòng tiếp tục gọi món tại bàn của mình hoặc hoàn tất thanh toán trước khi mở bàn mới.`
+          `Quý khách hiện đang có một phiên phục vụ tại Bàn ${existingSession.table?.code}. Vui lòng tiếp tục gọi món tại bàn của mình hoặc hoàn tất thanh toán trước khi mở bàn mới.`
         );
       }
 
@@ -258,25 +325,41 @@ export class SessionService {
         throw new BadRequestError(`Bàn ${tableCode} hiện đang ${statusDesc}. Vui lòng chọn bàn trống khác.`);
       }
 
-      // 3. Kiểm tra đặt trước trùng giờ (Overlapping Reservation Check)
+      // 3. Kiểm tra đặt trước trùng giờ (DEF-OPS-02: đối sánh chính xác ID thay vì substring contains + buffer 15 phút)
       const now = new Date();
-      const resStart = new Date(now.getTime() - 60 * 60 * 1000);
-      const resEnd = new Date(now.getTime() + 90 * 60 * 1000);
+      const bufferMs = 15 * 60 * 1000;
+      const walkInStartMs = now.getTime();
+      const walkInEndMs = walkInStartMs + 90 * 60 * 1000;
 
-      const overlappingRes = await prisma.reservation.findFirst({
+      const resCandidates = await prisma.reservation.findMany({
         where: {
+          branchId: table.branchId,
           status: { in: ['CONFIRMED', 'PENDING'] },
-          reservationTime: { gte: resStart, lte: resEnd },
-          OR: [
-            { tableId: table.id },
-            { mergedTableIds: { contains: table.id } },
-          ],
+          reservationTime: {
+            gte: new Date(walkInStartMs - 4 * 3600 * 1000),
+            lte: new Date(walkInEndMs + bufferMs),
+          },
+        },
+        select: {
+          id: true,
+          tableId: true,
+          mergedTableIds: true,
+          reservationTime: true,
+          durationMinutes: true,
         },
       });
 
+      const overlappingCandidates = resCandidates.filter((r) => {
+        const rStart = new Date(r.reservationTime).getTime();
+        const rEnd = rStart + (r.durationMinutes || 90) * 60 * 1000;
+        return walkInStartMs < rEnd + bufferMs && walkInEndMs + bufferMs > rStart;
+      });
+
+      const overlappingRes = isTableOccupiedInReservations(table.id, overlappingCandidates);
+
       if (overlappingRes) {
         throw new BadRequestError(
-          `Bàn ${tableCode} đã được giữ chỗ cho lượt đặt trước trong khung giờ này. Vui lòng chọn bàn khác hoặc liên hệ lễ tân để được hỗ trợ.`
+          `Bàn ${tableCode} đã có lịch đặt trước (được giữ chỗ) trong khung giờ này. Vui lòng chọn bàn khác hoặc liên hệ lễ tân để được hỗ trợ.`
         );
       }
 
@@ -344,6 +427,7 @@ export class SessionService {
 
       realtimeEvents.notifyWalkInCheckin({
         tableCode: table.code,
+        branchId: table.branchId,
         guestCount,
         guestName,
         sessionId: newSession.id,
@@ -357,6 +441,10 @@ export class SessionService {
         err instanceof ConflictError ||
         err instanceof ForbiddenError
       ) {
+        throw err;
+      }
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma requestWalkInSession failed in persistent DB mode: ' + err.message);
         throw err;
       }
       logger.warn('Prisma request walk in session fallback: ' + err.message);
@@ -400,6 +488,7 @@ export class SessionService {
     realtimeEvents.notifyTableStatusChanged({ id: tbl.id, code: tbl.code, status: 'OCCUPIED' });
     realtimeEvents.notifyWalkInCheckin({
       tableCode: tbl.code,
+      branchId: tbl.branchId,
       guestCount,
       guestName: 'Khách hàng',
       sessionId: memSession.id,
@@ -408,9 +497,13 @@ export class SessionService {
   }
 
   /**
-   * Khách hàng gửi yêu cầu thanh toán tới thu ngân
+   * Khách hàng gửi yêu cầu thanh toán tới thu ngân (hỗ trợ đăng nhập hoặc sessionToken QR hợp lệ)
    */
-  async requestPayment(sessionId: string, user: TokenPayload) {
+  async requestPayment(sessionId: string, user?: TokenPayload, sessionToken?: string) {
+    if (!user && !sessionToken) {
+      throw new UnauthorizedError('Token xác thực không được cung cấp');
+    }
+
     try {
       const session = await prisma.serviceSession.findUnique({
         where: { id: sessionId },
@@ -418,13 +511,24 @@ export class SessionService {
       });
       if (!session) throw new NotFoundError('Không tìm thấy phiên phục vụ');
 
-      // Kiểm tra quyền sở hữu nếu là CUSTOMER
-      if (user.role === 'CUSTOMER') {
-        const isOwner =
-          session.openedById === user.userId ||
-          (session.reservation && session.reservation.userId === user.userId);
-        if (!isOwner) {
-          throw new ForbiddenError('Bạn không có quyền yêu cầu thanh toán cho phiên phục vụ này');
+      const hasValidQrToken = Boolean(sessionToken && session.sessionToken === sessionToken);
+
+      if (user && user.role !== 'CUSTOMER') {
+        assertStaffBranchAccess(
+          user,
+          session.branchId,
+          'Bạn không có quyền yêu cầu thanh toán cho phiên phục vụ của chi nhánh khác'
+        );
+      } else if (!hasValidQrToken) {
+        if (user && user.role === 'CUSTOMER') {
+          const isOwner =
+            session.openedById === user.userId ||
+            (session.reservation && session.reservation.userId === user.userId);
+          if (!isOwner) {
+            throw new ForbiddenError('Bạn không có quyền yêu cầu thanh toán cho phiên phục vụ này');
+          }
+        } else {
+          throw new ForbiddenError('Mã QR của bàn không hợp lệ hoặc phiên phục vụ đã kết thúc');
         }
       }
 
@@ -445,6 +549,7 @@ export class SessionService {
       realtimeEvents.notifyPaymentRequested({
         sessionId,
         tableCode: session.table.code,
+        branchId: session.branchId,
         subtotal: bill.subtotal,
         finalAmount: bill.finalAmount,
         guestCount: session.guestCount,
@@ -459,6 +564,10 @@ export class SessionService {
       };
     } catch (err: any) {
       if (err instanceof NotFoundError || err instanceof BadRequestError || err instanceof ForbiddenError) throw err;
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma requestPayment failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma request payment fallback: ' + err.message);
     }
 
@@ -472,6 +581,7 @@ export class SessionService {
     realtimeEvents.notifyPaymentRequested({
       sessionId,
       tableCode: tbl?.code || 'B01',
+      branchId: memSession.branchId || tbl?.branchId || null,
       subtotal: bill.subtotal,
       finalAmount: bill.finalAmount,
       guestCount: memSession.guestCount,
@@ -492,16 +602,22 @@ export class SessionService {
     }
 
     let tblCode = '';
+    let tblBranchId: string | null = null;
     const dbTbl = await prisma.restaurantTable.findFirst({
       where: { code: { equals: tableCode, mode: 'insensitive' } },
     });
 
     if (dbTbl) {
       tblCode = dbTbl.code;
+      tblBranchId = dbTbl.branchId;
     } else {
+      if (isPersistentDatabaseRequired()) {
+        throw new NotFoundError('Bàn không tồn tại');
+      }
       const memTbl = inMemoryDB.tables.find((t) => t.code.toUpperCase() === tableCode.toUpperCase());
       if (!memTbl) throw new NotFoundError('Bàn không tồn tại');
       tblCode = memTbl.code;
+      tblBranchId = memTbl.branchId || null;
     }
 
     const cleanReason = reason && typeof reason === 'string'
@@ -510,6 +626,7 @@ export class SessionService {
 
     realtimeEvents.notifyCallStaff({
       tableCode: tblCode,
+      branchId: tblBranchId,
       reason: cleanReason,
     });
 

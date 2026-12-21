@@ -1,4 +1,4 @@
-import { prisma } from '../../lib/prisma.js';
+import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { hasPermission } from '../../lib/permissions.js';
 import { logger } from '../../lib/logger.js';
 import { TokenPayload } from '../../lib/jwt.js';
@@ -106,7 +106,7 @@ const SYSTEM_FEATURES = [
     description: 'Theo dõi tồn kho, cảnh báo mức tối thiểu và ghi nhận nhập xuất kho',
     keywords: ['kho', 'inventory', 'nguyen lieu', 'nhap kho', 'xuat kho', 'ton kho', 'bom'],
     path: '/inventory',
-    roles: ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+    roles: ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER'],
   },
   {
     title: 'Dashboard Quản Trị Nhà Hàng',
@@ -251,6 +251,7 @@ export class SearchService {
         };
       });
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) throw err;
       logger.warn('Search tables failed: ' + err.message);
     }
 
@@ -316,6 +317,7 @@ export class SearchService {
           };
         });
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) throw err;
         logger.warn('Search reservations failed: ' + err.message);
       }
     }
@@ -355,6 +357,7 @@ export class SearchService {
         },
       }));
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) throw err;
       logger.warn('Search menu items failed: ' + err.message);
     }
 
@@ -409,6 +412,7 @@ export class SearchService {
           };
         });
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) throw err;
         logger.warn('Search orders failed: ' + err.message);
       }
     }
@@ -464,6 +468,7 @@ export class SearchService {
           };
         });
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) throw err;
         logger.warn('Search invoices failed: ' + err.message);
       }
     }
@@ -513,6 +518,7 @@ export class SearchService {
           meta: { email: u.email, role: u.role, fullName: u.fullName },
         }));
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) throw err;
         logger.warn('Search users failed: ' + err.message);
       }
     }

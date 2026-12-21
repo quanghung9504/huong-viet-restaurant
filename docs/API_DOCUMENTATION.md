@@ -213,13 +213,17 @@ Hệ thống lưu trạng thái và phản hồi gốc vào bảng `IdempotencyK
 - **Kiểm tra số tiền:** So sánh chính xác số tiền nguyên VND `vnp_Amount / 100 === invoice.finalAmount`.
 - **Bảo vệ trạng thái:** Idempotent re-hit bỏ qua hóa đơn đã thanh toán; từ chối ghi đè hóa đơn đã `REFUNDED` / `CANCELLED`.
 
-#### `GET /invoices/reconcile/:transactionCode`
+#### `POST /invoices/reconcile/:transactionCode`
 - **Header:** `Authorization: Bearer <token>`
 - **Bảo mật 4 tầng:**
   1. Tầng 1: Xác thực JWT token.
-  2. Tầng 2: Kiểm tra quyền RBAC (`payments.read`).
-  3. Tầng 3: Kiểm tra cách ly dữ liệu chi nhánh (`branchId`).
-  4. Tầng 4: Gọi truy vấn trạng thái thực từ Cổng đối tác (`paymentGateway.queryTransaction`).
+  2. Tầng 2: Kiểm tra quyền RBAC (`payments.reconcile` — chỉ cấp cho `SUPER_ADMIN`, `MANAGER`, `CASHIER`).
+  3. Tầng 3: Kiểm tra cách ly dữ liệu chi nhánh fail-closed (`branchId` bắt buộc từ token đã xác thực; trừ `SUPER_ADMIN`).
+  4. Tầng 4: Gọi truy vấn trạng thái thực từ Cổng đối tác (`paymentGateway.queryTransaction`), chỉ chốt `PAID` khi `verified === true` và khớp toàn bộ chứng từ.
+
+#### `GET /invoices/reconcile/:transactionCode` (Read-Only Status Lookup)
+- **Header:** `Authorization: Bearer <token>` (Quyền: `payments.read`, có kiểm tra cách ly chi nhánh fail-closed).
+- **Hành vi:** Chỉ trả trạng thái hiện tại của giao dịch từ DB; **tuyệt đối không gọi `reconcilePayment`, không gọi cổng thanh toán và không tạo bất kỳ side effect nào**.
 
 ---
 

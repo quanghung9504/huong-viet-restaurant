@@ -77,6 +77,10 @@ export const ROUTE_TITLE_MAP: Record<string, RouteMeta> = {
     title: `Thu ngân | ${SYSTEM_SHORT_NAME}`,
     description: 'Khu vực thu ngân POS lập hóa đơn, thanh toán và xử lý hoàn tiền.',
   },
+  '/payment/vnpay-return': {
+    title: `Kết quả thanh toán VNPay | ${SYSTEM_SHORT_NAME}`,
+    description: 'Xem kết quả xác nhận giao dịch thanh toán qua cổng VNPay.',
+  },
   '/inventory': {
     title: `Quản lý kho | ${SYSTEM_SHORT_NAME}`,
     description: 'Quản lý kho nguyên vật liệu, định lượng món ăn (BOM) và thẻ kho nhập xuất tồn.',

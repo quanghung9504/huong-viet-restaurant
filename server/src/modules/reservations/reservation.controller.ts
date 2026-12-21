@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { reservationService } from './reservation.service.js';
 import { AuthenticatedRequest } from '../../middleware/authMiddleware.js';
+import { resolveScopedBranchId } from '../../lib/branchScope.js';
 
 export class ReservationController {
   async createReservation(req: Request, res: Response, next: NextFunction) {
@@ -48,11 +49,8 @@ export class ReservationController {
 
   async getReservations(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
-      let branchId = req.query.branchId as string;
-      // Branch scoping: If user is staff (not SUPER_ADMIN), scope strictly to their branch
-      if (req.user && req.user.role !== 'SUPER_ADMIN' && req.user.branchId) {
-        branchId = req.user.branchId;
-      }
+      const requestedBranchId = req.query.branchId as string | undefined;
+      const branchId = resolveScopedBranchId(req.user, requestedBranchId);
 
       const list = await reservationService.getReservations(branchId);
       res.json({ success: true, data: list });
@@ -124,7 +122,7 @@ export class ReservationController {
   async checkIn(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const result = await reservationService.checkInReservation(id, req.user!.userId);
+      const result = await reservationService.checkInReservation(id, req.user!.userId, req.user);
       res.json({
         success: true,
         message: 'Khách hàng check-in thành công. Phiên phục vụ đã sẵn sàng.',
@@ -139,10 +137,16 @@ export class ReservationController {
     try {
       const { id } = req.params;
       const { status, tableId, cancellationReason } = req.body;
-      const updated = await reservationService.updateStatus(id, status, {
-        tableId,
-        cancellationReason,
-      });
+      const authUser = (req as AuthenticatedRequest).user;
+      const updated = await reservationService.updateStatus(
+        id,
+        status,
+        {
+          tableId,
+          cancellationReason,
+        },
+        authUser
+      );
       res.json({
         success: true,
         message: 'Cập nhật trạng thái đặt bàn thành công',

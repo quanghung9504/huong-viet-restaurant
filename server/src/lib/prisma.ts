@@ -102,20 +102,67 @@ export async function isDatabaseOnline(forceProbe = false): Promise<boolean> {
 
 export async function checkDatabaseConnection(): Promise<boolean> {
   const online = await isDatabaseOnline(true);
-  if (online) {
-    logger.info(`✅ Kết nối PostgreSQL cơ sở dữ liệu thành công (${getMaskedDatabaseUrl()}).`);
-  } else {
-    if (isPersistentDatabaseRequired()) {
+  const isTest = isTestEnvironment();
+
+  if (!online) {
+    if (isPersistentDatabaseRequired() || isTest) {
       logger.error(
-        '❌ KHỞI ĐỘNG THẤT BẠI: REQUIRE_PERSISTENT_DB=true hoặc NODE_ENV=production yêu cầu kết nối cơ sở dữ liệu bền vững (PostgreSQL). Hệ thống từ chối chuyển sang In-Memory Mock Store trong môi trường này.'
+        '❌ KHỞI ĐỘNG THẤT BẠI: Cơ sở dữ liệu PostgreSQL không khả dụng. Không thể tiếp tục trong môi trường Production/Test.'
       );
-      throw new Error('REQUIRE_PERSISTENT_DB: PostgreSQL connection required in production mode');
+      throw new Error('Database connection failed: PostgreSQL unreachable');
     }
     logger.warn(
-      `⚠️ Chưa thể kết nối PostgreSQL tại ${getMaskedDatabaseUrl()}. Hệ thống tự động kích hoạt In-Memory Mock Store đảm bảo kiểm thử và vận hành không gián đoạn (Chế độ Development/Test).`
+      `⚠️ Chưa thể kết nối PostgreSQL tại ${getMaskedDatabaseUrl()}. Hệ thống tự động kích hoạt In-Memory Mock Store đảm bảo kiểm thử và vận hành không gián đoạn (Chế độ Development).`
     );
+    return false;
   }
-  return online;
+
+  // XÁC MINH DATABASE VẬT LÝ BẰNG SQL (Không chỉ kiểm tra chuỗi URL)
+  try {
+    const rows = await prisma.$queryRawUnsafe<any[]>('SELECT current_database() as db');
+    const physicalDb = rows?.[0]?.db;
+
+    if (!physicalDb) {
+      throw new Error('❌ [PHYSICAL_DB_GUARD]: Không thể xác định tên database vật lý qua SQL.');
+    }
+
+    if (isTest) {
+      if (physicalDb !== 'restaurant_test_db') {
+        logger.error(
+          `❌ [PHYSICAL_DB_GUARD CRITICAL]: Chế độ Test yêu cầu database "restaurant_test_db", nhưng database vật lý trả về "${physicalDb}". Tiến trình bị hủy bỏ ngay lập tức để bảo vệ dữ liệu!`
+        );
+        await prisma.$disconnect();
+        throw new Error(`[PHYSICAL_DB_GUARD]: Physical database is "${physicalDb}", expected "restaurant_test_db"`);
+      }
+      logger.info(`🛡️ [PHYSICAL_DB_GUARD]: Đã xác minh database vật lý PostgreSQL: "${physicalDb}" (Test DB an toàn).`);
+    } else if (process.env.NODE_ENV !== 'production') {
+      // Chế độ Development (ngăn chặn kết nối vào Production restaurant_db)
+      if (physicalDb === 'restaurant_db') {
+        logger.error(
+          '❌ [DEV_SAFETY_GUARD CRITICAL]: Ngăn chặn khởi động! Phát hiện môi trường Development đang kết nối trực tiếp vào database vận hành Production (restaurant_db). Vui lòng sử dụng "npm run dev:local" để chạy trên Local UAT DB an toàn.'
+        );
+        await prisma.$disconnect();
+        throw new Error(
+          '[DEV_SAFETY_GUARD]: Refusing to connect to production database "restaurant_db" in development mode. Use "npm run dev:local".'
+        );
+      }
+      if (process.env.REQUIRE_LOCAL_DB === 'true' && physicalDb !== 'restaurant_local_db') {
+        logger.error(
+          `❌ [LOCAL_DB_GUARD CRITICAL]: Chế độ Local UAT yêu cầu database "restaurant_local_db", nhưng database vật lý trả về "${physicalDb}". Tiến trình bị hủy bỏ ngay lập tức!`
+        );
+        await prisma.$disconnect();
+        throw new Error(
+          `[LOCAL_DB_GUARD]: Physical database is "${physicalDb}", expected "restaurant_local_db"`
+        );
+      }
+    }
+
+    logger.info(`✅ Kết nối PostgreSQL cơ sở dữ liệu thành công (${getMaskedDatabaseUrl()}).`);
+    return true;
+  } catch (err: any) {
+    await prisma.$disconnect();
+    throw err;
+  }
 }
 
 export function assertPersistentDatabaseAvailable(): void {

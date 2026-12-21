@@ -164,15 +164,22 @@ describe('PHASE 5: Security Hardening, Business Consistency & Production Readine
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.create({
+        data: {
+          code: `ITEM-SYNC-${Date.now()}`,
+          name: 'Món Test Đồng Bộ Trạng Thái',
+          basePrice: 50000,
+          categoryId: (await prisma.menuCategory.findFirst())!.id,
+        },
+      });
 
       // 2. Tạo đơn 2 món
       const order = await orderService.createOrder({
         sessionId: openSession.id,
         createdById: testUser.id,
         items: [
-          { menuItemId: menuItem!.id, quantity: 1 },
-          { menuItemId: menuItem!.id, quantity: 1 },
+          { menuItemId: menuItem.id, quantity: 1 },
+          { menuItemId: menuItem.id, quantity: 1 },
         ],
       });
 
@@ -241,14 +248,18 @@ describe('PHASE 5: Security Hardening, Business Consistency & Production Readine
 
       // Bếp bắt đầu nấu (COOKING) -> Tồn kho giảm từ 10.0 xuống 9.0
       await orderService.updateOrderItemStatus(orderItem.id, 'COOKING');
-      const stockAfterCooking = await prisma.ingredient.findUnique({ where: { id: ing.id } });
+      const stockAfterCooking = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId: testBranch.id, ingredientId: ing.id } },
+      });
       expect(Number(stockAfterCooking!.currentStock)).toBeCloseTo(9.0, 4);
 
       // Đang nấu thì khách báo hủy hoặc món bị cháy khét (CANCELLED)
       await orderService.updateOrderItemStatus(orderItem.id, 'CANCELLED', 'Món bị cháy khét');
 
       // Tồn kho KHÔNG được hoàn lại (vẫn phải là 9.0 kg vì đã hao hụt phế phẩm trong bếp)
-      const stockAfterCancel = await prisma.ingredient.findUnique({ where: { id: ing.id } });
+      const stockAfterCancel = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId: testBranch.id, ingredientId: ing.id } },
+      });
       expect(Number(stockAfterCancel!.currentStock)).toBeCloseTo(9.0, 4);
 
       // Bản ghi InventoryMovement phải được chuyển phân loại chính xác sang EXPORT_SPOILAGE
@@ -275,12 +286,13 @@ describe('PHASE 5: Security Hardening, Business Consistency & Production Readine
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.findFirst({ where: { status: 'AVAILABLE' } });
       await orderService.createOrder({
         sessionId: paySession.id,
         createdById: testUser.id,
         items: [{ menuItemId: menuItem!.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: paySession.id } }, data: { status: 'SERVED' } });
 
       // 2. Gửi đồng thời 2 request thanh toán cùng session và idempotencyKey
       const idempKey = `idemp-concurrent-${Date.now()}`;

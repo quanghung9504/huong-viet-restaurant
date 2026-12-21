@@ -434,10 +434,15 @@ describe('V1.9.7 — Comprehensive QA, Security & Walk-in Check-in Verification'
       });
       createdReservationIds.push(resIn30Min.id);
 
-      // Khách B (không vướng active session) check-in bàn này -> Phải bị chặn
+      // Chọn khách không vướng active session từ test 5 (race condition) để check-in bàn này -> Phải bị chặn do trùng lịch đặt trước
+      const currentActive = await prisma.serviceSession.findFirst({
+        where: { tableId: testTableAvailableId, status: 'OPEN' },
+      });
+      const freeCustomerToken = currentActive?.openedById === testCustomerBId ? customerAToken : customerBToken;
+
       const checkinRes = await request(app)
         .post('/api/v1/sessions/walk-in')
-        .set('Authorization', `Bearer ${customerBToken}`)
+        .set('Authorization', `Bearer ${freeCustomerToken}`)
         .send({ tableCode: tableWithRes.code, guestCount: 2 });
 
       expect(checkinRes.status).toBe(400);

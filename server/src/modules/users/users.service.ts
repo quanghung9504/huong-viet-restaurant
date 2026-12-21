@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { prisma } from '../../lib/prisma.js';
+import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../lib/errors.js';
 import { recordAuditLog } from '../../lib/audit.js';
@@ -11,10 +11,13 @@ export class UsersService {
     callerRole: string,
     callerBranchId?: string | null
   ) {
-    // If manager, force scoping to caller's branch
+    // If manager, force scoping to caller's branch (DEF-SEC-04: Fail-Closed when branchId is null)
     let effectiveBranchId = filter.branchId;
-    if (callerRole === 'MANAGER') {
-      effectiveBranchId = callerBranchId || undefined;
+    if (callerRole !== 'SUPER_ADMIN') {
+      if (!callerBranchId) {
+        throw new ForbiddenError('Tài khoản quản lý chưa được gán chi nhánh hợp lệ');
+      }
+      effectiveBranchId = callerBranchId;
     }
 
     try {
@@ -49,6 +52,10 @@ export class UsersService {
       });
       return users;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getUsers failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get users fallback: ' + err.message);
     }
 
@@ -135,6 +142,10 @@ export class UsersService {
       return newUser;
     } catch (err: any) {
       if (err instanceof ConflictError || err instanceof ForbiddenError) throw err;
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma createUser failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma create user fallback: ' + err.message);
     }
 
@@ -179,13 +190,13 @@ export class UsersService {
       const existing = await prisma.user.findUnique({ where: { id } });
       if (!existing) throw new NotFoundError('Không tìm thấy người dùng');
 
-      // Security check: Manager cannot update users outside their branch or update SUPER_ADMIN
-      if (callerRole === 'MANAGER') {
+      // Security check (DEF-SEC-04 Fail-Closed): Manager cannot update users outside their branch, users with null branchId, or SUPER_ADMIN
+      if (callerRole !== 'SUPER_ADMIN') {
         if (existing.role === 'SUPER_ADMIN') {
           throw new ForbiddenError('Không có quyền chỉnh sửa tài khoản Quản trị hệ thống');
         }
-        if (existing.branchId && callerBranchId && existing.branchId !== callerBranchId) {
-          throw new ForbiddenError('Không có quyền chỉnh sửa nhân sự của chi nhánh khác');
+        if (!callerBranchId || !existing.branchId || existing.branchId !== callerBranchId) {
+          throw new ForbiddenError('Không có quyền chỉnh sửa nhân sự của chi nhánh khác hoặc không thuộc chi nhánh');
         }
         if (data.role && ['SUPER_ADMIN', 'MANAGER'].includes(data.role)) {
           throw new ForbiddenError('Không có quyền gán vai trò này');
@@ -226,6 +237,11 @@ export class UsersService {
       return updated;
     } catch (err: any) {
       if (err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
+      if (isPersistentDatabaseRequired()) {
+        if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy người dùng');
+        logger.error('Prisma updateUser failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma update user fallback: ' + err.message);
     }
 

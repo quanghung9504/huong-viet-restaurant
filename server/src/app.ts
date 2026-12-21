@@ -41,13 +41,17 @@ app.use(securityHeaders);
 
 // 2. Strict CORS Origin Whitelist
 const rawClientUrls = process.env.CLIENT_URL || 'http://localhost:5173';
-const allowedOrigins = rawClientUrls.split(',').map((u) => u.trim());
+const allowedOrigins = rawClientUrls
+  .split(',')
+  .map((u) => u.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
 
 app.use(
   cors({
     origin: (origin, callback) => {
+      const normalizedOrigin = origin ? origin.replace(/\/+$/, '') : '';
       // Cho phép requests không có origin (server-to-server, curl, test suites) hoặc nằm trong whitelist
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!normalizedOrigin || allowedOrigins.includes(normalizedOrigin)) {
         return callback(null, true);
       }
       return callback(new Error(`Chính sách CORS từ chối truy cập từ origin: ${origin}`));

@@ -1,11 +1,18 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { ShieldAlert, ArrowLeft, LogOut, Home } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, Home } from 'lucide-react';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { SYSTEM_SHORT_NAME } from '../utils/pageTitle';
 
 export const ForbiddenPage: React.FC = () => {
+  useDocumentTitle(
+    `Truy cập bị từ chối | ${SYSTEM_SHORT_NAME}`,
+    'Bạn không có quyền truy cập vào đường dẫn này.'
+  );
+
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   const getRoleLandingPath = (role?: string) => {
     switch (role) {
@@ -25,7 +32,6 @@ export const ForbiddenPage: React.FC = () => {
       case 'CASHIER':
         return '/cashier';
       case 'INVENTORY_MANAGER':
-      case 'INVENTORY_STAFF':
         return '/inventory';
       case 'CUSTOMER':
         return '/customer';
@@ -36,74 +42,58 @@ export const ForbiddenPage: React.FC = () => {
 
   const getRoleDisplayName = (role?: string) => {
     const roles: Record<string, string> = {
-      SUPER_ADMIN: 'Quản Trị Hệ Thống (Super Admin)',
-      MANAGER: 'Quản Lý Chi Nhánh (Manager)',
-      RECEPTIONIST: 'Nhân Viên Lễ Tân (Receptionist)',
-      WAITER: 'Nhân Viên Phục Vụ (Waiter)',
-      CHEF: 'Đầu Bếp / Bếp Trưởng (Chef)',
-      CASHIER: 'Nhân Viên Thu Ngân (Cashier)',
-      INVENTORY_MANAGER: 'Quản Lý Kho (Inventory)',
-      CUSTOMER: 'Khách Hàng (Customer)',
+      SUPER_ADMIN: 'Quản Trị Hệ Thống',
+      MANAGER: 'Quản Lý Chi Nhánh',
+      RECEPTIONIST: 'Nhân Viên Lễ Tân',
+      WAITER: 'Nhân Viên Phục Vụ',
+      CHEF: 'Đầu Bếp / Bếp Trưởng',
+      CASHIER: 'Nhân Viên Thu Ngân',
+      INVENTORY_MANAGER: 'Quản Lý Kho',
+      CUSTOMER: 'Khách Hàng',
     };
     return (role && roles[role]) || role || 'Khách vãng lai';
-  };
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
   };
 
   const targetPath = getRoleLandingPath(user?.role);
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
-      <div className="max-w-md w-full bg-slate-900/80 border border-red-500/30 rounded-2xl p-8 text-center backdrop-blur-xl shadow-2xl relative overflow-hidden">
-        <div className="absolute -top-12 -right-12 w-32 h-32 bg-red-500/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-12 -left-12 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="w-16 h-16 bg-red-500/20 text-red-400 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-500/30">
-          <ShieldAlert className="w-9 h-9" />
+    <div className="min-h-[80vh] flex items-center justify-center px-4 py-12 bg-[#F7F7F7] text-[#292929]">
+      <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E5E5E5] rounded p-6 text-center shadow-none">
+        <div className="w-12 h-12 bg-[#C73535]/10 text-[#C73535] rounded-full flex items-center justify-center mx-auto mb-4 border border-[#C73535]/20">
+          <ShieldAlert className="w-6 h-6" />
         </div>
 
-        <h1 className="text-3xl font-extrabold text-white mb-2">403 - Truy Cập Bị Chặn</h1>
-        <p className="text-slate-400 text-sm mb-6">
-          Bạn không có đủ quyền hạn RBAC để truy cập vào phân hệ này. Hệ thống Hương Việt tuân thủ chính sách phân quyền tối thiểu (Least Privilege).
+        <h1 className="text-xl font-semibold text-[#292929] mb-1">403 — Quyền Truy Cập Bị Từ Chối</h1>
+        <p className="text-[#777777] text-xs mb-5">
+          Tài khoản của bạn không có đủ quyền hạn phân quyền (RBAC) để truy cập chức năng này.
         </p>
 
         {user && (
-          <div className="bg-slate-800/80 rounded-xl p-4 mb-6 border border-slate-700 text-left">
-            <div className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-1">Tài khoản hiện tại:</div>
-            <div className="text-sm font-bold text-white mb-1">{user.fullName || user.email}</div>
-            <div className="text-xs text-amber-400 font-medium">Vai trò: {getRoleDisplayName(user.role)}</div>
+          <div className="bg-[#F7F7F7] rounded p-3 mb-5 border border-[#E5E5E5] text-left text-xs space-y-1">
+            <div className="text-[10px] text-[#777777] uppercase font-medium">Tài khoản hiện tại:</div>
+            <div className="font-semibold text-[#292929]">{user.fullName || user.email}</div>
+            <div className="text-[#8F2635] font-medium">Vai trò: {getRoleDisplayName(user.role)}</div>
             {user.branchId && (
-              <div className="text-xs text-slate-400 mt-1">Phạm vi chi nhánh: <span className="text-emerald-400">{user.branchId}</span></div>
+              <div className="text-[#777777]">Chi nhánh: <span className="text-[#292929] font-medium">{user.branchId}</span></div>
             )}
           </div>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           <button
             onClick={() => navigate(targetPath)}
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 transition-all shadow-lg shadow-amber-500/20"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#8F2635] hover:bg-[#781f2c] text-white transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Về Không Gian Làm Việc Của Bạn
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Về không gian làm việc của bạn
           </button>
 
           <button
             onClick={() => navigate('/')}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] hover:bg-[#F7F7F7] transition-colors"
           >
-            <Home className="w-4 h-4" />
-            Về Trang Chủ Hương Việt
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-medium text-red-400 hover:bg-red-500/10 transition-colors"
-          >
-            <LogOut className="w-4 h-4" />
-            Đăng Xuất / Đổi Tài Khoản Khác
+            <Home className="w-3.5 h-3.5" />
+            Về trang chủ
           </button>
         </div>
       </div>

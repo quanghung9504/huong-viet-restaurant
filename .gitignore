@@ -12,10 +12,22 @@ build/
 
 # Environment files
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
+!.env.docker.example
+server/.env*
+!server/.env.local.example
+client/.env*
+!client/.env.example
+
+# Database dumps & temp artifacts
+server/backups/
+scratch/
+server/server/
+*.dump
+*.dump.sha256
+DO_AN_CHUYEN_NGANH_HUONG_VIET*.docx
+DU_LIEU_CSDL_TUNG_BANG_HUONG_VIET_RMS.docx
 
 # Logs
 npm-debug.log*

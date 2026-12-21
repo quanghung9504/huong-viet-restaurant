@@ -163,7 +163,7 @@ describe('Frontend Navigation & Role Scoping Matrix (v1.9.6)', () => {
       const nav = getNavigationForUser('RECEPTIONIST', true);
       expect(nav.map((c) => c.id)).toEqual(['reception_hub', 'staff_reference']);
       const paths = nav[0].items.map((i) => i.to);
-      expect(paths).toEqual(['/reception', '/reservation', '/lookup']);
+      expect(paths).toEqual(['/reception', '/reception?tab=reservations', '/reservation', '/lookup']);
     });
 
     it('Hoàn toàn ẩn POS, Bếp, Kho, Bồi bàn, Dashboard doanh thu', () => {

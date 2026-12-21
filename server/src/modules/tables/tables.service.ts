@@ -1,8 +1,10 @@
-import { prisma } from '../../lib/prisma.js';
+import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { realtimeEvents } from '../../realtime/socket.js';
-import { NotFoundError } from '../../lib/errors.js';
+import { NotFoundError, ForbiddenError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { assertStaffBranchAccess } from '../../lib/branchScope.js';
+import { TokenPayload } from '../../lib/jwt.js';
 
 export class TablesService {
   /**
@@ -48,7 +50,7 @@ export class TablesService {
         orderBy: { code: 'asc' },
       });
 
-      if (tables.length > 0) {
+      if (isPersistentDatabaseRequired() || tables.length > 0) {
         return tables.map((t) => {
           let effectiveStatus = t.status as string;
           if (t.status === 'MAINTENANCE') effectiveStatus = 'MAINTENANCE';
@@ -71,6 +73,10 @@ export class TablesService {
         });
       }
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getPublicTableStatus failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get public table status fallback: ' + err.message);
     }
 
@@ -155,8 +161,12 @@ export class TablesService {
         },
         orderBy: { code: 'asc' },
       });
-      if (tables.length > 0) return tables;
+      if (isPersistentDatabaseRequired() || tables.length > 0) return tables;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getTables failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get tables fallback: ' + err.message);
     }
 
@@ -166,8 +176,21 @@ export class TablesService {
     }));
   }
 
-  async updateTableStatus(tableId: string, status: any) {
+  async updateTableStatus(tableId: string, status: any, authUser?: TokenPayload) {
     try {
+      const existing = await prisma.restaurantTable.findUnique({
+        where: { id: tableId },
+        select: { id: true, branchId: true },
+      });
+      if (!existing) throw new NotFoundError('Không tìm thấy bàn yêu cầu');
+      if (authUser) {
+        assertStaffBranchAccess(
+          authUser,
+          existing.branchId,
+          'Bạn không có quyền cập nhật trạng thái bàn của chi nhánh khác'
+        );
+      }
+
       const updated = await prisma.restaurantTable.update({
         where: { id: tableId },
         data: { status },
@@ -176,6 +199,12 @@ export class TablesService {
       realtimeEvents.notifyTableStatusChanged(updated);
       return updated;
     } catch (err: any) {
+      if (err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
+      if (isPersistentDatabaseRequired()) {
+        if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy bàn yêu cầu');
+        logger.error('Prisma updateTableStatus failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma update table status fallback: ' + err.message);
     }
 
@@ -190,7 +219,10 @@ export class TablesService {
     return tableWithArea;
   }
 
-  async updateTablePositions(positions: Array<{ id: string; positionX: number; positionY: number }>) {
+  async updateTablePositions(
+    positions: Array<{ id: string; positionX: number; positionY: number }>,
+    authUser?: TokenPayload
+  ) {
     const updatedTables: any[] = [];
 
     for (const pos of positions) {
@@ -201,6 +233,18 @@ export class TablesService {
       const clampedY = Math.max(0, Math.min(1000, Math.round(pos.positionY)));
 
       try {
+        if (authUser) {
+          const existing = await prisma.restaurantTable.findUnique({
+            where: { id: pos.id },
+            select: { id: true, branchId: true },
+          });
+          if (!existing) throw new NotFoundError(`Không tìm thấy bàn yêu cầu (${pos.id})`);
+          assertStaffBranchAccess(
+            authUser,
+            existing.branchId,
+            'Bạn không có quyền di chuyển sơ đồ bàn của chi nhánh khác'
+          );
+        }
         const updated = await prisma.restaurantTable.update({
           where: { id: pos.id },
           data: { positionX: clampedX, positionY: clampedY },
@@ -208,6 +252,12 @@ export class TablesService {
         });
         updatedTables.push(updated);
       } catch (err: any) {
+        if (err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
+        if (isPersistentDatabaseRequired()) {
+          if (err?.code === 'P2025') throw new NotFoundError(`Không tìm thấy bàn yêu cầu (${pos.id})`);
+          logger.error(`Prisma updateTablePositions failed in persistent DB mode for ${pos.id}: ` + err.message);
+          throw err;
+        }
         logger.warn(`Prisma update table position fallback for ${pos.id}: ` + err.message);
         const memTbl = inMemoryDB.tables.find((t) => t.id === pos.id);
         if (memTbl) {

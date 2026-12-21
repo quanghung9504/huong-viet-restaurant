@@ -7,7 +7,13 @@ export class SessionController {
     try {
       const { tableCode } = req.params;
       const user = (req as AuthenticatedRequest).user;
-      const session = await sessionService.getSessionByTable(tableCode, user);
+      const sessionToken =
+        (req.headers['x-session-token'] as string) ||
+        (req.query.sessionToken as string) ||
+        (req.query.token as string) ||
+        undefined;
+      const branchId = (req.query.branchId as string) || undefined;
+      const session = await sessionService.getSessionByTable(tableCode, user, sessionToken, branchId);
       res.json({ success: true, data: session });
     } catch (error) {
       next(error);
@@ -44,11 +50,16 @@ export class SessionController {
     }
   }
 
-  async requestPayment(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  async requestPayment(req: Request, res: Response, next: NextFunction) {
     try {
       const { id } = req.params;
-      const user = req.user!;
-      const result = await sessionService.requestPayment(id, user);
+      const user = (req as AuthenticatedRequest).user;
+      const sessionToken =
+        (req.headers['x-session-token'] as string) ||
+        (req.body?.sessionToken as string) ||
+        (req.query.sessionToken as string) ||
+        undefined;
+      const result = await sessionService.requestPayment(id, user, sessionToken);
       res.json(result);
     } catch (error) {
       next(error);

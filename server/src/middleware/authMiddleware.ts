@@ -2,12 +2,33 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken, TokenPayload } from '../lib/jwt.js';
 import { UnauthorizedError, ForbiddenError } from '../lib/errors.js';
 import { hasPermission, hasAnyPermission, Permission } from '../lib/permissions.js';
+import { prisma } from '../lib/prisma.js';
 
 export interface AuthenticatedRequest extends Request {
   user?: TokenPayload;
 }
 
-export function authenticate(
+/**
+ * Wave 2A (DEF-SEC-09): Xác minh trạng thái hoạt động (isActive) thực tế của tài khoản trong PostgreSQL.
+ * - Từ chối ngay lập tức (401) nếu bản ghi User có isActive === false.
+ * - Trong Production, từ chối cả khi không tìm thấy user trong DB.
+ */
+export async function verifyUserIsActive(userId: string): Promise<boolean> {
+  try {
+    const dbUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, isActive: true },
+    });
+    if (!dbUser) {
+      return process.env.NODE_ENV !== 'production';
+    }
+    return dbUser.isActive === true;
+  } catch {
+    return process.env.NODE_ENV !== 'production';
+  }
+}
+
+export async function authenticate(
   req: AuthenticatedRequest,
   _res: Response,
   next: NextFunction
@@ -20,6 +41,12 @@ export function authenticate(
 
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
+
+    const active = await verifyUserIsActive(decoded.userId);
+    if (!active) {
+      throw new UnauthorizedError('Tài khoản của bạn đã bị vô hiệu hóa hoặc không còn hoạt động');
+    }
+
     req.user = decoded;
     next();
   } catch (error: any) {
@@ -37,7 +64,7 @@ export function authenticate(
  * Optional authentication middleware: if bearer token is present, decode it.
  * If not present, proceeds without setting req.user.
  */
-export function optionalAuthenticate(
+export async function optionalAuthenticate(
   req: AuthenticatedRequest,
   _res: Response,
   next: NextFunction
@@ -49,6 +76,10 @@ export function optionalAuthenticate(
   try {
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
+    const active = await verifyUserIsActive(decoded.userId);
+    if (!active) {
+      return next(new UnauthorizedError('Tài khoản của bạn đã bị vô hiệu hóa hoặc không còn hoạt động'));
+    }
     req.user = decoded;
   } catch (err) {
     // ignore invalid optional token

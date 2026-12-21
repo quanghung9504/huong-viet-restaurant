@@ -32,7 +32,6 @@ export const NotFoundPage: React.FC = () => {
       case 'CASHIER':
         return '/cashier';
       case 'INVENTORY_MANAGER':
-      case 'INVENTORY_STAFF':
         return '/inventory';
       case 'CUSTOMER':
         return '/customer';
@@ -42,50 +41,47 @@ export const NotFoundPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center px-4 py-16">
-      <div className="max-w-lg w-full bg-white border border-stone-200 rounded-3xl p-8 sm:p-10 text-center shadow-xl shadow-stone-200/50 relative overflow-hidden">
-        <div className="absolute -top-16 -right-16 w-36 h-36 bg-brand-500/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="absolute -bottom-16 -left-16 w-36 h-36 bg-amber-500/10 rounded-full blur-2xl pointer-events-none" />
-
-        <div className="w-20 h-20 bg-gradient-to-tr from-brand-600 to-amber-500 text-white rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg shadow-brand-500/20">
-          <Compass className="w-10 h-10 animate-spin" style={{ animationDuration: '12s' }} />
+    <div className="min-h-[75vh] flex items-center justify-center px-4 py-16 bg-[#F7F7F7] text-[#292929]">
+      <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E5E5E5] rounded p-6 text-center shadow-none">
+        <div className="w-12 h-12 bg-[#8F2635]/10 text-[#8F2635] rounded-full flex items-center justify-center mx-auto mb-3">
+          <Compass className="w-6 h-6" />
         </div>
 
-        <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
+        <span className="text-[11px] font-semibold text-[#8F2635] uppercase tracking-wider block mb-1">
           Mã Lỗi 404 • Không Tìm Thấy Trang
         </span>
-        <h1 className="text-3xl sm:text-4xl font-extrabold font-display text-stone-900 mb-3">
+        <h1 className="text-xl font-semibold text-[#292929] mb-2">
           Trang Này Không Tồn Tại
         </h1>
-        <p className="text-stone-600 text-sm leading-relaxed mb-8">
-          Đường dẫn bạn vừa truy cập có thể đã bị đổi tên, xóa bỏ hoặc tạm thời không khả dụng trong Hệ thống quản lý nhà hàng Hương Việt.
+        <p className="text-[#777777] text-xs mb-6 leading-relaxed">
+          Đường dẫn bạn vừa truy cập có thể đã được thay đổi hoặc tạm thời không khả dụng.
         </p>
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           {user && (
             <button
               onClick={() => navigate(getRoleLandingPath(user.role))}
-              className="w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold bg-stone-900 hover:bg-stone-800 text-white transition-all shadow-md text-sm"
+              className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#292929] hover:bg-[#1a1a1a] text-white transition-colors"
             >
-              <UtensilsCrossed className="w-4 h-4 text-amber-400" />
-              Về Không Gian Làm Việc Của Bạn
+              <UtensilsCrossed className="w-3.5 h-3.5 text-[#8F2635]" />
+              Về không gian làm việc của bạn
             </button>
           )}
 
           <button
             onClick={() => navigate('/')}
-            className="w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl font-bold bg-brand-600 hover:bg-brand-700 text-white transition-all shadow-md text-sm"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#8F2635] hover:bg-[#781f2c] text-white transition-colors"
           >
-            <Home className="w-4 h-4" />
-            Về Trang Chủ Hương Việt
+            <Home className="w-3.5 h-3.5" />
+            Về trang chủ
           </button>
 
           <button
             onClick={() => navigate(-1)}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700 transition-colors text-sm"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] hover:bg-[#F7F7F7] transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
-            Quay Lại Trang Trước
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Quay lại trang trước
           </button>
         </div>
       </div>

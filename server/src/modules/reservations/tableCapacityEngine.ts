@@ -1,4 +1,4 @@
-import { prisma } from '../../lib/prisma.js';
+import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { BadRequestError } from '../../lib/errors.js';
 
@@ -128,7 +128,8 @@ export class TableCapacityEngine {
         include: { area: true },
         orderBy: { capacity: 'asc' },
       });
-    } catch {
+    } catch (err) {
+      if (isPersistentDatabaseRequired()) throw err;
       allTables = inMemoryDB.tables
         .filter((t) => t.branchId === branchId && t.isActive && t.status !== 'MAINTENANCE')
         .map((t) => ({ ...t, area: inMemoryDB.areas.find((a) => a.id === t.areaId) }));
@@ -147,7 +148,8 @@ export class TableCapacityEngine {
           },
         },
       });
-    } catch {
+    } catch (err) {
+      if (isPersistentDatabaseRequired()) throw err;
       dayReservationsCount = inMemoryDB.reservations.filter((r) => {
         if (!['CONFIRMED', 'CHECKED_IN', 'PENDING'].includes(r.status)) return false;
         const rTime = new Date(r.reservationTime);
@@ -173,7 +175,8 @@ export class TableCapacityEngine {
           mergedTableIds: true,
         },
       });
-    } catch {
+    } catch (err) {
+      if (isPersistentDatabaseRequired()) throw err;
       conflictingReservations = inMemoryDB.reservations.filter((r) => {
         if (!['CONFIRMED', 'CHECKED_IN', 'PENDING'].includes(r.status)) return false;
         const rStart = new Date(r.reservationTime).getTime();
@@ -218,7 +221,8 @@ export class TableCapacityEngine {
           select: { tableId: true },
         });
         activeSessions.forEach((s) => reservedTableIds.add(s.tableId));
-      } catch {
+      } catch (err) {
+        if (isPersistentDatabaseRequired()) throw err;
         inMemoryDB.sessions
           .filter((s) => s.branchId === branchId && (s.status === 'OPEN' || s.status === 'PAYMENT_PENDING'))
           .forEach((s) => reservedTableIds.add(s.tableId));

@@ -10,7 +10,9 @@
   "scripts": {
     "dev": "npm run dev --workspaces --if-present",
     "dev:server": "npm run dev --workspace=server",
+    "dev:local": "npm run dev:local --workspace=server",
     "dev:client": "npm run dev --workspace=client",
+    "dev:test": "npm run dev:test --workspace=server",
     "build": "npm run build --workspaces --if-present",
     "build:server": "npm run build --workspace=server",
     "build:client": "npm run build --workspace=client",
@@ -19,8 +21,11 @@
     "db:generate": "npm run db:generate --workspace=server",
     "db:migrate": "npm run db:migrate --workspace=server",
     "db:migrate:deploy": "npm run db:migrate:deploy --workspace=server",
+    "db:migrate:local": "npm run db:migrate:local --workspace=server",
     "db:migrate:status": "npm run db:migrate:status --workspace=server",
     "db:seed": "npm run db:seed --workspace=server",
+    "db:seed:local": "npm run db:seed:local --workspace=server",
+    "db:reset:local": "npm run db:reset:local --workspace=server",
     "lint": "npm run lint --workspaces --if-present"
   },
   "keywords": [

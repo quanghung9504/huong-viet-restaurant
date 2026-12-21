@@ -18,6 +18,8 @@ import {
   X,
   RefreshCw,
   Boxes,
+  Home,
+  ChevronRight,
 } from 'lucide-react';
 
 export const MenuManagementPage: React.FC = () => {
@@ -136,12 +138,12 @@ export const MenuManagementPage: React.FC = () => {
   const handleSubmitItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.basePrice) {
-      alert('Vui lòng nhập tên món và giá bán');
+      showNotification('Vui lòng nhập tên món và giá bán');
       return;
     }
     const price = Number(formData.basePrice);
     if (isNaN(price) || price <= 0) {
-      alert('Giá bán phải là số dương lớn hơn 0');
+      showNotification('Giá bán phải là số dương lớn hơn 0');
       return;
     }
 
@@ -163,7 +165,7 @@ export const MenuManagementPage: React.FC = () => {
       setShowItemModal(false);
       loadData();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi lưu món ăn');
+      showNotification(err.message || 'Lỗi khi lưu món ăn');
     }
   };
 
@@ -179,7 +181,7 @@ export const MenuManagementPage: React.FC = () => {
       );
       loadData();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi đổi trạng thái');
+      showNotification(err.message || 'Lỗi khi đổi trạng thái');
     }
   };
 
@@ -191,7 +193,7 @@ export const MenuManagementPage: React.FC = () => {
       showNotification(`Đã ngừng kinh doanh món "${item.name}"`);
       loadData();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi xóa món');
+      showNotification(err.message || 'Lỗi khi xóa món');
     }
   };
 
@@ -207,6 +209,7 @@ export const MenuManagementPage: React.FC = () => {
       setRecipes(data || []);
     } catch (err: any) {
       console.error('Lỗi tải công thức BOM:', err);
+      showNotification(err?.message || 'Lỗi tải công thức BOM');
     } finally {
       setBomLoading(false);
     }
@@ -216,12 +219,12 @@ export const MenuManagementPage: React.FC = () => {
   const handleAddRecipeIngredient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newIngredientId || !newQuantity) {
-      alert('Vui lòng chọn nguyên liệu và số lượng định lượng');
+      showNotification('Vui lòng chọn nguyên liệu và số lượng định lượng');
       return;
     }
     const qty = Number(newQuantity);
     if (isNaN(qty) || qty <= 0) {
-      alert('Số lượng định lượng phải là số dương lớn hơn 0');
+      showNotification('Số lượng định lượng phải là số dương lớn hơn 0');
       return;
     }
 
@@ -236,7 +239,7 @@ export const MenuManagementPage: React.FC = () => {
       const data = await api.getMenuItemRecipes(bomItem.id);
       setRecipes(data || []);
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi lưu định lượng nguyên liệu');
+      showNotification(err.message || 'Lỗi khi lưu định lượng nguyên liệu');
     }
   };
 
@@ -249,7 +252,7 @@ export const MenuManagementPage: React.FC = () => {
       const data = await api.getMenuItemRecipes(bomItem.id);
       setRecipes(data || []);
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi xóa nguyên liệu');
+      showNotification(err.message || 'Lỗi khi xóa nguyên liệu');
     }
   };
 
@@ -268,296 +271,457 @@ export const MenuManagementPage: React.FC = () => {
     return true;
   });
 
-  return (
-    <div className="min-h-screen bg-stone-100 py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block">
-                Phân Hệ Bếp & Vận Hành
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-stone-100 text-stone-700 border border-stone-200">
-                Menu & BOM Management
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-display text-stone-900 flex items-center gap-2.5">
-              <UtensilsCrossed className="w-7 h-7 text-brand-600" />
-              Quản Lý Thực Đơn & Định Lượng (BOM)
-            </h1>
-          </div>
+  const selectedCategoryName =
+    categories.find((c) => c.id === formData.categoryId)?.name || '';
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={loadData}
-              disabled={loading}
-              className="p-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition-all"
-              title="Làm mới dữ liệu"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              onClick={handleOpenCreateModal}
-              className="px-4 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-md shadow-brand-500/20 transition-all flex items-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              Thêm Món Ăn Mới
-            </button>
-          </div>
+  const getCategoryLevelConfig = (catName: string) => {
+    const lower = (catName || '').toLowerCase();
+    if (lower.includes('đồ uống') || lower.includes('thức uống') || lower.includes('nước')) {
+      return {
+        label: 'Mức độ ngọt / đá',
+        options: [
+          { value: '0', label: '0 - Không đường / Ít đá' },
+          { value: '1', label: '1 - Ít đường (30%)' },
+          { value: '2', label: '2 - Ngọt vừa (70%)' },
+          { value: '3', label: '3 - Ngọt đậm (100%)' },
+        ],
+        badgeShort: ['Không đường', 'Ít đường', 'Ngọt vừa', 'Ngọt đậm'],
+      };
+    }
+    if (lower.includes('tráng miệng') || lower.includes('chè') || lower.includes('kem')) {
+      return {
+        label: 'Độ ngọt & lạnh',
+        options: [
+          { value: '0', label: '0 - Thanh nhẹ, không lạnh' },
+          { value: '1', label: '1 - Ít ngọt, mát nhẹ' },
+          { value: '2', label: '2 - Ngọt vừa, dùng lạnh' },
+          { value: '3', label: '3 - Ngọt đậm, thêm đá/kem' },
+        ],
+        badgeShort: ['Thanh nhẹ', 'Ít ngọt', 'Ngọt vừa', 'Ngọt đậm'],
+      };
+    }
+    if (lower.includes('súp') || lower.includes('canh')) {
+      return {
+        label: 'Độ sánh & đậm vị',
+        options: [
+          { value: '0', label: '0 - Thanh trong, ít gia vị' },
+          { value: '1', label: '1 - Sánh nhẹ, vừa miệng' },
+          { value: '2', label: '2 - Sánh mịn, đậm vị' },
+          { value: '3', label: '3 - Đậm đà, béo thơm' },
+        ],
+        badgeShort: ['Thanh trong', 'Sánh nhẹ', 'Đậm vị', 'Béo thơm'],
+      };
+    }
+    if (lower.includes('hấp')) {
+      return {
+        label: 'Độ chín & hương vị',
+        options: [
+          { value: '0', label: '0 - Thanh đạm nguyên vị' },
+          { value: '1', label: '1 - Vừa chín tới, thơm gừng sả' },
+          { value: '2', label: '2 - Đậm vị nước sốt hấp' },
+          { value: '3', label: '3 - Đậm đà, cay nhẹ tiêu ớt' },
+        ],
+        badgeShort: ['Nguyên vị', 'Thơm gừng sả', 'Đậm sốt hấp', 'Cay nhẹ'],
+      };
+    }
+    if (lower.includes('chiên')) {
+      return {
+        label: 'Độ giòn & vị cay',
+        options: [
+          { value: '0', label: '0 - Giòn nhẹ, không cay' },
+          { value: '1', label: '1 - Giòn vừa, cay nhẹ' },
+          { value: '2', label: '2 - Giòn rụm, cay vừa' },
+          { value: '3', label: '3 - Giòn rụm, cay nhiều' },
+        ],
+        badgeShort: ['Giòn nhẹ', 'Giòn cay nhẹ', 'Giòn cay vừa', 'Giòn cay nhiều'],
+      };
+    }
+    if (lower.includes('nướng')) {
+      return {
+        label: 'Độ chín & mức cay',
+        options: [
+          { value: '0', label: '0 - Nướng vừa, không cay' },
+          { value: '1', label: '1 - Nướng thơm, cay nhẹ' },
+          { value: '2', label: '2 - Nướng cháy cạnh, cay vừa' },
+          { value: '3', label: '3 - Nướng sa tế / muối ớt cay nồng' },
+        ],
+        badgeShort: ['Nướng vừa', 'Cay nhẹ', 'Cháy cạnh', 'Cay nồng'],
+      };
+    }
+    if (lower.includes('lẩu')) {
+      return {
+        label: 'Vị nước lẩu',
+        options: [
+          { value: '0', label: '0 - Nước dùng thanh ngọt, không cay' },
+          { value: '1', label: '1 - Chua cay nhẹ' },
+          { value: '2', label: '2 - Chua cay đậm đà' },
+          { value: '3', label: '3 - Cay nồng kiểu Thái' },
+        ],
+        badgeShort: ['Thanh ngọt', 'Chua cay nhẹ', 'Chua cay đậm', 'Cay nồng'],
+      };
+    }
+    if (lower.includes('hải sản')) {
+      return {
+        label: 'Mức độ chế biến & cay',
+        options: [
+          { value: '0', label: '0 - Nguyên vị biển, không cay' },
+          { value: '1', label: '1 - Sốt bơ tỏi / rang muối nhẹ' },
+          { value: '2', label: '2 - Sốt me / tiêu xanh cay vừa' },
+          { value: '3', label: '3 - Sốt sa tế / ớt xiêm cay nồng' },
+        ],
+        badgeShort: ['Nguyên vị', 'Rang muối nhẹ', 'Cay vừa', 'Cay nồng'],
+      };
+    }
+    if (lower.includes('xào') || lower.includes('kho')) {
+      return {
+        label: 'Độ đậm đà & cay',
+        options: [
+          { value: '0', label: '0 - Vừa miệng, không cay' },
+          { value: '1', label: '1 - Đậm vị, cay tiêu nhẹ' },
+          { value: '2', label: '2 - Kho kẹo / xào đậm, cay vừa' },
+          { value: '3', label: '3 - Đậm đà cay nồng' },
+        ],
+        badgeShort: ['Vừa miệng', 'Cay tiêu nhẹ', 'Đậm vị', 'Cay nồng'],
+      };
+    }
+    if (lower.includes('cơm') || lower.includes('mì')) {
+      return {
+        label: 'Khẩu vị chế biến',
+        options: [
+          { value: '0', label: '0 - Tơi nhẹ, không cay' },
+          { value: '1', label: '1 - Vừa ăn, thêm tiêu nhẹ' },
+          { value: '2', label: '2 - Đậm vị, cay vừa' },
+          { value: '3', label: '3 - Xào lửa lớn, cay nhiều' },
+        ],
+        badgeShort: ['Tơi nhẹ', 'Tiêu nhẹ', 'Cay vừa', 'Cay nhiều'],
+      };
+    }
+    if (lower.includes('khai vị') || lower.includes('gỏi') || lower.includes('salad')) {
+      return {
+        label: 'Vị chua cay',
+        options: [
+          { value: '0', label: '0 - Thanh mát, không cay' },
+          { value: '1', label: '1 - Chua ngọt dịu, cay nhẹ' },
+          { value: '2', label: '2 - Chua cay hài hòa' },
+          { value: '3', label: '3 - Chua cay đậm vị' },
+        ],
+        badgeShort: ['Thanh mát', 'Chua ngọt nhẹ', 'Chua cay vừa', 'Chua cay đậm'],
+      };
+    }
+    if (lower.includes('chay')) {
+      return {
+        label: 'Hương vị chay',
+        options: [
+          { value: '0', label: '0 - Thanh đạm thuần chay' },
+          { value: '1', label: '1 - Vừa miệng, thơm nấm' },
+          { value: '2', label: '2 - Đậm vị, cay tiêu nhẹ' },
+          { value: '3', label: '3 - Đậm đà, cay nồng' },
+        ],
+        badgeShort: ['Thanh đạm', 'Thơm nấm', 'Đậm vị', 'Cay nồng'],
+      };
+    }
+    return {
+      label: 'Cấp độ cay',
+      options: [
+        { value: '0', label: '0 - Không cay' },
+        { value: '1', label: '1 - Cay nhẹ' },
+        { value: '2', label: '2 - Cay vừa' },
+        { value: '3', label: '3 - Cay nhiều' },
+      ],
+      badgeShort: ['Không cay', 'Cay nhẹ', 'Cay vừa', 'Cay nhiều'],
+    };
+  };
+
+  const activeLevelConfig = getCategoryLevelConfig(selectedCategoryName);
+
+  return (
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] p-4 sm:p-6 space-y-4">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-xs text-[#777777]">
+        <Home className="w-3.5 h-3.5" />
+        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <span>Hệ thống quản lý</span>
+        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <span className="text-[#292929] font-medium">Quản lý thực đơn & Định lượng</span>
+      </div>
+
+      {/* Header */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
+        <div>
+          <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] flex items-center gap-2.5">
+            <UtensilsCrossed className="w-6 h-6 text-[#8F2635]" />
+            Quản lý thực đơn & Định lượng
+          </h1>
         </div>
 
-        {/* Success Toast */}
-        {successMsg && (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-center gap-2 text-sm font-semibold shadow-sm animate-fade-in">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>{successMsg}</span>
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={loadData}
+            disabled={loading}
+            className="h-10 px-4 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#F7F7F7] flex items-center gap-2 transition-colors"
+            title="Làm mới"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Làm mới
+          </button>
+          <button
+            onClick={handleOpenCreateModal}
+            className="h-10 px-4 bg-[#8F2635] text-white rounded text-sm font-medium hover:bg-[#781f2c] flex items-center gap-2 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Thêm món mới
+          </button>
+        </div>
+      </div>
+
+      {/* Success Notification */}
+      {successMsg && (
+        <div className="p-3.5 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded flex items-center gap-2 text-sm">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {/* Filter Bar */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-none">
+        {/* Search */}
+        <div className="relative w-full sm:w-80">
+          <Search className="w-4 h-4 text-[#777777] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Tìm theo mã, tên món ăn..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full h-10 pl-9 pr-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+          />
+        </div>
+
+        <div className="flex items-center gap-2.5 w-full sm:w-auto flex-wrap">
+          {/* Category Filter */}
+          <select
+            value={selectedCatId}
+            onChange={(e) => setSelectedCatId(e.target.value)}
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+          >
+            <option value="all">Tất cả danh mục ({items.length})</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="AVAILABLE">Đang phục vụ</option>
+            <option value="OUT_OF_STOCK">Tạm hết món</option>
+            <option value="DISCONTINUED">Ngừng kinh doanh</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Items Table */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded overflow-hidden shadow-none">
+        {loading ? (
+          <div className="p-8 text-center text-sm text-[#777777]">Đang tải danh sách thực đơn...</div>
+        ) : error ? (
+          <div className="p-6 text-center text-sm text-[#C73535] flex items-center justify-center gap-1.5">
+            <AlertCircle className="w-4 h-4" />
+            <span>{error}</span>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="p-8 text-center text-sm text-[#777777]">
+            Không tìm thấy món ăn nào phù hợp với điều kiện tìm kiếm.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm border-collapse">
+              <thead className="bg-[#F7F7F7] border-b border-[#E5E5E5] text-[#777777] uppercase text-xs font-semibold">
+                <tr>
+                  <th className="py-3 px-4">Món Ăn</th>
+                  <th className="py-3 px-4">Danh Mục</th>
+                  <th className="py-3 px-4 text-right">Giá Niêm Yết</th>
+                  <th className="py-3 px-4">Thời Gian / Thuộc Tính</th>
+                  <th className="py-3 px-4">Trạng Thái</th>
+                  <th className="py-3 px-4 text-right">Thao Tác</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E5E5E5]">
+                {filteredItems.map((item) => (
+                  <tr key={item.id} className="hover:bg-[#F7F7F7]/60 transition-colors">
+                    {/* Item Name & Photo */}
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={
+                            item.imageUrl ||
+                            'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=150'
+                          }
+                          alt={item.name}
+                          className="w-10 h-10 rounded border border-[#E5E5E5] object-cover shrink-0"
+                        />
+                        <div>
+                          <div className="font-medium text-[#292929] flex items-center gap-1">
+                            {item.name}
+                            {item.isFeatured && (
+                              <span className="text-[10px] bg-[#8F2635]/10 text-[#8F2635] px-1 py-0.2 rounded font-medium">
+                                Nổi bật
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-[#777777] font-mono">Mã: {item.code}</div>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Category */}
+                    <td className="py-2.5 px-3">
+                      <span className="px-2 py-0.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[11px] text-[#292929]">
+                        {item.category?.name ||
+                          categories.find((c) => c.id === item.categoryId)?.name ||
+                          '—'}
+                      </span>
+                    </td>
+
+                    {/* Price */}
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#8F2635]">
+                      {Number(item.basePrice).toLocaleString('vi-VN')} đ
+                    </td>
+
+                    {/* Attributes */}
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#777777]">
+                        <span className="flex items-center gap-0.5">
+                          <Clock className="w-3 h-3 text-[#777777]" />
+                          {item.preparationMinutes || 15}p
+                        </span>
+                        {item.isVegetarian && (
+                          <span className="text-[#27834A] bg-[#27834A]/10 px-1 py-0.2 rounded text-[10px] font-medium flex items-center gap-0.5">
+                            <Leaf className="w-2.5 h-2.5" /> Chay
+                          </span>
+                        )}
+                        {item.spiceLevel > 0 && (() => {
+                          const catName =
+                            item.category?.name ||
+                            categories.find((c) => c.id === item.categoryId)?.name ||
+                            '';
+                          const cfg = getCategoryLevelConfig(catName);
+                          const shortLabel = cfg.badgeShort[item.spiceLevel] || `Mức ${item.spiceLevel}`;
+                          return (
+                            <span className="text-[#C73535] bg-[#C73535]/10 px-1 py-0.2 rounded text-[10px] font-medium flex items-center gap-0.5">
+                              <Flame className="w-2.5 h-2.5" /> {shortLabel}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                    </td>
+
+                    {/* Status */}
+                    <td className="py-2.5 px-3">
+                      <button
+                        onClick={() => handleToggleStatus(item)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 transition-colors ${
+                          item.status === 'AVAILABLE'
+                            ? 'bg-[#27834A]/10 text-[#27834A] border-[#27834A]/30 hover:bg-[#27834A]/20'
+                            : item.status === 'OUT_OF_STOCK'
+                            ? 'bg-[#D69A24]/10 text-[#D69A24] border-[#D69A24]/30 hover:bg-[#D69A24]/20'
+                            : 'bg-[#F7F7F7] text-[#777777] border-[#E5E5E5]'
+                        }`}
+                        title="Bấm để chuyển trạng thái"
+                      >
+                        {item.status === 'AVAILABLE' ? (
+                          <>
+                            <CheckCircle2 className="w-3 h-3" /> Đang phục vụ
+                          </>
+                        ) : item.status === 'OUT_OF_STOCK' ? (
+                          <>
+                            <XCircle className="w-3 h-3" /> Tạm hết món
+                          </>
+                        ) : (
+                          'Ngừng kinh doanh'
+                        )}
+                      </button>
+                    </td>
+
+                    {/* Actions */}
+                    <td className="py-2.5 px-3 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => handleOpenBOMModal(item)}
+                          className="h-7 px-2 bg-[#FFFFFF] border border-[#E5E5E5] hover:border-[#8F2635] text-[#292929] hover:text-[#8F2635] rounded text-xs flex items-center gap-1 transition-colors"
+                          title="Quản lý định lượng nguyên liệu"
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          Định lượng
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditModal(item)}
+                          className="h-7 w-7 flex items-center justify-center bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#F7F7F7] text-[#292929] rounded transition-colors"
+                          title="Chỉnh sửa"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteItem(item)}
+                          className="h-7 w-7 flex items-center justify-center bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#C73535]/10 text-[#C73535] rounded transition-colors"
+                          title="Ngừng kinh doanh"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-
-        {/* Filter Bar */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Search */}
-          <div className="relative w-full md:w-80">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-3.5" />
-            <input
-              type="text"
-              placeholder="Tìm kiếm theo mã, tên món..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-10 pl-10 pr-4 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            {/* Category Filter */}
-            <select
-              value={selectedCatId}
-              onChange={(e) => setSelectedCatId(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 focus:ring-2 focus:ring-brand-500"
-            >
-              <option value="all">Tất Cả Danh Mục ({items.length})</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
-            {/* Status Filter */}
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 focus:ring-2 focus:ring-brand-500"
-            >
-              <option value="all">Tất Cả Trạng Thái</option>
-              <option value="AVAILABLE">Đang Phục Vụ</option>
-              <option value="OUT_OF_STOCK">Tạm Hết Món</option>
-              <option value="DISCONTINUED">Ngừng Kinh Doanh</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Table List of Menu Items */}
-        <div className="bg-white rounded-3xl border border-stone-200 shadow-sm overflow-hidden">
-          {loading ? (
-            <div className="p-12 text-center text-stone-400 animate-pulse font-medium">
-              Đang tải danh sách thực đơn...
-            </div>
-          ) : error ? (
-            <div className="p-8 text-center text-rose-600 flex items-center justify-center gap-2">
-              <AlertCircle className="w-5 h-5" />
-              <span>{error}</span>
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="p-12 text-center text-stone-500">
-              Không tìm thấy món ăn nào phù hợp với bộ lọc hiện tại.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
-                <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 uppercase tracking-wider font-semibold text-[11px]">
-                  <tr>
-                    <th className="py-3.5 px-4">Món Ăn</th>
-                    <th className="py-3.5 px-3">Danh Mục</th>
-                    <th className="py-3.5 px-3">Giá Niêm Yết</th>
-                    <th className="py-3.5 px-3">Đặc Tính</th>
-                    <th className="py-3.5 px-3">Trạng Thái</th>
-                    <th className="py-3.5 px-4 text-right">Thao Tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 text-stone-700">
-                  {filteredItems.map((item) => (
-                    <tr key={item.id} className="hover:bg-stone-50/80 transition-colors">
-                      {/* Name & Photo */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={
-                              item.imageUrl ||
-                              'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=150'
-                            }
-                            alt={item.name}
-                            className="w-12 h-12 rounded-xl object-cover border border-stone-200 shrink-0"
-                          />
-                          <div>
-                            <div className="font-bold text-stone-900 text-sm flex items-center gap-1.5">
-                              {item.name}
-                              {item.isFeatured && (
-                                <span className="text-[10px] bg-brand-50 text-brand-700 px-1.5 py-0.2 rounded font-semibold border border-brand-200">
-                                  HOT
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[11px] font-mono text-stone-400">Mã: {item.code}</div>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Category */}
-                      <td className="py-3.5 px-3">
-                        <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-stone-100 text-stone-700">
-                          {item.category?.name ||
-                            categories.find((c) => c.id === item.categoryId)?.name ||
-                            'Chưa phân loại'}
-                        </span>
-                      </td>
-
-                      {/* Price */}
-                      <td className="py-3.5 px-3">
-                        <div className="font-extrabold text-brand-600 text-sm font-mono">
-                          {Number(item.basePrice).toLocaleString('vi-VN')} đ
-                        </div>
-                      </td>
-
-                      {/* Attributes */}
-                      <td className="py-3.5 px-3">
-                        <div className="flex items-center gap-1.5 text-xs text-stone-500">
-                          <span className="flex items-center gap-0.5 text-stone-600">
-                            <Clock className="w-3 h-3 text-stone-400" />
-                            {item.preparationMinutes || 15}p
-                          </span>
-                          {item.isVegetarian && (
-                            <span className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-0.5">
-                              <Leaf className="w-2.5 h-2.5" /> Chay
-                            </span>
-                          )}
-                          {item.spiceLevel > 0 && (
-                            <span className="text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-0.5">
-                              <Flame className="w-2.5 h-2.5" /> Cay {item.spiceLevel}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-3">
-                        <button
-                          onClick={() => handleToggleStatus(item)}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase transition-all flex items-center gap-1 ${
-                            item.status === 'AVAILABLE'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                              : item.status === 'OUT_OF_STOCK'
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
-                              : 'bg-stone-100 text-stone-500 border border-stone-200'
-                          }`}
-                          title="Nhấp để chuyển trạng thái phục vụ"
-                        >
-                          {item.status === 'AVAILABLE' ? (
-                            <>
-                              <CheckCircle2 className="w-3 h-3" /> Đang Phục Vụ
-                            </>
-                          ) : item.status === 'OUT_OF_STOCK' ? (
-                            <>
-                              <XCircle className="w-3 h-3" /> Tạm Hết Món
-                            </>
-                          ) : (
-                            'Ngừng Bán'
-                          )}
-                        </button>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {/* BOM Button */}
-                          <button
-                            onClick={() => handleOpenBOMModal(item)}
-                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 transition-colors flex items-center gap-1"
-                            title="Quản lý định lượng nguyên liệu món ăn (BOM)"
-                          >
-                            <Layers className="w-3.5 h-3.5" />
-                            Định Lượng (BOM)
-                          </button>
-
-                          {/* Edit Button */}
-                          <button
-                            onClick={() => handleOpenEditModal(item)}
-                            className="p-1.5 rounded-lg text-stone-600 hover:bg-stone-200 hover:text-stone-900 transition-colors"
-                            title="Chỉnh sửa thông tin món"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-
-                          {/* Delete/Discontinue Button */}
-                          <button
-                            onClick={() => handleDeleteItem(item)}
-                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 hover:text-rose-700 transition-colors"
-                            title="Ngừng kinh doanh món"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
       </div>
 
       {/* MODAL: Thêm / Sửa Món Ăn */}
       {showItemModal && (
-        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200 p-6 sm:p-8 animate-scale-in">
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-stone-100">
-              <h2 className="text-xl font-bold font-display text-stone-900 flex items-center gap-2">
-                <UtensilsCrossed className="w-5 h-5 text-brand-600" />
+        <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-lg">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
+              <h2 className="text-sm font-semibold text-[#292929] flex items-center gap-2">
+                <UtensilsCrossed className="w-4 h-4 text-[#8F2635]" />
                 {editingItem ? 'Chỉnh Sửa Món Ăn' : 'Thêm Món Ăn Mới'}
               </h2>
               <button
                 onClick={() => setShowItemModal(false)}
-                className="p-2 text-stone-400 hover:text-stone-700 rounded-lg"
+                className="p-1 text-[#777777] hover:text-[#292929] rounded"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitItem} className="space-y-4 text-xs sm:text-sm">
+            <form onSubmit={handleSubmitItem} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Mã Món Ăn *
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Mã món *
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                    placeholder="VD: KV-01, MC-05"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 font-mono font-bold focus:ring-2 focus:ring-brand-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded font-mono font-medium focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Danh Mục *
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Danh mục *
                   </label>
                   <select
                     value={formData.categoryId}
                     onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 font-medium focus:ring-2 focus:ring-brand-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:outline-none focus:border-[#8F2635]"
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -569,142 +733,137 @@ export const MenuManagementPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Tên Món Ăn *
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Tên món ăn *
                 </label>
                 <input
                   type="text"
                   required
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="VD: Lẩu Cua Đồng Hải Sản Tươi"
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 font-semibold focus:ring-2 focus:ring-brand-500"
+                  className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded font-medium focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Giá Bán (VNĐ) *
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Giá niêm yết (VNĐ) *
                   </label>
                   <input
                     type="number"
                     required
                     min="1000"
-                    step="1000"
+                    step="any"
                     value={formData.basePrice}
                     onChange={(e) => setFormData({ ...formData, basePrice: e.target.value })}
-                    placeholder="VD: 150000"
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 font-mono font-bold text-brand-600 focus:ring-2 focus:ring-brand-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded font-mono font-medium text-[#8F2635] focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Thời Gian Nấu (phút)
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Thời gian chuẩn bị (phút)
                   </label>
                   <input
                     type="number"
                     min="1"
                     value={formData.preparationMinutes}
                     onChange={(e) => setFormData({ ...formData, preparationMinutes: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-brand-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Cấp Độ Cay (0-3)
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    {activeLevelConfig.label}
                   </label>
                   <select
                     value={formData.spiceLevel}
                     onChange={(e) => setFormData({ ...formData, spiceLevel: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-brand-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:outline-none focus:border-[#8F2635]"
                   >
-                    <option value="0">0 - Không cay</option>
-                    <option value="1">1 - Cay nhẹ</option>
-                    <option value="2">2 - Cay vừa</option>
-                    <option value="3">3 - Rất cay</option>
+                    {activeLevelConfig.options.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Cảnh Báo Dị Ứng
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Cảnh báo dị ứng
                   </label>
                   <input
                     type="text"
                     value={formData.allergens}
                     onChange={(e) => setFormData({ ...formData, allergens: e.target.value })}
-                    placeholder="VD: Đậu phộng, hải sản..."
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-brand-500"
+                    placeholder="VD: Hải sản, đậu phộng..."
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Đường Dẫn Hình Ảnh (URL)
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Đường dẫn hình ảnh (URL)
                 </label>
                 <input
                   type="url"
                   value={formData.imageUrl}
                   onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-brand-500 text-xs"
+                  placeholder="https://..."
+                  className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded font-mono text-[11px] focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Mô Tả Hương Vị & Thành Phần
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Mô tả món ăn
                 </label>
                 <textarea
                   rows={2}
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="Mô tả sự hòa quyện giữa các tầng hương vị..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-brand-500 text-xs"
+                  className="w-full p-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
-              <div className="flex items-center gap-6 pt-2">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-stone-800">
+              <div className="flex items-center gap-4 pt-1">
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs">
                   <input
                     type="checkbox"
                     checked={formData.isVegetarian}
                     onChange={(e) => setFormData({ ...formData, isVegetarian: e.target.checked })}
-                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                    className="rounded text-[#27834A] focus:ring-0"
                   />
-                  <Leaf className="w-3.5 h-3.5 text-emerald-600" />
-                  Món Ăn Chay
+                  <span>Món ăn chay</span>
                 </label>
-
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-stone-800">
+                <label className="flex items-center gap-1.5 cursor-pointer text-xs">
                   <input
                     type="checkbox"
                     checked={formData.isFeatured}
                     onChange={(e) => setFormData({ ...formData, isFeatured: e.target.checked })}
-                    className="w-4 h-4 rounded text-brand-600 focus:ring-brand-500"
+                    className="rounded text-[#8F2635] focus:ring-0"
                   />
-                  <Flame className="w-3.5 h-3.5 text-brand-600" />
-                  Món Đặc Biệt (Featured)
+                  <span>Món đặc biệt nổi bật</span>
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-stone-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E5E5]">
                 <button
                   type="button"
                   onClick={() => setShowItemModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-stone-200 font-bold text-stone-600 hover:bg-stone-50"
+                  className="h-8 px-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs text-[#292929] hover:bg-[#F7F7F7]"
                 >
-                  Hủy Bỏ
+                  Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-bold shadow-md shadow-brand-500/20"
+                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c]"
                 >
-                  {editingItem ? 'Lưu Thay Đổi' : 'Thêm Món Ăn'}
+                  {editingItem ? 'Lưu thay đổi' : 'Thêm món'}
                 </button>
               </div>
             </form>
@@ -712,70 +871,64 @@ export const MenuManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: Quản Lý Định Lượng Nguyên Liệu (BOM) */}
+      {/* MODAL: Quản Lý Định Lượng BOM */}
       {showBOMModal && bomItem && (
-        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200 p-6 sm:p-8 animate-scale-in space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+        <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-lg">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-purple-600 block">
-                  Bill of Materials (BOM)
+                <span className="text-[10px] font-semibold uppercase text-[#777777] block">
+                  Định mức tiêu hao nguyên liệu
                 </span>
-                <h2 className="text-xl font-bold font-display text-stone-900 flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-purple-600" />
-                  Công Thức: {bomItem.name}
+                <h2 className="text-sm font-semibold text-[#292929] flex items-center gap-2 mt-0.5">
+                  <Layers className="w-4 h-4 text-[#8F2635]" />
+                  {bomItem.name} ({bomItem.code})
                 </h2>
               </div>
               <button
                 onClick={() => setShowBOMModal(false)}
-                className="p-2 text-stone-400 hover:text-stone-700 rounded-lg"
+                className="p-1 text-[#777777] hover:text-[#292929] rounded"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Current Recipes Table */}
+            {/* Existing Ingredients Table */}
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-700 mb-3 flex items-center gap-1.5">
-                <Boxes className="w-4 h-4 text-brand-600" />
-                Nguyên Liệu Cần Cho 1 Suất Món ({recipes.length})
-              </h3>
+              <div className="text-xs font-semibold text-[#292929] mb-2 flex items-center gap-1.5">
+                <Boxes className="w-3.5 h-3.5 text-[#8F2635]" />
+                Nguyên liệu cấu thành 1 suất món ({recipes.length})
+              </div>
 
               {bomLoading ? (
-                <div className="p-6 text-center text-stone-400 animate-pulse text-xs">
-                  Đang nạp công thức định lượng...
-                </div>
+                <div className="p-4 text-center text-xs text-[#777777]">Đang nạp công thức...</div>
               ) : recipes.length === 0 ? (
-                <div className="p-6 bg-stone-50 rounded-2xl border border-stone-200 text-center text-xs text-stone-500">
-                  Món này chưa được thiết lập công thức định lượng. Hãy thêm nguyên liệu bên dưới.
+                <div className="p-4 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-center text-xs text-[#777777]">
+                  Chưa thiết lập công thức định lượng. Vui lòng thêm bên dưới.
                 </div>
               ) : (
-                <div className="border border-stone-200 rounded-2xl overflow-hidden text-xs">
-                  <table className="w-full text-left">
-                    <thead className="bg-stone-50 border-b border-stone-200 text-stone-500 font-semibold uppercase text-[10px]">
+                <div className="border border-[#E5E5E5] rounded overflow-hidden">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-[#F7F7F7] border-b border-[#E5E5E5] text-[#777777] uppercase text-[10px]">
                       <tr>
-                        <th className="py-2.5 px-3">Mã NL</th>
-                        <th className="py-2.5 px-3">Tên Nguyên Liệu</th>
-                        <th className="py-2.5 px-3 text-right">Định Lượng / Suất</th>
-                        <th className="py-2.5 px-3 text-center">Xóa</th>
+                        <th className="py-2 px-3">Mã NL</th>
+                        <th className="py-2 px-3">Tên Nguyên Liệu</th>
+                        <th className="py-2 px-3 text-right">Định Lượng / Suất</th>
+                        <th className="py-2 px-3 text-center">Xóa</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-stone-100">
+                    <tbody className="divide-y divide-[#E5E5E5]">
                       {recipes.map((r) => (
-                        <tr key={r.id || r.ingredientId} className="hover:bg-stone-50">
-                          <td className="py-2.5 px-3 font-mono font-bold text-stone-500">
-                            {r.ingredientCode}
-                          </td>
-                          <td className="py-2.5 px-3 font-semibold text-stone-800">
-                            {r.ingredientName}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-extrabold text-purple-700">
+                        <tr key={r.id || r.ingredientId} className="hover:bg-[#F7F7F7]/60">
+                          <td className="py-2 px-3 font-mono text-[#777777]">{r.ingredientCode}</td>
+                          <td className="py-2 px-3 font-medium text-[#292929]">{r.ingredientName}</td>
+                          <td className="py-2 px-3 text-right font-mono font-semibold text-[#8F2635]">
                             {r.quantityNeeded} {r.unit}
                           </td>
-                          <td className="py-2.5 px-3 text-center">
+                          <td className="py-2 px-3 text-center">
                             <button
                               onClick={() => handleRemoveRecipeIngredient(r.ingredientId)}
-                              className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded"
+                              className="p-1 text-[#C73535] hover:bg-[#C73535]/10 rounded"
                               title="Xóa nguyên liệu"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -789,63 +942,54 @@ export const MenuManagementPage: React.FC = () => {
               )}
             </div>
 
-            {/* Add Ingredient Form */}
+            {/* Add Recipe Form */}
             <form
               onSubmit={handleAddRecipeIngredient}
-              className="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-3"
+              className="bg-[#F7F7F7] p-3 border border-[#E5E5E5] rounded space-y-2.5"
             >
-              <h4 className="text-xs font-bold text-stone-900 uppercase tracking-wider">
-                + Thêm / Cập Nhật Định Lượng Nguyên Liệu
-              </h4>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="text-xs font-semibold text-[#292929]">Thêm / Cập nhật nguyên liệu</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                    Chọn Nguyên Liệu Từ Kho
-                  </label>
+                  <label className="block text-[11px] text-[#777777] mb-1">Nguyên liệu trong kho</label>
                   <select
                     value={newIngredientId}
                     onChange={(e) => setNewIngredientId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs font-medium focus:ring-2 focus:ring-purple-500"
+                    className="w-full h-8 px-2 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
                   >
                     {ingredients.map((ing) => (
                       <option key={ing.id} value={ing.id}>
-                        {ing.name} ({ing.unit}) - Tồn: {ing.currentStock} {ing.unit}
+                        {ing.name} ({ing.unit}) — Tồn: {ing.currentStock} {ing.unit}
                       </option>
                     ))}
                   </select>
                 </div>
-
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">
-                    Số Lượng / 1 Suất Món
-                  </label>
+                  <label className="block text-[11px] text-[#777777] mb-1">Định lượng / 1 suất</label>
                   <input
                     type="number"
-                    step="0.01"
+                    step="any"
                     min="0.001"
                     required
-                    placeholder="VD: 0.2 (kg) hoặc 1 (hộp)"
+                    placeholder="VD: 0.25"
                     value={newQuantity}
                     onChange={(e) => setNewQuantity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs font-mono font-bold focus:ring-2 focus:ring-purple-500"
+                    className="w-full h-8 px-2 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs font-mono focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
               </div>
-
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
+                className="w-full h-8 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c] flex items-center justify-center gap-1.5 transition-colors"
               >
-                <Plus className="w-4 h-4" />
-                Lưu Định Lượng Vào Công Thức
+                <Plus className="w-3.5 h-3.5" />
+                Lưu định lượng
               </button>
             </form>
 
             <div className="pt-2 text-right">
               <button
                 onClick={() => setShowBOMModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs"
+                className="h-8 px-4 bg-[#292929] text-white rounded text-xs font-medium hover:bg-[#1a1a1a]"
               >
                 Đóng
               </button>

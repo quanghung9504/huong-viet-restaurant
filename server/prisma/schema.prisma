@@ -83,10 +83,43 @@ enum PaymentStatus {
 }
 
 enum InventoryMovementType {
+  OPENING_BALANCE  // Số dư đầu kỳ chốt từ kiểm kê
   IMPORT           // Nhập hàng từ nhà cung cấp
   EXPORT_RECIPE    // Xuất kho theo định lượng món bán ra
   EXPORT_SPOILAGE  // Xuất hủy hàng hỏng / hết hạn
   ADJUSTMENT       // Cân chỉnh sau khi kiểm kê
+}
+
+enum StocktakeStatus {
+  DRAFT       // Đang tạo danh sách kiểm đếm
+  COUNTING    // Đang kiểm đếm thực tế tại kho
+  SUBMITTED   // Đã nộp phiếu kiểm đếm, chờ quản lý duyệt
+  APPROVED    // Quản lý đã duyệt đối chiếu chênh lệch
+  FINALIZED   // Đã hoàn tất đối chiếu kiểm kê (Chưa ghi sổ kho ở 3.1C)
+  POSTED      // Alias tương thích hoàn tất kiểm kê (Chưa ghi sổ kho ở 3.1C)
+  REJECTED    // Quản lý từ chối phiếu kiểm đếm
+  CANCELLED   // Đã hủy phiếu
+}
+
+enum PurchaseOrderStatus {
+  DRAFT               // Đang soạn thảo
+  SUBMITTED           // Đã gửi chờ duyệt
+  APPROVED            // Quản lý đã duyệt
+  PARTIALLY_RECEIVED  // Đã nhận một phần
+  COMPLETED           // Đã nhận đủ / Đóng phiếu
+  CANCELLED           // Hủy phiếu
+}
+
+enum PurchaseOrderItemStatus {
+  PENDING             // Chưa nhận
+  PARTIALLY_RECEIVED  // Nhận một phần
+  COMPLETED           // Đã nhận đủ
+  CANCELLED           // Hủy dòng hàng
+}
+
+enum ReceiptStatus {
+  RECEIVED            // Đã nhận hàng thành công
+  CANCELLED           // Hủy đợt nhận
 }
 
 // ----------------------------------------------------
@@ -134,6 +167,11 @@ model Branch {
   serviceSessions ServiceSession[]
   employees      EmployeeProfile[]
   users          User[]
+  purchaseOrders PurchaseOrder[]
+  receipts       PurchaseOrderReceipt[]
+  branchInventories BranchInventory[]
+  stocktakeSessions StocktakeSession[]
+  inventoryMovements InventoryMovement[]
 }
 
 model Area {
@@ -197,6 +235,17 @@ model User {
   loyaltyHistories     LoyaltyPointHistory[]
   auditLogs            AuditLog[]
   voucherUsages        VoucherUsage[]
+  purchaseOrdersCreated   PurchaseOrder[]        @relation("POCreatedBy")
+  purchaseOrdersApproved  PurchaseOrder[]        @relation("POApprovedBy")
+  purchaseOrdersCompleted PurchaseOrder[]        @relation("POCompletedBy")
+  purchaseOrdersCancelled PurchaseOrder[]        @relation("POCancelledBy")
+  receiptsReceived        PurchaseOrderReceipt[] @relation("ReceiptReceivedBy")
+  stocktakesCreated       StocktakeSession[]     @relation("StocktakeCreatedBy")
+  stocktakesSubmitted     StocktakeSession[]     @relation("StocktakeSubmittedBy")
+  stocktakesApproved      StocktakeSession[]     @relation("StocktakeApprovedBy")
+  stocktakesReopened      StocktakeSession[]     @relation("StocktakeReopenedBy")
+  stocktakesPosted        StocktakeSession[]     @relation("StocktakePostedBy")
+  stocktakesFinalized     StocktakeSession[]     @relation("StocktakeFinalizedBy")
 }
 
 model EmployeeProfile {
@@ -451,7 +500,8 @@ model Supplier {
   isActive      Boolean      @default(true)
   createdAt     DateTime     @default(now())
 
-  ingredients   Ingredient[]
+  ingredients    Ingredient[]
+  purchaseOrders PurchaseOrder[]
 }
 
 model Ingredient {
@@ -459,23 +509,27 @@ model Ingredient {
   code          String              @unique // ING-001
   name          String
   unit          String              // kg, lít, hộp, chai
-  currentStock  Decimal             @default(0)
-  minStockAlert Decimal             @default(5)
-  costPrice     Decimal             @default(0)
+  currentStock  Decimal             @default(0) @db.Decimal(14, 4)
+  minStockAlert Decimal             @default(5) @db.Decimal(14, 4)
+  costPrice     Decimal             @default(0) @db.Decimal(14, 2)
   supplierId    String?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 
-  supplier      Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
-  recipeItems   RecipeItem[]
-  movements     InventoryMovement[]
+  supplier           Supplier?                  @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  recipeItems        RecipeItem[]
+  movements          InventoryMovement[]
+  purchaseOrderItems PurchaseOrderItem[]
+  receiptItems       PurchaseOrderReceiptItem[]
+  branchInventories  BranchInventory[]
+  stocktakeItems     StocktakeItem[]
 }
 
 model RecipeItem {
   id             String     @id @default(uuid())
   menuItemId     String
   ingredientId   String
-  quantityNeeded Decimal    // Khối lượng nguyên liệu cho 1 suất món ăn
+  quantityNeeded Decimal    @db.Decimal(14, 4) // Khối lượng nguyên liệu cho 1 suất món ăn
 
   menuItem       MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
   ingredient     Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
@@ -484,20 +538,28 @@ model RecipeItem {
 }
 
 model InventoryMovement {
-  id           String                @id @default(uuid())
-  ingredientId String
-  type         InventoryMovementType
-  quantity     Decimal               // Số lượng biến động (+ nhập, - xuất)
-  balanceAfter Decimal               // Số lượng tồn sau biến động
-  unitPrice    Decimal?              // Đơn giá tại thời điểm nhập
-  reason       String?               // Xuất bếp đơn ORD-01, Hỏng vỡ, Nhập hàng định kỳ
-  referenceId  String?               // Mã orderId hoặc receiptId
-  createdById  String?
-  createdAt    DateTime              @default(now())
+  id            String                @id @default(uuid())
+  ingredientId  String
+  branchId      String?               // Nullable cho dữ liệu lịch sử chuyển tiếp
+  type          InventoryMovementType
+  quantity      Decimal               @db.Decimal(14, 4) // Số lượng biến động (+ nhập, - xuất)
+  balanceBefore Decimal?              @db.Decimal(14, 4) // Số lượng tồn trước biến động
+  balanceAfter  Decimal               @db.Decimal(14, 4) // Số lượng tồn sau biến động
+  unitPrice     Decimal?              @db.Decimal(14, 2) // Đơn giá tại thời điểm nhập
+  unitCost      Decimal?              @db.Decimal(14, 2) // Giá vốn đơn vị tại thời điểm giao dịch
+  reason        String?               // Xuất bếp đơn ORD-01, Hỏng vỡ, Nhập hàng định kỳ
+  referenceType String?               // PURCHASE_RECEIPT, ORDER_BOM, STOCKTAKE, MANUAL_ADJUSTMENT, LEGACY
+  referenceId   String?               // Mã orderId, receiptId hoặc stocktakeId
+  createdById   String?
+  createdAt     DateTime              @default(now())
 
-  ingredient   Ingredient            @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  ingredient    Ingredient            @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+  branch        Branch?               @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
+  @@unique([referenceType, referenceId, ingredientId])
   @@index([ingredientId, createdAt])
+  @@index([branchId, createdAt])
+  @@index([referenceType, referenceId])
 }
 
 model LoyaltyPointHistory {
@@ -575,4 +637,196 @@ model ForecastRecord {
   createdAt      DateTime @default(now())
 
   @@index([forecastDate, targetMetric])
+}
+
+// ----------------------------------------------------
+// PHÂN HỆ QUẢN LÝ MUA HÀNG & NHẬP KHO (PURCHASE ORDERS)
+// ----------------------------------------------------
+
+model PurchaseOrder {
+  id                   String              @id @default(uuid())
+  poNumber             String              @unique // PO-202611-001
+  branchId             String              // Chi nhánh nhận hàng
+  supplierId           String?             // Liên kết nhà cung cấp
+  supplierName         String              // Snapshot tên nhà cung cấp
+  status               PurchaseOrderStatus @default(DRAFT)
+  totalEstimatedAmount Decimal             @default(0) @db.Decimal(14, 2) // Tổng tiền dự kiến đặt mua
+  totalActualAmount    Decimal             @default(0) @db.Decimal(14, 2) // Tổng tiền thực tế các đợt đã nhận
+  expectedDate         DateTime?           // Ngày dự kiến giao hàng
+  notes                String?             // Ghi chú mua hàng
+
+  createdById          String              // Nhân viên lập phiếu
+  approvedById         String?             // Quản lý duyệt phiếu
+  approvedAt           DateTime?
+  completedById        String?             // Quản lý/Thủ kho đóng phiếu
+  completedAt          DateTime?
+  cancelledById        String?
+  cancelledAt          DateTime?
+  cancelReason         String?
+
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  branch               Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  supplier             Supplier?           @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  createdBy            User                @relation("POCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy           User?               @relation("POApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  completedBy          User?               @relation("POCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  cancelledBy          User?               @relation("POCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+
+  items                PurchaseOrderItem[]
+  receipts             PurchaseOrderReceipt[]
+
+  @@index([branchId, status])
+  @@index([poNumber])
+  @@index([createdAt])
+}
+
+model PurchaseOrderItem {
+  id              String                  @id @default(uuid())
+  purchaseOrderId String
+  ingredientId    String
+  expectedQty     Decimal                 @db.Decimal(14, 4) // Số lượng đặt mua
+  receivedQty     Decimal                 @default(0) @db.Decimal(14, 4) // Số lượng lũy kế thực nhận qua các đợt
+  unitPrice       Decimal                 @db.Decimal(14, 2) // Đơn giá dự kiến thỏa thuận
+  unit            String                  // Đơn vị tính: kg, lít, hộp...
+  status          PurchaseOrderItemStatus @default(PENDING)
+  notes           String?
+
+  purchaseOrder   PurchaseOrder           @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  ingredient      Ingredient              @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  receiptItems    PurchaseOrderReceiptItem[]
+
+  @@unique([purchaseOrderId, ingredientId])
+  @@index([purchaseOrderId])
+}
+
+model PurchaseOrderReceipt {
+  id                 String              @id @default(uuid())
+  receiptNumber      String              @unique // REC-PO-202611-001-01
+  purchaseOrderId    String              // Thuộc phiếu mua hàng nào
+  branchId           String              // Chi nhánh tiếp nhận
+  deliveryNoteNumber String?             // Số phiếu giao hàng / Hóa đơn đỏ
+  status             ReceiptStatus       @default(RECEIVED)
+  receivedById       String              // Nhân viên thủ kho trực tiếp kiểm nhận
+  receivedAt         DateTime            @default(now())
+  notes              String?
+  idempotencyKey     String              @unique // Khóa chống lặp đợt nhận
+
+  createdAt          DateTime            @default(now())
+
+  purchaseOrder      PurchaseOrder       @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict)
+  branch             Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  receivedBy         User                @relation("ReceiptReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+  items              PurchaseOrderReceiptItem[]
+
+  @@index([purchaseOrderId])
+  @@index([branchId, receivedAt])
+  @@index([idempotencyKey])
+}
+
+model PurchaseOrderReceiptItem {
+  id                  String               @id @default(uuid())
+  receiptId           String
+  purchaseOrderItemId String
+  ingredientId        String
+  receivedQty         Decimal              @db.Decimal(14, 4) // Số lượng thực nhận đạt chuẩn
+  rejectedQty         Decimal              @default(0) @db.Decimal(14, 4) // Số lượng trả lại/từ chối
+  rejectionReason     String?              // Lý do từ chối
+  actualUnitPrice     Decimal              @db.Decimal(14, 2) // Đơn giá thực tế trên hóa đơn giao
+  notes               String?
+
+  receipt             PurchaseOrderReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  purchaseOrderItem   PurchaseOrderItem    @relation(fields: [purchaseOrderItemId], references: [id], onDelete: Restrict)
+  ingredient          Ingredient           @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@index([receiptId])
+  @@index([purchaseOrderItemId])
+}
+
+// ----------------------------------------------------
+// PHÂN HỆ QUẢN LÝ TỒN KHO CHI NHÁNH & KIỂM KÊ (BRANCH INVENTORY & STOCKTAKE)
+// ----------------------------------------------------
+
+model BranchInventory {
+  id                String   @id @default(uuid())
+  branchId          String   // Chi nhánh sở hữu kho
+  ingredientId      String   // Nguyên liệu dùng chung
+  currentStock      Decimal  @default(0) @db.Decimal(14, 4)
+  minStockAlert     Decimal  @default(5) @db.Decimal(14, 4)
+  averageCost       Decimal  @default(0) @db.Decimal(14, 2) // Giá vốn bình quân gia quyền di động (MAC)
+  lastPurchasePrice Decimal? @db.Decimal(14, 2)             // Giá mua thực tế của đợt nhập gần nhất
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  branch            Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  ingredient        Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([branchId, ingredientId])
+  @@index([branchId])
+  @@index([ingredientId])
+}
+
+model StocktakeSession {
+  id                   String          @id @default(uuid())
+  sessionNumber        String          @unique // STK-202611-001
+  branchId             String          // Chi nhánh kiểm kê
+  status               StocktakeStatus @default(DRAFT)
+  cutoffAt             DateTime?       // Thời điểm chốt số liệu hệ thống
+  startedAt            DateTime?       // Bắt đầu đếm thực tế
+  submittedAt          DateTime?       // Nộp phiếu kiểm kê
+  approvedAt           DateTime?       // Duyệt kiểm kê
+  reopenedAt           DateTime?       // Mở lại sau khi bị từ chối
+  postedAt             DateTime?       // Alias tương thích hoàn tất kiểm kê
+  finalizedAt          DateTime?       // Hoàn tất đối chiếu kiểm kê
+  createdById          String          // Người tạo phiên
+  submittedById        String?         // Người nộp phiếu
+  approvedById         String?         // Người duyệt (Phải khác người tạo - Four-eyes principle)
+  reopenedById         String?         // Người mở lại phiên
+  postedById           String?         // Người ghi sổ
+  finalizedById        String?         // Người hoàn tất (Phải khác người duyệt - Four-eyes level 2)
+  totalItems           Int             @default(0)
+  totalVarianceQty     Decimal         @default(0) @db.Decimal(14, 4)
+  totalVarianceAmount  Decimal         @default(0) @db.Decimal(14, 2)
+  notes                String?
+  rejectionReason      String?
+  createIdempotencyKey String?         @unique // Chống tạo lặp phiên kiểm kê
+  idempotencyKey       String?         @unique // Chống lặp hành động trạng thái
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  branch               Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  createdBy            User            @relation("StocktakeCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  submittedBy          User?           @relation("StocktakeSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  approvedBy           User?           @relation("StocktakeApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  reopenedBy           User?           @relation("StocktakeReopenedBy", fields: [reopenedById], references: [id], onDelete: SetNull)
+  postedBy             User?           @relation("StocktakePostedBy", fields: [postedById], references: [id], onDelete: SetNull)
+  finalizedBy          User?           @relation("StocktakeFinalizedBy", fields: [finalizedById], references: [id], onDelete: SetNull)
+  items                StocktakeItem[]
+
+  @@index([branchId, status])
+  @@index([sessionNumber])
+  @@index([createdAt])
+  @@index([createIdempotencyKey])
+  @@index([idempotencyKey])
+}
+
+model StocktakeItem {
+  id                 String           @id @default(uuid())
+  stocktakeSessionId String
+  ingredientId       String
+  systemQtySnapshot  Decimal          @default(0) @db.Decimal(14, 4) // Số tồn hệ thống tại cutoffAt (Scale 4)
+  actualQty          Decimal          @default(0) @db.Decimal(14, 4) // Số thực tế kiểm đếm được
+  varianceQty        Decimal          @default(0) @db.Decimal(14, 4) // actualQty - systemQtySnapshot
+  unit               String           // kg, lít, hộp, chai
+  unitCostSnapshot   Decimal          @default(0) @db.Decimal(14, 2) // Giá vốn tại thời điểm snapshot
+  varianceAmount     Decimal          @default(0) @db.Decimal(14, 2) // varianceQty * unitCostSnapshot
+  notes              String?
+
+  stocktakeSession   StocktakeSession @relation(fields: [stocktakeSessionId], references: [id], onDelete: Cascade)
+  ingredient         Ingredient       @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([stocktakeSessionId, ingredientId])
+  @@index([stocktakeSessionId])
+  @@index([ingredientId])
 }

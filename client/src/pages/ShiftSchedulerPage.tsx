@@ -19,6 +19,7 @@ import {
   Sun,
   Moon,
   Filter,
+  Home,
 } from 'lucide-react';
 
 export const ShiftSchedulerPage: React.FC = () => {
@@ -157,7 +158,7 @@ export const ShiftSchedulerPage: React.FC = () => {
   const handleSubmitShift = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.employeeProfileId || !formData.date) {
-      alert('Vui lòng chọn nhân viên và ngày làm việc');
+      showNotification('Vui lòng chọn nhân viên và ngày làm việc');
       return;
     }
 
@@ -167,7 +168,7 @@ export const ShiftSchedulerPage: React.FC = () => {
       setShowModal(false);
       loadShiftsAndEmployees();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi phân ca làm việc');
+      showNotification(err.message || 'Lỗi khi phân ca làm việc');
     }
   };
 
@@ -178,7 +179,7 @@ export const ShiftSchedulerPage: React.FC = () => {
       showNotification(`Đã cập nhật trạng thái ca: ${status}`);
       loadShiftsAndEmployees();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi cập nhật trạng thái');
+      showNotification(err.message || 'Lỗi khi cập nhật trạng thái');
     }
   };
 
@@ -190,7 +191,7 @@ export const ShiftSchedulerPage: React.FC = () => {
       showNotification('Đã hủy ca làm việc thành công');
       loadShiftsAndEmployees();
     } catch (err: any) {
-      alert(err.message || 'Lỗi khi xóa ca làm việc');
+      showNotification(err.message || 'Lỗi khi xóa ca làm việc');
     }
   };
 
@@ -215,334 +216,346 @@ export const ShiftSchedulerPage: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'SCHEDULED':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">Đã Xếp Lịch</span>;
+        return (
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#777777]/10 text-[#777777] border border-[#E5E5E5]">
+            Đã xếp
+          </span>
+        );
       case 'ACTIVE':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 animate-pulse">Đang Làm</span>;
+        return (
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+            Đang làm
+          </span>
+        );
       case 'COMPLETED':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Hoàn Tất</span>;
+        return (
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
+            Hoàn tất
+          </span>
+        );
       case 'ABSENT':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Vắng Mặt</span>;
+        return (
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+            Vắng
+          </span>
+        );
       default:
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-stone-100 text-stone-600">{status}</span>;
+        return (
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#F7F7F7] text-[#777777]">
+            {status}
+          </span>
+        );
     }
   };
 
   return (
-    <div className="min-h-screen bg-stone-100 py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-indigo-600 uppercase tracking-widest block">
-                Quản Lý Nhân Sự & Vận Hành
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-stone-100 text-stone-700 border border-stone-200">
-                Lịch Phân Ca Làm Việc
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-display text-stone-900 flex items-center gap-2.5">
-              <Calendar className="w-7 h-7 text-indigo-600" />
-              Lịch Phân Ca Nhân Viên Theo Tuần
-            </h1>
-          </div>
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] p-4 sm:p-6 space-y-4">
+      {/* Breadcrumb */}
+      <div className="flex items-center gap-2 text-xs text-[#777777]">
+        <Home className="w-3.5 h-3.5" />
+        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <span>Hệ thống quản lý</span>
+        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <span className="text-[#292929] font-medium">Lịch phân ca nhân viên</span>
+      </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={loadShiftsAndEmployees}
-              disabled={loading}
-              className="p-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-xl text-xs font-bold transition-all"
-              title="Làm mới"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              onClick={() => handleOpenCreateModal()}
-              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-500/20 transition-all flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              Phân Ca Mới
-            </button>
-          </div>
+      {/* Header */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
+        <div>
+          <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] flex items-center gap-2.5">
+            <Calendar className="w-6 h-6 text-[#8F2635]" />
+            Lịch phân ca tuần
+          </h1>
         </div>
 
-        {/* Success Alert */}
-        {successMsg && (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl flex items-center gap-2 text-sm font-semibold shadow-sm animate-fade-in">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>{successMsg}</span>
-          </div>
-        )}
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={loadShiftsAndEmployees}
+            disabled={loading}
+            className="h-10 px-4 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#F7F7F7] flex items-center gap-2 transition-colors"
+            title="Làm mới"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Làm mới
+          </button>
+          <button
+            onClick={() => handleOpenCreateModal()}
+            className="h-10 px-4 bg-[#8F2635] text-white rounded text-sm font-medium hover:bg-[#781f2c] flex items-center gap-2 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Phân ca mới
+          </button>
+        </div>
+      </div>
 
-        {/* Week Navigator & Quick Filters */}
-        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          {/* Week Selector */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrevWeek}
-              className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 transition-colors"
-              title="Tuần trước"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
+      {/* Success Alert */}
+      {successMsg && (
+        <div className="p-3.5 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded flex items-center gap-2 text-sm">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
 
-            <button
-              onClick={handleCurrentWeek}
-              className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-800"
-            >
-              Tuần Này
-            </button>
+      {/* Week Navigator & Filters */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handlePrevWeek}
+            className="h-10 w-10 flex items-center justify-center bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
+            title="Tuần trước"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handleCurrentWeek}
+            className="h-10 px-4 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
+          >
+            Tuần này
+          </button>
+          <button
+            onClick={handleNextWeek}
+            className="h-10 w-10 flex items-center justify-center bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
+            title="Tuần sau"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
 
-            <button
-              onClick={handleNextWeek}
-              className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 transition-colors"
-              title="Tuần sau"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-
-            <div className="ml-2 font-extrabold text-stone-900 text-sm sm:text-base">
-              {weekDays[0].toLocaleDateString('vi-VN')} – {weekDays[6].toLocaleDateString('vi-VN')}
-            </div>
-          </div>
-
-          {/* Quick Filters */}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5 text-xs text-stone-500">
-              <Filter className="w-4 h-4 text-stone-400" />
-              <span>Lọc:</span>
-            </div>
-
-            <select
-              value={selectedEmployeeId}
-              onChange={(e) => setSelectedEmployeeId(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="all">Tất Cả Nhân Viên ({employees.length})</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.employeeProfile?.id || emp.id}>
-                  {emp.fullName} ({emp.role})
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={selectedShiftType}
-              onChange={(e) => setSelectedShiftType(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="all">Tất Cả Ca Làm</option>
-              <option value="Ca Sáng">Ca Sáng (08:00 - 16:00)</option>
-              <option value="Ca Tối">Ca Tối (16:00 - 23:00)</option>
-              <option value="Ca Gãy">Ca Gãy</option>
-            </select>
-          </div>
+          <span className="font-semibold text-sm text-[#292929] ml-2">
+            {weekDays[0].toLocaleDateString('vi-VN')} – {weekDays[6].toLocaleDateString('vi-VN')}
+          </span>
         </div>
 
-        {/* 7-Day Grid Calendar */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3.5">
-          {weekDays.map((dayDate, dayIdx) => {
-            const dateStr = dayDate.toISOString().split('T')[0];
-            const isToday = new Date().toISOString().split('T')[0] === dateStr;
-            const dayShifts = filteredShifts.filter((s) => s.date === dateStr);
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-1.5 text-sm text-[#777777]">
+            <Filter className="w-4 h-4" />
+            <span>Lọc:</span>
+          </div>
 
-            return (
+          <select
+            value={selectedEmployeeId}
+            onChange={(e) => setSelectedEmployeeId(e.target.value)}
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+          >
+            <option value="all">Tất cả nhân viên ({employees.length})</option>
+            {employees.map((emp) => (
+              <option key={emp.id} value={emp.employeeProfile?.id || emp.id}>
+                {emp.fullName} ({emp.role})
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedShiftType}
+            onChange={(e) => setSelectedShiftType(e.target.value)}
+            className="h-8 px-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs text-[#292929] focus:outline-none focus:border-[#8F2635]"
+          >
+            <option value="all">Tất cả ca</option>
+            <option value="Ca Sáng">Ca Sáng (08:00 - 16:00)</option>
+            <option value="Ca Tối">Ca Tối (16:00 - 23:00)</option>
+            <option value="Ca Gãy">Ca Gãy</option>
+          </select>
+        </div>
+      </div>
+
+      {/* 7-Day Grid Calendar */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
+        {weekDays.map((dayDate, dayIdx) => {
+          const dateStr = dayDate.toISOString().split('T')[0];
+          const isToday = new Date().toISOString().split('T')[0] === dateStr;
+          const dayShifts = filteredShifts.filter((s) => s.date === dateStr);
+
+          return (
+            <div
+              key={dateStr}
+              className={`bg-[#FFFFFF] border rounded flex flex-col min-h-[380px] shadow-none ${
+                isToday ? 'border-[#8F2635]' : 'border-[#E5E5E5]'
+              }`}
+            >
+              {/* Day Header */}
               <div
-                key={dateStr}
-                className={`bg-white rounded-2xl border transition-all flex flex-col min-h-[380px] shadow-sm ${
-                  isToday
-                    ? 'border-indigo-400 ring-2 ring-indigo-500/20'
-                    : 'border-stone-200 hover:border-stone-300'
+                className={`p-2.5 border-b text-center ${
+                  isToday ? 'bg-[#8F2635]/5 border-[#8F2635]/20' : 'bg-[#F7F7F7] border-[#E5E5E5]'
                 }`}
               >
-                {/* Column Header */}
                 <div
-                  className={`p-3 rounded-t-2xl border-b text-center ${
-                    isToday ? 'bg-indigo-50/80 border-indigo-100' : 'bg-stone-50/70 border-stone-100'
+                  className={`text-[11px] font-semibold uppercase ${
+                    isToday ? 'text-[#8F2635]' : 'text-[#777777]'
                   }`}
                 >
-                  <div
-                    className={`text-xs font-bold uppercase tracking-wider ${
-                      isToday ? 'text-indigo-700' : 'text-stone-600'
-                    }`}
-                  >
-                    {getDayName(dayIdx)}
-                  </div>
-                  <div
-                    className={`text-lg font-black font-display ${
-                      isToday ? 'text-indigo-900' : 'text-stone-900'
-                    }`}
-                  >
-                    {dayDate.getDate()}/{dayDate.getMonth() + 1}
-                  </div>
-                  {isToday && (
-                    <span className="inline-block mt-0.5 px-2 py-0.2 rounded-full text-[9px] font-extrabold uppercase bg-indigo-600 text-white">
-                      Hôm Nay
-                    </span>
-                  )}
+                  {getDayName(dayIdx)}
                 </div>
-
-                {/* Shifts List for this day */}
-                <div className="p-2.5 flex-1 space-y-2 overflow-y-auto max-h-[460px]">
-                  {dayShifts.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center p-4 text-center">
-                      <span className="text-[11px] text-stone-400 font-medium">Chưa xếp ca</span>
-                      <button
-                        onClick={() => handleOpenCreateModal(dateStr)}
-                        className="mt-2 text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5"
-                      >
-                        <Plus className="w-3 h-3" /> Thêm ca
-                      </button>
-                    </div>
-                  ) : (
-                    dayShifts.map((shift) => (
-                      <div
-                        key={shift.id}
-                        className="bg-stone-50 hover:bg-stone-100/90 border border-stone-200/90 rounded-xl p-2.5 text-xs space-y-1.5 transition-all relative group"
-                      >
-                        {/* Top: Employee & Shift Name */}
-                        <div className="flex items-start justify-between gap-1">
-                          <div>
-                            <div className="font-bold text-stone-900 flex items-center gap-1">
-                              <User className="w-3 h-3 text-stone-400 shrink-0" />
-                              <span className="truncate max-w-[110px]" title={shift.employeeName}>
-                                {shift.employeeName}
-                              </span>
-                            </div>
-                            <div className="text-[10px] text-stone-500 font-medium">
-                              {shift.position || 'Nhân viên'}
-                            </div>
-                          </div>
-
-                          <button
-                            onClick={() => handleDeleteShift(shift.id)}
-                            className="opacity-0 group-hover:opacity-100 p-1 text-stone-400 hover:text-rose-600 rounded transition-opacity"
-                            title="Hủy ca"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Shift Info */}
-                        <div className="flex items-center gap-1 text-[11px] font-semibold text-stone-700">
-                          {shift.shiftName.includes('Tối') ? (
-                            <Moon className="w-3 h-3 text-indigo-600" />
-                          ) : (
-                            <Sun className="w-3 h-3 text-amber-500" />
-                          )}
-                          <span>{shift.shiftName}</span>
-                          <span className="font-mono text-stone-500 text-[10px]">
-                            ({shift.startTime}-{shift.endTime})
-                          </span>
-                        </div>
-
-                        {/* Status & Quick Change */}
-                        <div className="flex items-center justify-between pt-1 border-t border-stone-200/60">
-                          {getStatusBadge(shift.status)}
-
-                          <select
-                            value={shift.status}
-                            onChange={(e) => handleUpdateStatus(shift.id, e.target.value)}
-                            className="text-[10px] bg-white border border-stone-200 rounded px-1 py-0.5 font-medium text-stone-600"
-                            title="Đổi trạng thái ca"
-                          >
-                            <option value="SCHEDULED">Xếp lịch</option>
-                            <option value="ACTIVE">Đang làm</option>
-                            <option value="COMPLETED">Hoàn tất</option>
-                            <option value="ABSENT">Vắng</option>
-                          </select>
-                        </div>
-
-                        {shift.notes && (
-                          <div className="text-[10px] text-stone-500 italic bg-white/70 px-1.5 py-0.5 rounded border border-stone-100">
-                            {shift.notes}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
+                <div
+                  className={`text-base font-semibold ${
+                    isToday ? 'text-[#8F2635]' : 'text-[#292929]'
+                  }`}
+                >
+                  {dayDate.getDate()}/{dayDate.getMonth() + 1}
                 </div>
+                {isToday && (
+                  <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[9px] font-medium bg-[#8F2635] text-white">
+                    Hôm nay
+                  </span>
+                )}
+              </div>
 
-                {/* Quick Add footer button */}
-                {dayShifts.length > 0 && (
-                  <div className="p-2 border-t border-stone-100 bg-stone-50/50 rounded-b-2xl text-center">
+              {/* Day Shifts List */}
+              <div className="p-2 flex-1 space-y-2 overflow-y-auto max-h-[460px]">
+                {dayShifts.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center p-3 text-center">
+                    <span className="text-[11px] text-[#777777]">Chưa xếp ca</span>
                     <button
                       onClick={() => handleOpenCreateModal(dateStr)}
-                      className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center justify-center gap-1 w-full py-1 rounded hover:bg-white"
+                      className="mt-1.5 text-[11px] font-medium text-[#8F2635] hover:underline flex items-center gap-0.5"
                     >
                       <Plus className="w-3 h-3" /> Thêm ca
                     </button>
                   </div>
+                ) : (
+                  dayShifts.map((shift) => (
+                    <div
+                      key={shift.id}
+                      className="bg-[#F7F7F7] border border-[#E5E5E5] rounded p-2 text-xs space-y-1 relative group"
+                    >
+                      {/* Employee Info */}
+                      <div className="flex items-start justify-between gap-1">
+                        <div>
+                          <div className="font-medium text-[#292929] flex items-center gap-1">
+                            <User className="w-3 h-3 text-[#777777] shrink-0" />
+                            <span className="truncate max-w-[100px]" title={shift.employeeName}>
+                              {shift.employeeName}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-[#777777]">
+                            {shift.position || 'Nhân viên'}
+                          </div>
+                        </div>
+
+                        <button
+                          onClick={() => handleDeleteShift(shift.id)}
+                          className="opacity-0 group-hover:opacity-100 p-0.5 text-[#777777] hover:text-[#C73535] rounded transition-opacity"
+                          title="Hủy ca"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      {/* Shift Time */}
+                      <div className="flex items-center gap-1 text-[11px] text-[#292929]">
+                        {shift.shiftName.includes('Tối') ? (
+                          <Moon className="w-3 h-3 text-[#8F2635]" />
+                        ) : (
+                          <Sun className="w-3 h-3 text-[#D69A24]" />
+                        )}
+                        <span>{shift.shiftName}</span>
+                        <span className="font-mono text-[#777777] text-[10px]">
+                          ({shift.startTime}-{shift.endTime})
+                        </span>
+                      </div>
+
+                      {/* Status */}
+                      <div className="flex items-center justify-between pt-1 border-t border-[#E5E5E5]">
+                        {getStatusBadge(shift.status)}
+
+                        <select
+                          value={shift.status}
+                          onChange={(e) => handleUpdateStatus(shift.id, e.target.value)}
+                          className="text-[10px] bg-[#FFFFFF] border border-[#E5E5E5] rounded px-1 py-0.5 text-[#292929]"
+                        >
+                          <option value="SCHEDULED">Xếp lịch</option>
+                          <option value="ACTIVE">Đang làm</option>
+                          <option value="COMPLETED">Hoàn tất</option>
+                          <option value="ABSENT">Vắng</option>
+                        </select>
+                      </div>
+
+                      {shift.notes && (
+                        <div className="text-[10px] text-[#777777] italic bg-[#FFFFFF] px-1 py-0.5 rounded border border-[#E5E5E5]">
+                          {shift.notes}
+                        </div>
+                      )}
+                    </div>
+                  ))
                 )}
               </div>
-            );
-          })}
-        </div>
+
+              {dayShifts.length > 0 && (
+                <div className="p-1.5 border-t border-[#E5E5E5] bg-[#F7F7F7] text-center">
+                  <button
+                    onClick={() => handleOpenCreateModal(dateStr)}
+                    className="text-[11px] font-medium text-[#8F2635] hover:underline flex items-center justify-center gap-1 w-full"
+                  >
+                    <Plus className="w-3 h-3" /> Thêm ca
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* MODAL: Phân Ca Mới */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-stone-200 p-6 sm:p-8 animate-scale-in">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-stone-100">
-              <h2 className="text-xl font-bold font-display text-stone-900 flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-indigo-600" />
+        <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] max-w-md w-full p-5 space-y-4 shadow-lg">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
+              <h2 className="text-sm font-semibold text-[#292929] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#8F2635]" />
                 Phân Ca Làm Việc Mới
               </h2>
               <button
                 onClick={() => setShowModal(false)}
-                className="p-2 text-stone-400 hover:text-stone-700 rounded-lg"
+                className="p-1 text-[#777777] hover:text-[#292929] rounded"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitShift} className="space-y-4 text-xs sm:text-sm">
+            <form onSubmit={handleSubmitShift} className="space-y-3 text-xs">
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Chọn Nhân Viên *
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Chọn nhân viên *
                 </label>
                 <select
                   required
                   value={formData.employeeProfileId}
                   onChange={(e) => setFormData({ ...formData, employeeProfileId: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 font-semibold focus:ring-2 focus:ring-indigo-500"
+                  className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
                 >
                   {employees.map((emp) => (
                     <option key={emp.id} value={emp.employeeProfile?.id || emp.id}>
-                      {emp.fullName} - {emp.employeeProfile?.position || emp.role}
+                      {emp.fullName} — {emp.employeeProfile?.position || emp.role}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Ngày Làm Việc *
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Ngày làm việc *
                 </label>
                 <input
                   type="date"
                   required
                   value={formData.date}
                   onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 font-bold focus:ring-2 focus:ring-indigo-500"
+                  className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs font-medium focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Mẫu Ca Làm Việc
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Mẫu ca làm việc
                 </label>
-                <div className="grid grid-cols-3 gap-2 mb-2">
+                <div className="grid grid-cols-3 gap-2">
                   {['Ca Sáng', 'Ca Tối', 'Ca Gãy'].map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       onClick={() => handleShiftPresetChange(preset)}
-                      className={`py-1.5 px-2 rounded-xl text-xs font-bold border transition-all ${
+                      className={`h-7 px-2 rounded text-xs font-medium border transition-colors ${
                         formData.shiftName === preset
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                          : 'bg-stone-50 border-stone-200 text-stone-700 hover:bg-stone-100'
+                          ? 'bg-[#8F2635] text-white border-[#8F2635]'
+                          : 'bg-[#F7F7F7] border-[#E5E5E5] text-[#292929] hover:bg-[#E5E5E5]/50'
                       }`}
                     >
                       {preset}
@@ -553,57 +566,57 @@ export const ShiftSchedulerPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Bắt Đầu *
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Bắt đầu *
                   </label>
                   <input
                     type="time"
                     required
                     value={formData.startTime}
                     onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 font-mono font-bold focus:ring-2 focus:ring-indigo-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded font-mono text-xs focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                    Kết Thúc *
+                  <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                    Kết thúc *
                   </label>
                   <input
                     type="time"
                     required
                     value={formData.endTime}
                     onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-stone-200 font-mono font-bold focus:ring-2 focus:ring-indigo-500"
+                    className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded font-mono text-xs focus:outline-none focus:border-[#8F2635]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-stone-700 uppercase mb-1">
-                  Ghi Chú Phân Công
+                <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
+                  Ghi chú phân công
                 </label>
                 <textarea
                   rows={2}
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  placeholder="VD: Phụ trách sảnh sân vườn, tiếp khách VIP..."
-                  className="w-full px-3 py-2 rounded-xl border border-stone-200 focus:ring-2 focus:ring-indigo-500 text-xs"
+                  placeholder="VD: Phụ trách sảnh tầng 1, bàn VIP..."
+                  className="w-full p-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-100">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E5E5]">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-stone-200 font-bold text-stone-600 hover:bg-stone-50"
+                  className="h-8 px-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs text-[#292929] hover:bg-[#F7F7F7]"
                 >
-                  Hủy Bỏ
+                  Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md shadow-indigo-500/20"
+                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c]"
                 >
-                  Xác Nhận Phân Ca
+                  Xác nhận phân ca
                 </button>
               </div>
             </form>

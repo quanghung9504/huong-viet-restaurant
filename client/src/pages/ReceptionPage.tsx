@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
+  Home,
   Users,
   Clock,
   Search,
@@ -17,6 +18,7 @@ import {
   X,
   Phone,
   Calendar,
+  CalendarCheck,
   UtensilsCrossed,
   Receipt,
   UserCheck,
@@ -48,6 +50,7 @@ import {
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
 import { Table, Reservation } from '../types';
+import { ReceptionReservationList } from '../components/reception/ReceptionReservationList';
 import { useAuth } from '../context/AuthContext';
 import { getTableImage, getTableEffectiveStatus } from './QROrderPage';
 import {
@@ -79,7 +82,7 @@ const DEFAULT_BLUEPRINT_COORDS: Record<string, { x: number; y: number }> = {
 };
 
 export const ReceptionPage: React.FC = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
 
@@ -99,13 +102,32 @@ export const ReceptionPage: React.FC = () => {
 
   // Filters & layout controls
   const [selectedArea, setSelectedArea] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'2d' | 'grid'>('2d');
+  const initialViewMode = searchParams.get('tab') === 'reservations' ? 'reservations' : '2d';
+  const [viewMode, setViewMode] = useState<'2d' | 'grid' | 'reservations'>(initialViewMode);
+
+  // Sync tab with URL query parameter
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'reservations') {
+      setViewMode('reservations');
+    }
+  }, [searchParams]);
+
+  const handleViewModeChange = (mode: '2d' | 'grid' | 'reservations') => {
+    setViewMode(mode);
+    if (mode === 'reservations') {
+      setSearchParams({ tab: 'reservations' });
+    } else {
+      setSearchParams({});
+    }
+  };
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [showAreasOverlay, setShowAreasOverlay] = useState<boolean>(true);
 
   // Active selected table (defaults to B05 to match input_file_0.png)
   const [selectedCode, setSelectedCode] = useState<string>('B05');
+  const [showTableDetailModal, setShowTableDetailModal] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Character Simulation Controls & Visibility States
@@ -182,10 +204,21 @@ export const ReceptionPage: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [tablesData, resData] = await Promise.all([
-        api.getTables(user?.branchId || undefined),
-        api.getReservations(user?.branchId || undefined),
-      ]);
+      let tablesData: any[] = [];
+      let resData: any[] = [];
+
+      try {
+        tablesData = await api.getTables(user?.branchId || undefined);
+      } catch (tableErr: any) {
+        console.error('Lỗi tải danh sách bàn:', tableErr);
+      }
+
+      try {
+        resData = await api.getReservations(user?.branchId || undefined);
+      } catch (resErr: any) {
+        console.warn('Không thể tải danh sách đặt bàn:', resErr);
+      }
+
       setDbTables(tablesData || []);
       setReservations(resData || []);
 
@@ -204,7 +237,7 @@ export const ReceptionPage: React.FC = () => {
       setTableCoords(mergedCoords);
       setInitialCoords(mergedCoords);
     } catch (err: any) {
-      console.error('Lỗi tải dữ liệu bàn:', err);
+      console.error('Lỗi tải dữ liệu sơ đồ bàn:', err);
     } finally {
       setLoading(false);
     }
@@ -560,13 +593,27 @@ export const ReceptionPage: React.FC = () => {
     }
   };
 
-  const handleCheckInAction = () => {
+  const handleCheckInAction = async () => {
     if (!isAuthenticated) {
-      showToast('Vui lòng đăng nhập với tài khoản Lễ tân / Bồi bàn để thực hiện check-in bàn.');
+      showToast('Vui lòng đăng nhập với tài khoản Lễ tân / Quản lý để thực hiện check-in bàn.');
       return;
     }
     if (!currentTable) return;
-    showToast(`Đã ghi nhận yêu cầu Check-in cho bàn ${currentTable.code}.`);
+    try {
+      const pendingRes = currentTable.reservations?.find(
+        (r: any) => r.status === 'CONFIRMED' || r.status === 'PENDING'
+      );
+      if (pendingRes?.id) {
+        await api.checkInReservation(pendingRes.id);
+        showToast(`Đã check-in đặt bàn ${pendingRes.reservationCode || ''} tại bàn ${currentTable.code} thành công.`);
+      } else if (currentTable.dbId) {
+        await api.updateTableStatus(currentTable.dbId, 'OCCUPIED');
+        showToast(`Đã mở bàn ${currentTable.code} (Khách nhận bàn trực tiếp).`);
+      }
+      await loadData();
+    } catch (err: any) {
+      showToast(`Lỗi check-in bàn ${currentTable.code}: ${err?.message || 'Vui lòng thử lại'}`);
+    }
   };
 
   const handleCreateOrderAction = () => {
@@ -588,53 +635,59 @@ export const ReceptionPage: React.FC = () => {
   const canEditLayout = user?.role === 'SUPER_ADMIN' || user?.role === 'MANAGER' || user?.role === 'ADMIN' || user?.role === 'RESTAURANT_MANAGER';
 
   return (
-    <div className="space-y-5 pb-12 select-none">
+    <div className="space-y-4 pb-12 select-none font-sans text-[#292929]">
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed top-20 right-6 z-50 bg-stone-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl border border-white/20 animate-in fade-in slide-in-from-top-2">
+        <div className="fixed top-20 right-6 z-50 bg-[#292929] text-[#FFFFFF] text-xs font-semibold px-4 py-2.5 rounded border border-[#E5E5E5] shadow-md animate-in fade-in slide-in-from-top-2">
           {toastMsg}
         </div>
       )}
 
-      {/* 1. TOP HEADER & DATE PICKER */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-1 border-b border-stone-200/80">
+      {/* 1. Breadcrumb */}
+      <div className="flex items-center gap-1.5 text-xs text-[#777777]">
+        <Home className="w-3.5 h-3.5 text-[#777777]" />
+        <span>Hệ thống quản lý</span>
+        <ChevronRight className="w-3 h-3 text-[#E5E5E5]" />
+        <span className="font-semibold text-[#292929]">Tiếp đón & Sơ đồ bàn</span>
+      </div>
+
+      {/* 2. Page Header Bar */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs">
         <div>
-          <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-[#a3481e]" />
-            <h1 className="text-xl sm:text-2xl font-bold font-serif text-stone-900 tracking-tight">
-              Sơ đồ bàn nhà hàng
+          <div className="flex items-center gap-2.5">
+            <Calendar className="w-6 h-6 text-[#8F2635]" />
+            <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] tracking-tight">
+              Sơ Đồ Bàn & Tiếp Đón Khách
             </h1>
           </div>
-          <p className="text-xs text-stone-500 mt-0.5">
-            Mặt bằng 2D trực quan, kiểm soát vị trí thực tế và mô phỏng luồng phục vụ thời gian thực
-          </p>
         </div>
 
         {/* Date Selector & Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-stone-200/90 text-xs shadow-2xs">
-            <span className="font-semibold text-stone-800">📅 Thứ 5, 23/10/2026</span>
-            <span className="text-stone-300">|</span>
-            <span className="font-semibold text-stone-800">🕒 18:30</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="h-10 flex items-center gap-2 bg-[#F7F7F7] px-3.5 rounded border border-[#E5E5E5] text-sm">
+            <span className="font-semibold text-[#292929]">📅 Hôm nay</span>
+            <span className="text-[#E5E5E5]">|</span>
+            <span className="font-mono text-[#777777]">{new Date().toLocaleDateString('vi-VN')}</span>
           </div>
 
           <Link
             to="/reservation"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-stone-50 text-xs font-bold text-stone-700 border border-stone-200/90 shadow-2xs transition-all"
+            className="h-10 flex items-center gap-2 px-4 rounded bg-[#8F2635] hover:bg-[#78202C] text-sm font-semibold text-[#FFFFFF] shadow-xs transition-colors"
           >
-            <span>Đặt bàn mới</span>
+            <Plus className="w-4 h-4" />
+            <span>Tiếp nhận đặt bàn</span>
           </Link>
 
           {canEditLayout && (
             <button
               onClick={() => setIsEditMode(!isEditMode)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs ${
+              className={`h-10 flex items-center gap-2 px-4 rounded text-sm font-semibold transition-colors cursor-pointer ${
                 isEditMode
-                  ? 'bg-amber-600 text-white border border-amber-600 animate-pulse'
-                  : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300'
+                  ? 'bg-[#D69A24] text-[#FFFFFF] border border-[#D69A24]'
+                  : 'bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] border border-[#E5E5E5]'
               }`}
             >
-              <Move className="w-3.5 h-3.5" />
+              <Move className="w-4 h-4" />
               <span>{isEditMode ? 'Đang chỉnh sửa' : 'Chỉnh sửa mặt bằng'}</span>
             </button>
           )}
@@ -667,7 +720,7 @@ export const ReceptionPage: React.FC = () => {
             <button
               onClick={handleSaveLayout}
               disabled={savingLayout}
-              className="px-4 py-1.5 bg-[#a3481e] hover:bg-[#8a3311] text-white rounded-xl font-bold flex items-center gap-1 shadow-xs disabled:opacity-50"
+              className="px-4 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-white rounded-xl font-bold flex items-center gap-1 shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               {savingLayout ? 'Đang lưu...' : 'Lưu bố cục'}
@@ -677,54 +730,54 @@ export const ReceptionPage: React.FC = () => {
       )}
 
       {/* 2. STATS OVERVIEW CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
             <UtensilsCrossed className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] font-medium text-stone-500 block">Tổng số bàn</span>
-            <span className="text-xl font-extrabold text-stone-900 font-mono">{stats.total}</span>
+            <span className="text-xs font-medium text-stone-500 block">Tổng số bàn</span>
+            <span className="text-2xl font-extrabold text-stone-900 font-mono">{stats.total}</span>
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-[#16a34a] shrink-0">
+        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center text-[#16a34a] shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] font-medium text-stone-500 block">Trống sẵn sàng</span>
-            <span className="text-xl font-extrabold text-[#16a34a] font-mono">{stats.available}</span>
+            <span className="text-xs font-medium text-stone-500 block">Trống sẵn sàng</span>
+            <span className="text-2xl font-extrabold text-[#16a34a] font-mono">{stats.available}</span>
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-[#ea580c] shrink-0">
+        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center text-[#ea580c] shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] font-medium text-stone-500 block">Đang dùng bữa</span>
-            <span className="text-xl font-extrabold text-[#ea580c] font-mono">{stats.occupied}</span>
+            <span className="text-xs font-medium text-stone-500 block">Đang dùng bữa</span>
+            <span className="text-2xl font-extrabold text-[#ea580c] font-mono">{stats.occupied}</span>
           </div>
         </div>
 
-        <div className="bg-white p-3.5 rounded-2xl border border-stone-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-[#2563eb] shrink-0">
+        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center text-[#2563eb] shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-[11px] font-medium text-stone-500 block">Đã đặt trước</span>
-            <span className="text-xl font-extrabold text-[#2563eb] font-mono">{stats.reserved}</span>
+            <span className="text-xs font-medium text-stone-500 block">Đã đặt trước</span>
+            <span className="text-2xl font-extrabold text-[#2563eb] font-mono">{stats.reserved}</span>
           </div>
         </div>
       </div>
 
       {/* 3. CONTROLS BAR: FILTER, VIEW MODE, SEARCH, ZOOM, SIMULATION */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2.5 rounded-2xl border border-stone-200/80 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-stone-200/80 shadow-2xs">
         {/* Left: Area Filter & View mode */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-stone-50 px-3 py-1.5 rounded-xl border border-stone-200 text-xs">
-            <MapIcon className="w-3.5 h-3.5 text-stone-500" />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-stone-50 h-10 px-3.5 rounded-lg border border-stone-200 text-sm">
+            <MapIcon className="w-4 h-4 text-stone-500" />
             <select
               value={selectedArea}
               onChange={(e) => setSelectedArea(e.target.value)}
@@ -737,28 +790,39 @@ export const ReceptionPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="flex items-center bg-stone-100 p-1 rounded-xl">
+          <div className="flex items-center bg-stone-100 p-1 rounded-lg">
             <button
-              onClick={() => setViewMode('2d')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              onClick={() => handleViewModeChange('2d')}
+              className={`flex items-center gap-2 h-9 px-3.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
                 viewMode === '2d'
-                  ? 'bg-[#a3481e] text-white shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[#8F2635] text-[#FFFFFF]'
+                  : 'text-[#777777] hover:text-[#292929]'
               }`}
             >
-              <MapIcon className="w-3.5 h-3.5" />
+              <MapIcon className="w-4 h-4" />
               <span>Mặt bằng 2D</span>
             </button>
             <button
-              onClick={() => setViewMode('grid')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              onClick={() => handleViewModeChange('grid')}
+              className={`flex items-center gap-2 h-9 px-3.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
                 viewMode === 'grid'
-                  ? 'bg-[#a3481e] text-white shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900'
+                  ? 'bg-[#8F2635] text-[#FFFFFF]'
+                  : 'text-[#777777] hover:text-[#292929]'
               }`}
             >
-              <LayoutGrid className="w-3.5 h-3.5" />
+              <LayoutGrid className="w-4 h-4" />
               <span>Thẻ lưới</span>
+            </button>
+            <button
+              onClick={() => handleViewModeChange('reservations')}
+              className={`flex items-center gap-2 h-9 px-3.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
+                viewMode === 'reservations'
+                  ? 'bg-[#8F2635] text-[#FFFFFF]'
+                  : 'text-[#777777] hover:text-[#292929]'
+              }`}
+            >
+              <CalendarCheck className="w-4 h-4" />
+              <span>Sổ Đặt Bàn ({reservations.length})</span>
             </button>
           </div>
         </div>
@@ -859,7 +923,7 @@ export const ReceptionPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm bàn..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#a3481e] font-medium"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8F2635] font-medium"
             />
           </div>
 
@@ -889,8 +953,18 @@ export const ReceptionPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 4. MAIN WORKSPACE: SPLIT SCREEN (2D FLOOR PLAN + RIGHT DETAIL PANEL) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* 4. MAIN WORKSPACE: SPLIT SCREEN (2D FLOOR PLAN + RIGHT DETAIL PANEL) OR DEDICATED RESERVATION LIST */}
+      {viewMode === 'reservations' ? (
+        <ReceptionReservationList
+          reservations={reservations}
+          dbTables={dbTables}
+          loading={loading}
+          onRefresh={loadData}
+          onSwitchTo2D={() => handleViewModeChange('2d')}
+          showToast={showToast}
+        />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT / CENTER: 2D FLOOR PLAN OR GRID VIEW */}
         <div className="lg:col-span-8 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-4 overflow-hidden flex flex-col">
           {viewMode === '2d' ? (
@@ -1240,7 +1314,7 @@ export const ReceptionPage: React.FC = () => {
                       type="checkbox"
                       checked={showAreasOverlay}
                       onChange={(e) => setShowAreasOverlay(e.target.checked)}
-                      className="rounded text-[#a3481e] focus:ring-[#a3481e]"
+                      className="rounded text-[#8F2635] focus:ring-[#8F2635]"
                     />
                     <span>Hiển thị phân khu</span>
                   </label>
@@ -1260,7 +1334,7 @@ export const ReceptionPage: React.FC = () => {
                     onClick={() => setSelectedCode(tbl.code)}
                     className={`rounded-2xl border transition-all cursor-pointer overflow-hidden ${
                       isSelected
-                        ? 'border-[#a3481e] ring-2 ring-[#a3481e]/30 bg-amber-50/40 shadow-sm'
+                        ? 'border-[#8F2635] ring-2 ring-[#8F2635]/30 bg-amber-50/40 shadow-sm'
                         : 'border-stone-200 bg-white hover:border-stone-300'
                     }`}
                   >
@@ -1279,13 +1353,25 @@ export const ReceptionPage: React.FC = () => {
                     </div>
 
                     <div className="p-3">
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center justify-between mb-1.5">
                         <span className="font-bold text-xs text-stone-900">{tbl.area}</span>
                         <span className="text-[10px] font-semibold text-stone-500 flex items-center gap-1">
                           <Users className="w-3 h-3" />
                           {tbl.capacity} chỗ
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCode(tbl.code);
+                          setShowTableDetailModal(true);
+                        }}
+                        className="w-full py-1.5 px-2 text-[11px] font-semibold text-[#8F2635] bg-[#F7F7F7] hover:bg-[#8F2635] hover:text-white border border-[#E5E5E5] rounded transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Xem chi tiết bàn</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -1301,27 +1387,35 @@ export const ReceptionPage: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-stone-100">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-stone-400" />
-                <h2 className="font-serif font-extrabold text-base text-stone-900">
+                <h2 className="font-sans font-bold text-base text-stone-900">
                   Chi tiết bàn {currentTable.code}
                 </h2>
               </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
-                  getStatusColor(currentTable.effectiveStatus).badgeBg
-                }`}
-              >
-                {getStatusColor(currentTable.effectiveStatus).label}
-              </span>
-              <button
-                onClick={() => setSelectedCode('B05')}
-                className="text-stone-400 hover:text-stone-700 p-0.5 rounded"
-                title="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowTableDetailModal(true)}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded bg-[#8F2635] hover:bg-[#78202C] text-white flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>Xem chi tiết</span>
+                </button>
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                    getStatusColor(currentTable.effectiveStatus).badgeBg
+                  }`}
+                >
+                  {getStatusColor(currentTable.effectiveStatus).label}
+                </span>
+                <button
+                  onClick={() => setSelectedCode('')}
+                  className="text-stone-400 hover:text-stone-700 p-0.5 rounded"
+                  title="Đóng"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-          </div>
 
           {/* Table Atmosphere Photograph - Specific for Each Table */}
           <div className="relative aspect-[16/10] w-full rounded-2xl overflow-hidden bg-stone-100 border border-stone-200/80 shadow-2xs">
@@ -1331,7 +1425,7 @@ export const ReceptionPage: React.FC = () => {
               className="w-full h-full object-cover"
             />
             {/* Table Code Tag Over Photo */}
-            <div className="absolute bottom-2.5 left-2.5 bg-stone-900/85 backdrop-blur-xs text-white text-xs font-mono font-bold px-2.5 py-1 rounded-lg border border-white/20">
+            <div className="absolute bottom-2.5 left-2.5 bg-stone-900/90 text-white text-xs font-mono font-bold px-2.5 py-1 rounded border border-white/20">
               {currentTable.code}
             </div>
           </div>
@@ -1377,7 +1471,7 @@ export const ReceptionPage: React.FC = () => {
               </span>
               <span className="font-bold text-stone-900 flex items-center gap-1">
                 {currentTable.floor}
-                <span className="text-[#a3481e] font-normal cursor-pointer hover:underline">
+                <span className="text-[#8F2635] font-normal cursor-pointer hover:underline">
                   (xem sơ đồ)
                 </span>
               </span>
@@ -1389,21 +1483,37 @@ export const ReceptionPage: React.FC = () => {
                 <span>Phiên phục vụ</span>
               </span>
               <div className="text-right">
-                <span className="font-mono font-bold text-stone-900 block">
-                  {currentTable.serviceSessions?.length > 0 ? 'SV-ACTIVE' : 'SV-1763'}
-                </span>
-                <span className="text-[10px] text-stone-400 font-medium">18:45 - Hiện tại</span>
+                {currentTable.serviceSessions?.length > 0 ? (
+                  <>
+                    <span className="font-semibold text-stone-900 block">
+                      Đang mở ({currentTable.serviceSessions[0].guestCount || currentTable.capacity} khách)
+                    </span>
+                    <span className="text-[10px] text-stone-400 font-medium">
+                      {currentTable.serviceSessions[0].openedAt
+                        ? `Từ ${new Date(currentTable.serviceSessions[0].openedAt).toLocaleTimeString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : 'Đang phục vụ'}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-stone-400 font-medium">Chưa có khách</span>
+                )}
               </div>
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-stone-100">
               <span className="text-stone-500 flex items-center gap-1.5">
                 <Receipt className="w-3.5 h-3.5 text-stone-400" />
-                <span>Tổng tiền tạm tính</span>
+                <span>Trạng thái thanh toán</span>
               </span>
-              <span className="font-extrabold text-sm text-[#a3481e] flex items-center gap-1">
-                1.245.000đ
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400" />
+              <span className="font-semibold text-xs text-[#8F2635]">
+                {currentTable.serviceSessions?.[0]?.status === 'PAYMENT_PENDING'
+                  ? 'Đang chờ thu ngân'
+                  : currentTable.serviceSessions?.length > 0
+                  ? 'Đang phục vụ tại bàn'
+                  : '—'}
               </span>
             </div>
 
@@ -1457,70 +1567,83 @@ export const ReceptionPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Ordered Dishes List Section */}
+          {/* Ordered Dishes List Section (Real session order items from PostgreSQL) */}
           <div className="pt-3 border-t border-stone-100 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                <UtensilsCrossed className="w-3.5 h-3.5 text-[#a3481e]" />
-                <span>Danh sách món đã gọi (3)</span>
-              </span>
-              <button
-                onClick={() => navigate('/order?table=' + currentTable.code)}
-                className="text-[11px] font-semibold text-[#a3481e] hover:underline"
-              >
-                Xem tất cả
-              </button>
-            </div>
+            {(() => {
+              const activeSession = currentTable.serviceSessions?.[0];
+              const activeOrders = activeSession?.orders || [];
+              const allOrderItems: any[] = activeOrders.flatMap((o: any) => o.orderItems || []);
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-stone-50 border border-stone-200/70 text-xs">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src="/images/dishes/goi-cuon.jpg"
-                    alt="Gỏi Cuốn Tôm Thịt Cung Đình"
-                    className="w-9 h-9 rounded-lg object-cover flex-shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <span className="font-bold text-stone-900 block truncate">
-                      Gỏi Cuốn Tôm Thịt Cung Đình
+              return (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                      <UtensilsCrossed className="w-3.5 h-3.5 text-[#8F2635]" />
+                      <span>Danh sách món đã gọi ({allOrderItems.length})</span>
                     </span>
-                    <span className="text-[10px] text-stone-500">2 x 85.000đ</span>
+                    <button
+                      onClick={() => navigate('/order?table=' + currentTable.code)}
+                      className="text-[11px] font-semibold text-[#8F2635] hover:underline cursor-pointer"
+                    >
+                      Gọi thêm món
+                    </button>
                   </div>
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between p-2 rounded-xl bg-stone-50 border border-stone-200/70 text-xs">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src="/images/dishes/ca-kho-to.jpg"
-                    alt="Cá Bống Kho Tộ Niêu Đất"
-                    className="w-9 h-9 rounded-lg object-cover flex-shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <span className="font-bold text-stone-900 block truncate">
-                      Cá Bống Kho Tộ Niêu Đất
-                    </span>
-                    <span className="text-[10px] text-stone-500">1 x 165.000đ</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between p-2 rounded-xl bg-stone-50 border border-stone-200/70 text-xs">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <img
-                    src="/images/dishes/tra-sen-vang.jpg"
-                    alt="Trà Sen Vàng Hạt Sen Long Nhãn"
-                    className="w-9 h-9 rounded-lg object-cover flex-shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <span className="font-bold text-stone-900 block truncate">
-                      Trà Sen Vàng Hạt Sen Long Nhãn
-                    </span>
-                    <span className="text-[10px] text-stone-500">2 x 55.000đ</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+                  {allOrderItems.length > 0 ? (
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {allOrderItems.map((item: any, idx: number) => (
+                        <div
+                          key={item.id || idx}
+                          className="flex items-center justify-between p-2 rounded-xl bg-stone-50 border border-stone-200/70 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-stone-900 block truncate">
+                              {item.itemName}
+                            </span>
+                            <span className="text-[10px] text-stone-500">
+                              {item.quantity} x {Number(item.itemPrice || 0).toLocaleString('vi-VN')}đ
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[9px] font-bold px-2 py-0.5 rounded-md ${
+                              item.status === 'SERVED'
+                                ? 'bg-stone-200 text-stone-700'
+                                : item.status === 'READY'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : item.status === 'COOKING'
+                                ? 'bg-blue-100 text-blue-800'
+                                : item.status === 'CANCELLED'
+                                ? 'bg-red-100 text-red-700'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {item.status === 'SERVED'
+                              ? 'Đã phục vụ'
+                              : item.status === 'READY'
+                              ? 'Đã xong'
+                              : item.status === 'COOKING'
+                              ? 'Đang nấu'
+                              : item.status === 'CANCELLED'
+                              ? 'Đã hủy'
+                              : 'Chờ bếp'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 text-center text-xs text-stone-400">
+                      <p>Bàn chưa có món ăn nào được gọi.</p>
+                      <button
+                        onClick={() => navigate('/order?table=' + currentTable.code)}
+                        className="mt-2 text-xs font-bold text-[#8F2635] hover:underline cursor-pointer"
+                      >
+                        + Mở menu gọi món cho bàn
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Upcoming Reservation Schedule Section */}
@@ -1548,14 +1671,16 @@ export const ReceptionPage: React.FC = () => {
           {/* Action Buttons (3 Bottom Buttons) */}
           <div className="pt-2 grid grid-cols-3 gap-2">
             <button
-              onClick={() => showToast(`Tính năng chuyển bàn ${currentTable.code} đã sẵn sàng.`)}
-              className="py-2.5 px-2 bg-[#a3481e] hover:bg-[#8a3311] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+              type="button"
+              onClick={() => setShowTableDetailModal(true)}
+              className="py-2.5 px-2 bg-[#8F2635] hover:bg-[#78202C] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
             >
-              <ArrowRightLeft className="w-3.5 h-3.5" />
-              <span>Chuyển bàn</span>
+              <Eye className="w-3.5 h-3.5" />
+              <span>Chi tiết bàn</span>
             </button>
 
             <button
+              type="button"
               onClick={handleCreateOrderAction}
               className="py-2.5 px-2 bg-white hover:bg-stone-50 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold shadow-2xs transition-all flex items-center justify-center gap-1 cursor-pointer"
             >
@@ -1564,23 +1689,278 @@ export const ReceptionPage: React.FC = () => {
             </button>
 
             <button
+              type="button"
               onClick={handleCheckInAction}
               className="py-2.5 px-2 bg-[#0f766e] hover:bg-[#115e59] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
             >
               <UserCheck className="w-3.5 h-3.5" />
-              <span>Check-in</span>
+              <span>Nhận bàn</span>
             </button>
           </div>
         </div>
       ) : (
-          <div className="lg:col-span-4 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-8 text-center text-stone-400 flex flex-col items-center justify-center min-h-[300px]">
-            <Clock className="w-8 h-8 mb-2 animate-spin text-stone-300" />
-            <p className="text-sm font-medium">Đang tải sơ đồ bàn ăn...</p>
+          <div className="lg:col-span-4 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-8 text-center text-stone-500 flex flex-col items-center justify-center min-h-[300px]">
+            {loading ? (
+              <>
+                <Clock className="w-8 h-8 mb-2 animate-spin text-stone-300" />
+                <p className="text-sm font-medium">Đang tải sơ đồ bàn ăn...</p>
+              </>
+            ) : (
+              <>
+                <Info className="w-8 h-8 mb-2 text-stone-300" />
+                <p className="text-sm font-semibold text-stone-700">Chưa chọn bàn</p>
+                <p className="text-xs text-stone-400 mt-1">Nhấn vào một bàn trên sơ đồ để xem chi tiết.</p>
+              </>
+            )}
           </div>
         )}
       </div>
-    </div>
-  );
+    )}
+
+    {/* MODAL XEM CHI TIẾT BÀN DÀNH CHO LỄ TÂN */}
+    {showTableDetailModal && currentTable && (() => {
+      const activeSession = currentTable.serviceSessions?.[0];
+      const activeOrders = activeSession?.orders || [];
+      const allOrderItems: any[] = activeOrders.flatMap((o: any) => o.orderItems || []);
+      const estimatedSubtotal = allOrderItems
+        .filter((it: any) => it.status !== 'CANCELLED')
+        .reduce((sum: number, it: any) => sum + Number(it.itemPrice || 0) * Number(it.quantity || 1), 0);
+      const upcomingRes = currentTable.reservations?.[0];
+      const stInfo = getStatusColor(currentTable.effectiveStatus);
+
+      return (
+        <div
+          className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setShowTableDetailModal(false)}
+        >
+          <div
+            className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg shadow-lg w-full max-w-2xl overflow-hidden my-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-5 py-3.5 border-b border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-base font-bold text-[#292929]">
+                  Chi tiết bàn {currentTable.code}
+                </h3>
+                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${stInfo.badgeBg}`}>
+                  {stInfo.label}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTableDetailModal(false)}
+                className="p-1 text-[#777777] hover:text-[#292929] rounded cursor-pointer"
+                title="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-[13px]">
+              {/* Thông tin tổng quan bàn */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                  <div className="text-[11px] text-[#777777]">Khu vực</div>
+                  <div className="font-semibold text-[#292929] mt-0.5">{currentTable.area}</div>
+                </div>
+                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                  <div className="text-[11px] text-[#777777]">Sức chứa</div>
+                  <div className="font-semibold text-[#292929] mt-0.5">{currentTable.capacity} khách</div>
+                </div>
+                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                  <div className="text-[11px] text-[#777777]">Khách đang ngồi</div>
+                  <div className="font-semibold text-[#292929] mt-0.5">
+                    {activeSession ? `${activeSession.guestCount || currentTable.capacity} khách` : 'Chưa có khách'}
+                  </div>
+                </div>
+                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                  <div className="text-[11px] text-[#777777]">Giờ vào bàn</div>
+                  <div className="font-semibold text-[#292929] mt-0.5">
+                    {activeSession?.openedAt
+                      ? new Date(activeSession.openedAt).toLocaleTimeString('vi-VN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '—'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Thông tin đặt bàn sắp tới */}
+              <div className="border border-[#E5E5E5] rounded p-3.5 space-y-2">
+                <div className="font-semibold text-[#292929] flex items-center gap-1.5">
+                  <CalendarCheck className="w-4 h-4 text-[#8F2635]" />
+                  <span>Thông tin đặt bàn</span>
+                </div>
+                {upcomingRes ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-[#777777]">Khách hàng: </span>
+                      <span className="font-semibold text-[#292929]">{upcomingRes.guestName}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#777777]">Số điện thoại: </span>
+                      <span className="font-semibold text-[#292929]">{upcomingRes.guestPhone || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[#777777]">Giờ hẹn: </span>
+                      <span className="font-semibold text-[#292929]">
+                        {upcomingRes.reservationTime
+                          ? new Date(upcomingRes.reservationTime).toLocaleString('vi-VN', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                            })
+                          : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#777777]">Số lượng: </span>
+                      <span className="font-semibold text-[#292929]">{upcomingRes.guestCount} khách</span>
+                    </div>
+                    {((upcomingRes as any).notes || (upcomingRes as any).specialRequests) && (
+                      <div className="sm:col-span-2">
+                        <span className="text-[#777777]">Yêu cầu: </span>
+                        <span className="text-[#292929]">
+                          {(upcomingRes as any).notes || (upcomingRes as any).specialRequests}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[#777777]">Bàn hiện không có lịch đặt trước.</p>
+                )}
+              </div>
+
+              {/* Danh sách món đã gọi */}
+              <div className="border border-[#E5E5E5] rounded overflow-hidden">
+                <div className="px-3.5 py-2.5 bg-[#F7F7F7] border-b border-[#E5E5E5] flex items-center justify-between">
+                  <span className="font-semibold text-[#292929] flex items-center gap-1.5">
+                    <UtensilsCrossed className="w-4 h-4 text-[#8F2635]" />
+                    <span>Món đã gọi ({allOrderItems.length})</span>
+                  </span>
+                  {estimatedSubtotal > 0 && (
+                    <span className="font-mono font-bold text-[#8F2635]">
+                      Tạm tính: {estimatedSubtotal.toLocaleString('vi-VN')} đ
+                    </span>
+                  )}
+                </div>
+
+                {allOrderItems.length > 0 ? (
+                  <div className="divide-y divide-[#E5E5E5] max-h-56 overflow-y-auto">
+                    {allOrderItems.map((item: any, idx: number) => (
+                      <div key={item.id || idx} className="px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold text-[#292929] truncate">{item.itemName}</div>
+                          <div className="text-[#777777]">
+                            SL: {item.quantity} × {Number(item.itemPrice || 0).toLocaleString('vi-VN')} đ
+                          </div>
+                        </div>
+                        <div className="font-mono font-semibold text-[#292929] shrink-0">
+                          {(Number(item.itemPrice || 0) * Number(item.quantity || 1)).toLocaleString('vi-VN')} đ
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
+                            item.status === 'SERVED'
+                              ? 'bg-stone-200 text-stone-700'
+                              : item.status === 'READY'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : item.status === 'COOKING'
+                              ? 'bg-blue-100 text-blue-800'
+                              : item.status === 'CANCELLED'
+                              ? 'bg-red-100 text-red-700'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {item.status === 'SERVED'
+                            ? 'Đã phục vụ'
+                            : item.status === 'READY'
+                            ? 'Đã xong'
+                            : item.status === 'COOKING'
+                            ? 'Đang nấu'
+                            : item.status === 'CANCELLED'
+                            ? 'Đã hủy'
+                            : 'Chờ bếp'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-4 text-center text-xs text-[#777777]">
+                    Bàn chưa có món nào được gọi.
+                  </div>
+                )}
+              </div>
+
+              {/* Cập nhật trạng thái bàn */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-[#292929]">Cập nhật trạng thái bàn</div>
+                <div className="grid grid-cols-4 gap-2">
+                  {([
+                    { code: 'AVAILABLE', label: 'Trống', active: 'bg-emerald-600 text-white border-emerald-600' },
+                    { code: 'OCCUPIED', label: 'Phục vụ', active: 'bg-amber-600 text-white border-amber-600' },
+                    { code: 'CLEANING', label: 'Đang dọn', active: 'bg-purple-600 text-white border-purple-600' },
+                    { code: 'MAINTENANCE', label: 'Bảo trì', active: 'bg-rose-600 text-white border-rose-600' },
+                  ] as const).map((s) => (
+                    <button
+                      key={s.code}
+                      type="button"
+                      onClick={() => handleUpdateStatus(s.code)}
+                      className={`py-2 px-2 rounded text-xs font-semibold border transition-colors cursor-pointer ${
+                        currentTable.effectiveStatus === s.code
+                          ? s.active
+                          : 'bg-[#FFFFFF] text-[#292929] border-[#E5E5E5] hover:bg-[#F7F7F7]'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTableDetailModal(false);
+                    handleCheckInAction();
+                  }}
+                  className="px-3.5 py-2 bg-[#0f766e] hover:bg-[#115e59] text-white rounded text-xs font-semibold cursor-pointer"
+                >
+                  Nhận bàn cho khách
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTableDetailModal(false);
+                    handleCreateOrderAction();
+                  }}
+                  className="px-3.5 py-2 bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] border border-[#E5E5E5] rounded text-xs font-semibold cursor-pointer"
+                >
+                  Mở gọi món
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTableDetailModal(false)}
+                className="px-4 py-2 bg-[#8F2635] hover:bg-[#78202C] text-white rounded text-xs font-semibold cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    })()}
+  </div>
+);
 };
 
 export default ReceptionPage;

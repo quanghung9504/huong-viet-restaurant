@@ -190,9 +190,18 @@ describe('End-to-End Lifecycle & Data Integrity Verification (Giai đoạn 3)', 
 
   it('5. End-to-End Business Integrity: Hủy tự động các món PENDING khi đóng phiên và giải phóng triệt để màn hình KDS, chuyển bàn sang CLEANING', async () => {
     // 5.1 Tìm một bàn AVAILABLE
-    const targetTable = await prisma.restaurantTable.findFirst({
-      where: { status: 'AVAILABLE' },
+    let targetTable = await prisma.restaurantTable.findFirst({
+      where: { branchId, status: 'AVAILABLE' },
     });
+    if (!targetTable) {
+      targetTable = await prisma.restaurantTable.findFirst({ where: { branchId } });
+      if (targetTable) {
+        await prisma.restaurantTable.update({
+          where: { id: targetTable.id },
+          data: { status: 'AVAILABLE' },
+        });
+      }
+    }
     expect(targetTable).toBeDefined();
 
     const session = await prisma.serviceSession.create({
@@ -235,7 +244,19 @@ describe('End-to-End Lifecycle & Data Integrity Verification (Giai đoạn 3)', 
     const foundPendingInKds = kdsBefore.some((k: any) => k.id === itemPendingId);
     expect(foundPendingInKds).toBe(true);
 
-    // 5.3 Thu ngân thanh toán và đóng phiên
+    // 5.3 DEF-POS-01: Thu ngân bị chặn thanh toán khi vẫn còn món PENDING chưa xử lý (không tự hủy mà vẫn thu tiền!)
+    await expect(
+      invoiceService.processPayment({
+        sessionId: session.id,
+        cashierId: managerUser.id,
+        paymentMethod: 'CASH',
+        idempotencyKey: `idemp-integrity-blocked-${Date.now()}`,
+      })
+    ).rejects.toThrow(/PENDING|chờ chế biến/i);
+
+    // Nhân viên chủ động hủy món PENDING chưa nấu trước khi chốt thanh toán
+    await orderService.updateOrderItemStatus(itemPendingId, 'CANCELLED', 'Khách hủy món chưa chế biến');
+
     const invoice = await invoiceService.processPayment({
       sessionId: session.id,
       cashierId: managerUser.id,
@@ -244,13 +265,13 @@ describe('End-to-End Lifecycle & Data Integrity Verification (Giai đoạn 3)', 
     });
     expect(invoice.status).toBe('PAID');
 
-    // 5.4 Kiểm tra món 2 đã được tự động CANCELLED trong database và có cancelReason rõ ràng
+    // 5.4 Kiểm tra món 2 ở trạng thái CANCELLED và KHÔNG bị tính tiền vào hóa đơn
     const dbPendingItem = await prisma.orderItem.findUnique({
       where: { id: itemPendingId },
     });
     expect(dbPendingItem).toBeDefined();
     expect(dbPendingItem!.status).toBe('CANCELLED');
-    expect(dbPendingItem!.cancelReason).toContain('Tự động hủy');
+    expect(Number(invoice.subtotal)).toBe(Number(availableItem.basePrice));
 
     // 5.5 Kiểm tra KDS active items: Món 2 KHÔNG CÒN xuất hiện trên KDS bếp nữa!
     const kdsAfter = await orderService.getKitchenActiveItems();

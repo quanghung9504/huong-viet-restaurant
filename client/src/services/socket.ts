@@ -1,13 +1,18 @@
 import { io, Socket } from 'socket.io-client';
 import { getToken } from './api';
 
+const SOCKET_ORIGIN = (import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL || '')
+  .trim()
+  .replace(/\/api\/v1\/?$/, '')
+  .replace(/\/+$/, '');
+
 let socket: Socket | null = null;
 
 export function getSocket(): Socket {
   const currentToken = getToken();
 
   if (!socket) {
-    socket = io('/', {
+    socket = io(SOCKET_ORIGIN || '/', {
       transports: ['websocket', 'polling'],
       autoConnect: true,
       auth: (cb) => {

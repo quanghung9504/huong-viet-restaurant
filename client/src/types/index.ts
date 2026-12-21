@@ -113,6 +113,9 @@ export interface OrderItem {
   order?: {
     orderNumber: string;
     table?: { code: string };
+    session?: {
+      table?: { code: string };
+    };
   };
 }
 

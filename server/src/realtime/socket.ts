@@ -1,6 +1,7 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { verifyToken, TokenPayload } from '../lib/jwt.js';
+import { verifyUserIsActive } from '../middleware/authMiddleware.js';
 import { logger } from '../lib/logger.js';
 
 let io: SocketIOServer | null = null;
@@ -19,7 +20,10 @@ const socketRateLimitMap = new Map<string, { lastCallStaff?: number; lastBillReq
 
 export function initSocketIO(server: HttpServer): SocketIOServer {
   const rawClientUrls = process.env.CLIENT_URL || 'http://localhost:5173';
-  const allowedOrigins = rawClientUrls.split(',').map((u) => u.trim());
+  const allowedOrigins = rawClientUrls
+    .split(',')
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 
   io = new SocketIOServer(server, {
     cors: {
@@ -29,8 +33,8 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     },
   });
 
-  // Socket authentication middleware
-  io.use((socket: Socket, next) => {
+  // Socket authentication middleware (DEF-SEC-09: reject expired/invalid/inactive accounts)
+  io.use(async (socket: Socket, next) => {
     const token =
       socket.handshake.auth?.token ||
       (socket.handshake.headers?.authorization?.startsWith('Bearer ')
@@ -41,9 +45,18 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     if (token) {
       try {
         const decoded = verifyToken(token);
+        const isActive = await verifyUserIsActive(decoded.userId);
+        if (!isActive) {
+          logger.warn(`🚫 Socket auth rejected: tài khoản bị vô hiệu hóa (${decoded.email})`);
+          return next(new Error('Tài khoản của bạn đã bị vô hiệu hóa'));
+        }
         socket.data.user = decoded;
-      } catch (err) {
+      } catch (err: any) {
         logger.warn(`Socket auth token invalid for socket: ${socket.id}`);
+        if (err?.name === 'TokenExpiredError') {
+          return next(new Error('Phiên đăng nhập đã hết hạn'));
+        }
+        return next(new Error('Token xác thực Socket không hợp lệ'));
       }
     }
     next();
@@ -53,16 +66,47 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     const authUser: TokenPayload | undefined = socket.data.user;
     logger.info(`🔌 Socket kết nối: ${socket.id} (User: ${authUser?.email || 'Khách vãng lai'}, Role: ${authUser?.role || 'ANONYMOUS'})`);
 
-    // Secure join room
+    // Secure join room with Branch Scope Authorization
     socket.on('join:room', (roomName: string) => {
-      // Check restricted staff rooms
-      const requiredRoles = ROOM_ROLE_RESTRICTIONS[roomName];
+      // Check base room role restrictions (e.g. room_kitchen, room_kitchen_branch-001)
+      let baseRoom = roomName;
+      let roomBranchId: string | null = null;
+
+      for (const prefix of ['room_kitchen_', 'room_waiter_', 'room_cashier_', 'room_reception_', 'room_inventory_', 'room_admin_']) {
+        if (roomName.startsWith(prefix)) {
+          baseRoom = prefix.slice(0, -1); // e.g. room_kitchen
+          roomBranchId = roomName.slice(prefix.length); // e.g. branch-001
+          break;
+        }
+      }
+
+      const requiredRoles = ROOM_ROLE_RESTRICTIONS[baseRoom];
       if (requiredRoles) {
         if (!authUser || !requiredRoles.includes(authUser.role)) {
           logger.warn(`🚫 Socket ${socket.id} (Role: ${authUser?.role || 'NONE'}) bị chặn vào phòng bảo mật: ${roomName}`);
           socket.emit('error:unauthorized_room', {
             room: roomName,
             message: `Bạn không có quyền tham gia phòng ${roomName}`,
+          });
+          return;
+        }
+
+        // DEF-SEC-07: Chặn non-SUPER_ADMIN tham gia phòng toàn cục không có hậu tố chi nhánh (chống rò rỉ xuyên chi nhánh)
+        if (!roomBranchId && authUser.role !== 'SUPER_ADMIN') {
+          logger.warn(`🚫 Socket ${socket.id} (Role: ${authUser.role}) bị chặn vào phòng toàn cục: ${roomName}`);
+          socket.emit('error:unauthorized_room', {
+            room: roomName,
+            message: 'Nhân viên chi nhánh bắt buộc tham gia phòng gắn mã chi nhánh của mình',
+          });
+          return;
+        }
+
+        // Branch Isolation (Fail-Closed): Nhân viên chi nhánh này không được vào phòng chi nhánh khác hoặc khi thiếu branchId
+        if (roomBranchId && authUser.role !== 'SUPER_ADMIN' && (!authUser.branchId || authUser.branchId !== roomBranchId)) {
+          logger.warn(`🚫 Socket ${socket.id} (Branch: ${authUser.branchId || 'NONE'}) bị chặn vào phòng chi nhánh khác: ${roomName}`);
+          socket.emit('error:unauthorized_room', {
+            room: roomName,
+            message: 'Bạn không có quyền truy cập kênh dữ liệu của chi nhánh khác',
           });
           return;
         }
@@ -90,7 +134,7 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     });
 
     // Customer at table actions with input validation and rate limiting cooldown
-    const handleCallStaffEvent = (data: { tableCode: string; reason?: string }) => {
+    const handleCallStaffEvent = (data: { tableCode: string; reason?: string; branchId?: string }) => {
       if (!data || typeof data.tableCode !== 'string' || !data.tableCode.trim()) {
         return socket.emit('error:bad_request', { message: 'Mã bàn không hợp lệ' });
       }
@@ -105,18 +149,25 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
       limits.lastCallStaff = now;
       socketRateLimitMap.set(socket.id, limits);
 
-      logger.info(`🔔 Bàn ${data.tableCode} gọi nhân viên: ${data.reason || 'Cần hỗ trợ'}`);
-      io?.to('room_waiter').emit('notification:call_staff', {
+      const targetBranchId = data.branchId || authUser?.branchId || undefined;
+      const payload = {
         tableCode: data.tableCode.trim(),
+        branchId: targetBranchId || null,
         reason: typeof data.reason === 'string' ? data.reason.slice(0, 200) : 'Khách gọi nhân viên phục vụ',
         timestamp: new Date().toISOString(),
-      });
+      };
+
+      logger.info(`🔔 Bàn ${data.tableCode} gọi nhân viên: ${data.reason || 'Cần hỗ trợ'}`);
+      if (targetBranchId) {
+        io?.to(`room_waiter_${targetBranchId}`).emit('notification:call_staff', payload);
+      }
+      io?.to('room_waiter').emit('notification:call_staff', payload);
     };
 
     socket.on('table:call_staff', handleCallStaffEvent);
     socket.on('call:staff', handleCallStaffEvent);
 
-    socket.on('table:request_bill', (data: { tableCode: string; sessionId?: string }) => {
+    socket.on('table:request_bill', (data: { tableCode: string; sessionId?: string; branchId?: string }) => {
       if (!data || typeof data.tableCode !== 'string' || !data.tableCode.trim()) {
         return socket.emit('error:bad_request', { message: 'Mã bàn không hợp lệ' });
       }
@@ -132,12 +183,18 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
       socketRateLimitMap.set(socket.id, limits);
 
       const tCode = data.tableCode.trim();
-      logger.info(`💳 Bàn ${tCode} gửi yêu cầu thanh toán tới thu ngân`);
-      io?.to('room_cashier').emit('notification:request_bill', {
+      const targetBranchId = data.branchId || authUser?.branchId || undefined;
+      const payload = {
         tableCode: tCode,
         sessionId: data.sessionId,
+        branchId: targetBranchId || null,
         timestamp: new Date().toISOString(),
-      });
+      };
+      logger.info(`💳 Bàn ${tCode} gửi yêu cầu thanh toán tới thu ngân`);
+      if (targetBranchId) {
+        io?.to(`room_cashier_${targetBranchId}`).emit('notification:request_bill', payload);
+      }
+      io?.to('room_cashier').emit('notification:request_bill', payload);
       io?.to(`room_table_${tCode}`).emit('table:payment_requested', {
         tableCode: tCode,
         timestamp: new Date().toISOString(),
@@ -162,14 +219,28 @@ export function getIO(): SocketIOServer {
 
 // Helper broadcast functions
 export const realtimeEvents = {
-  notifyKitchenNewItems(orderData: any) {
+  notifyKitchenNewItems(orderData: any, branchId?: string) {
+    if (branchId) {
+      io?.to(`room_kitchen_${branchId}`).emit('kitchen:new_item', orderData);
+    }
     io?.to('room_kitchen').emit('kitchen:new_item', orderData);
   },
-  notifyKitchenItemUpdated(itemData: any) {
+  notifyKitchenItemUpdated(itemData: any, branchId?: string) {
+    if (branchId) {
+      io?.to(`room_kitchen_${branchId}`).emit('kitchen:item_updated', itemData);
+      io?.to(`room_waiter_${branchId}`).emit('waiter:item_updated', itemData);
+    }
     io?.to('room_kitchen').emit('kitchen:item_updated', itemData);
     io?.to('room_waiter').emit('waiter:item_updated', itemData);
   },
+  notifyInventoryUpdated(branchId: string, inventoryData: any) {
+    io?.to(`room_inventory_${branchId}`).emit('inventory:updated', inventoryData);
+    io?.to('room_inventory').emit('inventory:updated', inventoryData);
+  },
   notifyReservationCreated(reservationData: any) {
+    if (reservationData?.branchId) {
+      io?.to(`room_reception_${reservationData.branchId}`).emit('reservation:created', reservationData);
+    }
     io?.to('room_reception').emit('reservation:created', reservationData);
   },
   notifyTableStatusChanged(tableData: any) {
@@ -181,11 +252,15 @@ export const realtimeEvents = {
   notifyPaymentRequested(data: {
     sessionId: string;
     tableCode: string;
+    branchId?: string | null;
     subtotal: number;
     finalAmount: number;
     guestCount?: number;
     requestedAt?: string;
   }) {
+    if (data.branchId) {
+      io?.to(`room_cashier_${data.branchId}`).emit('notification:request_bill', data);
+    }
     io?.to('room_cashier').emit('notification:request_bill', data);
     io?.to(`room_table_${data.tableCode}`).emit('table:payment_requested', data);
   },
@@ -193,17 +268,50 @@ export const realtimeEvents = {
     invoice: any;
     tableId: string;
     tableCode: string;
+    branchId?: string | null;
     userId?: string | null;
   }) {
-    io?.to('room_cashier').emit('payment:completed', data.invoice);
-    io?.to(`room_table_${data.tableCode}`).emit('payment:confirmed', data.invoice);
-    if (data.userId) {
-      io?.to(`room_customer_${data.userId}`).emit('payment:confirmed', data.invoice);
+    // D-3: Chỉ gửi dữ liệu hóa đơn đã làm sạch (không chứa gatewayResponse/secret) và khóa phạm vi phòng theo chi nhánh
+    const safeInvoice = {
+      id: data.invoice?.id,
+      invoiceNumber: data.invoice?.invoiceNumber,
+      sessionId: data.invoice?.sessionId,
+      branchId: data.branchId || null,
+      tableId: data.tableId,
+      tableCode: data.tableCode,
+      finalAmount: data.invoice?.finalAmount !== undefined ? Number(data.invoice.finalAmount) : undefined,
+      status: data.invoice?.status || 'PAID',
+      paymentMethod: data.invoice?.paymentMethod,
+      paidAt: data.invoice?.paidAt || new Date().toISOString(),
+    };
+
+    const tableStatusPayload = {
+      tableId: data.tableId,
+      code: data.tableCode,
+      branchId: data.branchId || null,
+      status: 'CLEANING',
+    };
+
+    if (data.branchId) {
+      io?.to(`room_cashier_${data.branchId}`).emit('payment:completed', safeInvoice);
+      io?.to(`room_admin_${data.branchId}`).emit('payment:completed', safeInvoice);
+      io?.to(`room_cashier_${data.branchId}`).emit('table:status_changed', tableStatusPayload);
+      io?.to(`room_waiter_${data.branchId}`).emit('table:status_changed', tableStatusPayload);
+      io?.to(`room_reception_${data.branchId}`).emit('table:status_changed', tableStatusPayload);
+      io?.to(`room_admin_${data.branchId}`).emit('table:status_changed', tableStatusPayload);
+    } else {
+      io?.to('room_cashier').emit('payment:completed', safeInvoice);
+      io?.emit('table:status_changed', tableStatusPayload);
     }
-    io?.emit('table:status_changed', { tableId: data.tableId, code: data.tableCode, status: 'CLEANING' });
+
+    io?.to(`room_table_${data.tableCode}`).emit('payment:confirmed', safeInvoice);
+    if (data.userId) {
+      io?.to(`room_customer_${data.userId}`).emit('payment:confirmed', safeInvoice);
+    }
   },
   notifyWalkInCheckin(data: {
     tableCode: string;
+    branchId?: string | null;
     guestCount: number;
     guestName?: string;
     sessionId?: string;
@@ -215,21 +323,29 @@ export const realtimeEvents = {
         data.guestName ? ` - ${data.guestName}` : ''
       }. Vui lòng ra bàn tiếp đón và hỗ trợ gọi món!`,
       tableCode: data.tableCode,
+      branchId: data.branchId || null,
       guestCount: data.guestCount,
       guestName: data.guestName || 'Khách tại bàn',
       timestamp: new Date().toISOString(),
     };
+    if (data.branchId) {
+      io?.to(`room_waiter_${data.branchId}`).emit('notification:walkin_checkin', payload);
+      io?.to(`room_reception_${data.branchId}`).emit('notification:walkin_checkin', payload);
+    }
     io?.to('room_waiter').emit('notification:walkin_checkin', payload);
-    io?.to('room_waiter').emit('notification:call_staff', payload);
     io?.to('room_reception').emit('notification:walkin_checkin', payload);
   },
-  notifyCallStaff(data: { tableCode: string; reason?: string }) {
+  notifyCallStaff(data: { tableCode: string; branchId?: string | null; reason?: string }) {
     const payload = {
       type: 'CALL_STAFF',
       tableCode: data.tableCode.trim(),
+      branchId: data.branchId || null,
       reason: data.reason || 'Khách gọi nhân viên phục vụ tại bàn',
       timestamp: new Date().toISOString(),
     };
+    if (data.branchId) {
+      io?.to(`room_waiter_${data.branchId}`).emit('notification:call_staff', payload);
+    }
     io?.to('room_waiter').emit('notification:call_staff', payload);
   },
 };

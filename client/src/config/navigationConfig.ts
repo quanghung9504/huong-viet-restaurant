@@ -77,7 +77,13 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
         to: '/reception',
         label: 'Sơ đồ bàn & Đón khách',
         icon: MapPin,
-        badge: '2D Live',
+        allowedRoles: ['RECEPTIONIST'],
+      },
+      {
+        to: '/reception?tab=reservations',
+        label: 'Sổ đặt bàn & Chi tiết',
+        icon: CalendarCheck,
+        badge: 'Danh sách',
         allowedRoles: ['RECEPTIONIST'],
       },
       {
@@ -118,57 +124,53 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     ],
   },
 
-  // 5. BẾP KDS (CHEF)
+  // 5. BẾP NẤU (CHEF)
   {
     id: 'kitchen_hub',
-    title: 'Bếp Nấu KDS',
+    title: 'Bếp nấu',
     allowedRoles: ['CHEF', 'KITCHEN_STAFF'],
     items: [
       {
         to: '/kitchen',
-        label: 'Màn hình Bếp KDS',
+        label: 'Màn hình bếp',
         icon: ChefHat,
-        badge: 'Live',
         allowedRoles: ['CHEF', 'KITCHEN_STAFF'],
       },
     ],
   },
 
-  // 6. THU NGÂN POS (CASHIER)
+  // 6. THU NGÂN (CASHIER)
   {
     id: 'cashier_hub',
-    title: 'Thu Ngân POS',
+    title: 'Thu ngân',
     allowedRoles: ['CASHIER'],
     items: [
       {
         to: '/cashier',
         label: 'Thu ngân & Tính tiền',
         icon: Receipt,
-        badge: 'POS',
         allowedRoles: ['CASHIER'],
       },
     ],
   },
 
-  // 7. QUẢN LÝ KHO & BOM (INVENTORY)
+  // 7. QUẢN LÝ KHO (INVENTORY)
   {
     id: 'inventory_hub',
-    title: 'Quản Lý Kho & BOM',
-    allowedRoles: ['INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+    title: 'Quản lý kho',
+    allowedRoles: ['INVENTORY_MANAGER'],
     items: [
       {
         to: '/inventory',
-        label: 'Tồn kho & Định lượng BOM',
+        label: 'Tồn kho & Định lượng',
         icon: Boxes,
-        badge: 'Kho',
-        allowedRoles: ['INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+        allowedRoles: ['INVENTORY_MANAGER'],
       },
       {
         to: '/admin/forecast',
-        label: 'Dự báo nhu cầu AI',
+        label: 'Dự báo nguyên liệu',
         icon: Sparkles,
-        badge: 'AI',
-        allowedRoles: ['INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+        allowedRoles: ['INVENTORY_MANAGER'],
       },
     ],
   },
@@ -177,13 +179,13 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
   {
     id: 'staff_reference',
     title: 'Tra Cứu Thực Đơn',
-    allowedRoles: ['RECEPTIONIST', 'WAITER', 'CHEF', 'KITCHEN_STAFF', 'CASHIER', 'INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+    allowedRoles: ['RECEPTIONIST', 'WAITER', 'CHEF', 'KITCHEN_STAFF', 'CASHIER', 'INVENTORY_MANAGER'],
     items: [
       {
         to: '/menu',
         label: 'Thực đơn & Bảng giá niêm yết',
         icon: BookOpen,
-        allowedRoles: ['RECEPTIONIST', 'WAITER', 'CHEF', 'KITCHEN_STAFF', 'CASHIER', 'INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+        allowedRoles: ['RECEPTIONIST', 'WAITER', 'CHEF', 'KITCHEN_STAFF', 'CASHIER', 'INVENTORY_MANAGER'],
       },
     ],
   },
@@ -196,7 +198,7 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     items: [
       {
         to: '/admin',
-        label: 'Dashboard tổng quan chi nhánh',
+        label: 'Tổng quan chi nhánh',
         icon: LayoutDashboard,
         badge: 'Báo Cáo',
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
@@ -204,9 +206,8 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
       },
       {
         to: '/admin/forecast',
-        label: 'AI Dự báo doanh thu & kho',
+        label: 'Dự báo',
         icon: Sparkles,
-        badge: 'AI',
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
       },
     ],
@@ -231,19 +232,19 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
       },
       {
         to: '/kitchen',
-        label: 'Giám sát Bếp KDS',
+        label: 'Giám sát bếp',
         icon: ChefHat,
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
       },
       {
         to: '/cashier',
-        label: 'Giám sát Thu ngân POS',
+        label: 'Giám sát thu ngân',
         icon: Receipt,
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
       },
       {
         to: '/inventory',
-        label: 'Giám sát Kho & BOM',
+        label: 'Giám sát kho',
         icon: Boxes,
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
       },
@@ -262,7 +263,7 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
       },
       {
         to: '/admin/promotions',
-        label: 'Quản lý khuyến mãi & Voucher',
+        label: 'Quản lý mã giảm giá',
         icon: Ticket,
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
       },
@@ -283,9 +284,8 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     items: [
       {
         to: '/super-admin',
-        label: 'Super Admin Command Center',
+        label: 'Quản trị hệ thống',
         icon: ShieldCheck,
-        badge: 'Admin',
         allowedRoles: ['SUPER_ADMIN'],
       },
       {
@@ -310,7 +310,7 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     items: [
       {
         to: '/admin/menu',
-        label: 'Quản lý thực đơn & BOM',
+        label: 'Quản lý thực đơn',
         icon: BookOpen,
         allowedRoles: ['SUPER_ADMIN'],
       },
@@ -328,9 +328,8 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
       },
       {
         to: '/admin/forecast',
-        label: 'Dự báo AI toàn hệ thống',
+        label: 'Dự báo',
         icon: Sparkles,
-        badge: 'AI',
         allowedRoles: ['SUPER_ADMIN'],
       },
     ],
@@ -355,19 +354,19 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
       },
       {
         to: '/kitchen',
-        label: 'Bếp KDS',
+        label: 'Màn hình bếp',
         icon: ChefHat,
         allowedRoles: ['SUPER_ADMIN'],
       },
       {
         to: '/cashier',
-        label: 'Thu ngân POS',
+        label: 'Thu ngân',
         icon: Receipt,
         allowedRoles: ['SUPER_ADMIN'],
       },
       {
         to: '/inventory',
-        label: 'Quản lý kho & BOM',
+        label: 'Quản lý kho',
         icon: Boxes,
         allowedRoles: ['SUPER_ADMIN'],
       },
@@ -414,7 +413,6 @@ export function getDefaultLandingPage(role?: string): string {
     case 'CASHIER':
       return '/cashier';
     case 'INVENTORY_MANAGER':
-    case 'INVENTORY_STAFF':
       return '/inventory';
     case 'CUSTOMER':
       return '/customer';
@@ -432,10 +430,11 @@ export const ROUTE_ROLE_PERMISSIONS: Record<string, string[]> = {
   '/waiter': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'WAITER'],
   '/kitchen': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'CHEF', 'KITCHEN_STAFF'],
   '/cashier': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'CASHIER'],
-  '/inventory': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+  '/payment/vnpay-return': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'CASHIER', 'CUSTOMER'],
+  '/inventory': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER'],
   '/super-admin': ['SUPER_ADMIN'],
   '/admin': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
-  '/admin/forecast': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER', 'INVENTORY_STAFF'],
+  '/admin/forecast': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER'],
   '/admin/promotions': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
   '/admin/menu': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
   '/admin/shifts': ['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
@@ -480,14 +479,14 @@ export function canRoleAccessRoute(role: string | undefined, path: string): bool
  */
 export function getRoleDisplayName(role?: string): string {
   const map: Record<string, string> = {
-    SUPER_ADMIN: 'Super Admin (Quản Trị)',
-    MANAGER: 'Quản Lý Chi Nhánh',
-    RECEPTIONIST: 'Lễ Tân Tiếp Đón',
-    WAITER: 'Bồi Bàn Phục Vụ',
-    CHEF: 'Bếp Trưởng Điều Hành',
-    CASHIER: 'Thu Ngân POS',
-    INVENTORY_MANAGER: 'Quản Lý Kho & BOM',
-    CUSTOMER: 'Khách Hàng Thành Viên',
+    SUPER_ADMIN: 'Quản trị hệ thống',
+    MANAGER: 'Quản lý chi nhánh',
+    RECEPTIONIST: 'Lễ tân',
+    WAITER: 'Phục vụ bàn',
+    CHEF: 'Bếp trưởng',
+    CASHIER: 'Thu ngân',
+    INVENTORY_MANAGER: 'Quản lý kho',
+    CUSTOMER: 'Khách hàng',
   };
   return (role && map[role]) || role || 'Khách vãng lai';
 }

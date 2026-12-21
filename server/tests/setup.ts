@@ -1,10 +1,16 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import crypto from 'crypto';
 import { getEffectiveDatabaseUrl, getMaskedDatabaseUrl, prisma } from '../src/lib/prisma.js';
 
 dotenv.config();
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 dotenv.config({ path: path.resolve(process.cwd(), 'server/.env') });
+
+// A-2: Khởi tạo secret ngẫu nhiên theo phiên chạy Vitest (tuyệt đối không dùng chuỗi hardcoded trong production code)
+if (!process.env.SANDBOX_WEBHOOK_SECRET) {
+  process.env.SANDBOX_WEBHOOK_SECRET = crypto.randomBytes(32).toString('hex');
+}
 
 const targetUrl = getEffectiveDatabaseUrl();
 const maskedUrl = getMaskedDatabaseUrl();

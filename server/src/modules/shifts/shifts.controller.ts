@@ -1,16 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { shiftsService } from './shifts.service.js';
 import { AuthenticatedRequest } from '../../middleware/authMiddleware.js';
+import { resolveScopedBranchId } from '../../lib/branchScope.js';
 
 export class ShiftsController {
   async getShifts(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { startDate, endDate, branchId, employeeProfileId } = req.query;
-      // Scope chi nhánh: Nếu không phải SUPER_ADMIN thì chỉ xem được chi nhánh của mình
-      const targetBranchId =
-        req.user?.role === 'SUPER_ADMIN'
-          ? (branchId as string)
-          : req.user?.branchId || (branchId as string);
+      // Scope chi nhánh fail-closed: Nếu không phải SUPER_ADMIN thì bắt buộc khớp branchId trong token
+      const targetBranchId = resolveScopedBranchId(req.user, branchId as string | undefined);
 
       const [data, employees] = await Promise.all([
         shiftsService.getShifts({
@@ -33,7 +31,8 @@ export class ShiftsController {
       const data = await shiftsService.createShift(
         req.body,
         req.user?.userId,
-        req.user?.email
+        req.user?.email,
+        req.user
       );
       res.status(201).json({
         success: true,
@@ -54,7 +53,8 @@ export class ShiftsController {
         status,
         notes,
         req.user?.userId,
-        req.user?.email
+        req.user?.email,
+        req.user
       );
       res.json({
         success: true,
@@ -72,7 +72,8 @@ export class ShiftsController {
       await shiftsService.deleteShift(
         id,
         req.user?.userId,
-        req.user?.email
+        req.user?.email,
+        req.user
       );
       res.json({
         success: true,

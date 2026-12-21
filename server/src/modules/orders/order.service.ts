@@ -1,28 +1,60 @@
+import { Prisma } from '@prisma/client';
 import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
-import { BadRequestError, NotFoundError, ForbiddenError } from '../../lib/errors.js';
+import { BadRequestError, NotFoundError, ForbiddenError, UnauthorizedError } from '../../lib/errors.js';
 import { TokenPayload } from '../../lib/jwt.js';
+import { assertStaffBranchAccess } from '../../lib/branchScope.js';
 import { realtimeEvents } from '../../realtime/socket.js';
 import { logger } from '../../lib/logger.js';
+import {
+  acquireBranchAdvisoryLock,
+  lockBranchInventoryRows,
+  assertBranchNotFrozen,
+} from '../inventory/inventory-lock.helper.js';
 
 // Cache recent idempotent order creations (TTL 5 mins) to prevent duplicate kitchen tickets
 const orderIdempotencyCache = new Map<string, { order: any; timestamp: number }>();
 
 export class OrderService {
-  async createOrder(data: {
-    sessionId: string;
-    createdById?: string;
-    notes?: string;
-    idempotencyKey?: string;
-    items: Array<{
-      menuItemId: string;
-      quantity: number;
+  async createOrder(
+    data: {
+      sessionId: string;
+      sessionToken?: string;
+      createdById?: string;
       notes?: string;
-      variantName?: string;
-    }>;
-  }) {
-    if (!data.items || data.items.length === 0) {
+      idempotencyKey?: string;
+      items: Array<{
+        menuItemId: string;
+        quantity: number;
+        notes?: string;
+        variantName?: string;
+      }>;
+    },
+    authUser?: TokenPayload
+  ) {
+    if (!data.sessionId || typeof data.sessionId !== 'string' || !data.sessionId.trim()) {
+      throw new BadRequestError('Mã phiên phục vụ không hợp lệ');
+    }
+
+    if (!Array.isArray(data.items) || data.items.length === 0) {
       throw new BadRequestError('Đơn hàng phải có ít nhất 1 món ăn');
+    }
+
+    // DEF-INV-06 / DEF-OPS-03: Kiểm tra chặt chẽ số lượng từng món trước khi thao tác DB
+    for (const item of data.items) {
+      if (!item || !item.menuItemId || typeof item.menuItemId !== 'string') {
+        throw new BadRequestError('Mã món ăn trong đơn hàng không hợp lệ');
+      }
+      if (
+        typeof item.quantity !== 'number' ||
+        !Number.isInteger(item.quantity) ||
+        item.quantity < 1 ||
+        item.quantity > 100
+      ) {
+        throw new BadRequestError(
+          `Số lượng món ăn phải là số nguyên từ 1 đến 100 (nhận được: ${item.quantity})`
+        );
+      }
     }
 
     const idempotencyKey = data.idempotencyKey?.trim();
@@ -47,7 +79,23 @@ export class OrderService {
         throw new BadRequestError('Bàn ăn hiện đang trong quá trình bảo trì, không thể tiếp nhận gọi món');
       }
 
-      // Kiểm tra bảo mật IDOR: Khách hàng chỉ được gọi món cho bàn của chính mình
+      // DEF-SEC-04: Nếu là nhân viên (không phải CUSTOMER/SUPER_ADMIN), kiểm tra phạm vi chi nhánh fail-closed
+      if (authUser && authUser.role !== 'CUSTOMER') {
+        assertStaffBranchAccess(
+          authUser,
+          session.branchId,
+          'Bạn không có quyền tạo đơn hàng cho bàn thuộc chi nhánh khác'
+        );
+      }
+
+      // Nếu không đăng nhập (khách quét mã QR tại bàn), bắt buộc sessionToken phải khớp với phiên đang mở của bàn
+      if (!authUser && data.sessionToken !== undefined) {
+        if (!data.sessionToken || session.sessionToken !== data.sessionToken) {
+          throw new ForbiddenError('Mã QR của bàn không hợp lệ hoặc phiên phục vụ đã kết thúc');
+        }
+      }
+
+      // Kiểm tra bảo mật IDOR: Khách hàng chỉ được gọi món cho bàn của chính mình (hoặc có sessionToken QR hợp lệ)
       let validCreatedById: string | null = null;
       if (data.createdById) {
         const creator = await prisma.user.findUnique({
@@ -59,7 +107,8 @@ export class OrderService {
           if (creator.role === 'CUSTOMER') {
             const isOwner =
               session.openedById === data.createdById ||
-              session.reservation?.userId === data.createdById;
+              session.reservation?.userId === data.createdById ||
+              Boolean(data.sessionToken && session.sessionToken === data.sessionToken);
             if (!isOwner) {
               throw new BadRequestError('Quý khách chỉ có thể gọi món cho bàn phục vụ của chính mình');
             }
@@ -73,12 +122,18 @@ export class OrderService {
         where: { id: { in: itemIds } },
       });
 
-      let totalEst = 0;
+      let totalEst = new Prisma.Decimal(0);
       const orderItemsData = data.items.map((item) => {
         const found = menuItems.find((m) => m.id === item.menuItemId);
         if (!found) throw new NotFoundError(`Không tìm thấy món với mã ${item.menuItemId}`);
-        const price = Number(found.basePrice);
-        totalEst += price * item.quantity;
+        // DEF-OPS-03: Không cho phép gọi món đã hết hàng hoặc ngừng phục vụ
+        if (found.status !== 'AVAILABLE') {
+          throw new BadRequestError(
+            `Món "${found.name}" hiện không thể đặt (Trạng thái: ${found.status})`
+          );
+        }
+        const price = new Prisma.Decimal(found.basePrice.toString());
+        totalEst = totalEst.plus(price.mul(item.quantity));
         return {
           menuItemId: item.menuItemId,
           itemName: found.name,
@@ -132,16 +187,19 @@ export class OrderService {
         orderIdempotencyCache.set(idempotencyKey, { order, timestamp: Date.now() });
       }
 
-      realtimeEvents.notifyKitchenNewItems({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        tableCode: session.table.code,
-        items: order.orderItems,
-      });
+      realtimeEvents.notifyKitchenNewItems(
+        {
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          tableCode: session.table.code,
+          items: order.orderItems,
+        },
+        session.branchId
+      );
 
       return order;
     } catch (err: any) {
-      if (err instanceof BadRequestError || err instanceof NotFoundError) throw err;
+      if (err instanceof BadRequestError || err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
       if (isPersistentDatabaseRequired()) {
         logger.error('Lỗi tạo đơn hàng trên cơ sở dữ liệu bền vững: ' + err.message);
         throw new Error(
@@ -224,23 +282,43 @@ export class OrderService {
     return newOrder;
   }
 
-  async getSessionOrders(sessionId: string, user?: TokenPayload) {
-    if (user?.role === 'CUSTOMER') {
+  async getSessionOrders(sessionId: string, user?: TokenPayload, sessionToken?: string) {
+    // DEF-SEC-03 & DEF-SEC-04: Xác minh quyền sở hữu phiên (CUSTOMER / sessionToken) hoặc phạm vi chi nhánh (Staff)
+    if (user || sessionToken) {
       try {
         const session = await prisma.serviceSession.findUnique({
           where: { id: sessionId },
           include: { reservation: true },
         });
         if (session) {
-          const isOwner =
-            session.openedById === user.userId ||
-            (session.reservation && session.reservation.userId === user.userId);
-          if (!isOwner) {
-            throw new ForbiddenError('Bạn không có quyền xem danh sách món ăn của phiên phục vụ khác');
+          if (!user) {
+            if (!sessionToken || session.sessionToken !== sessionToken) {
+              throw new UnauthorizedError('Session token không hợp lệ hoặc không khớp phiên phục vụ');
+            }
+          } else if (user.role === 'CUSTOMER') {
+            const isOwner =
+              session.openedById === user.userId ||
+              (session.reservation && session.reservation.userId === user.userId) ||
+              (!!sessionToken && session.sessionToken === sessionToken);
+            if (!isOwner) {
+              throw new ForbiddenError('Bạn không có quyền xem danh sách món ăn của phiên phục vụ khác');
+            }
+          } else {
+            assertStaffBranchAccess(
+              user,
+              session.branchId,
+              'Bạn không có quyền xem danh sách món ăn của chi nhánh khác'
+            );
           }
+        } else if (!user) {
+          throw new UnauthorizedError('Session token không hợp lệ hoặc phiên không tồn tại');
         }
       } catch (err: any) {
-        if (err instanceof ForbiddenError) throw err;
+        if (err instanceof ForbiddenError || err instanceof UnauthorizedError) throw err;
+        if (isPersistentDatabaseRequired()) {
+          logger.error('Prisma check session owner failed in persistent DB mode: ' + err.message);
+          throw err;
+        }
         logger.warn('Prisma check session owner fallback: ' + err.message);
       }
     }
@@ -251,8 +329,12 @@ export class OrderService {
         include: { orderItems: true },
         orderBy: { createdAt: 'desc' },
       });
-      if (orders.length > 0) return orders;
+      if (isPersistentDatabaseRequired() || orders.length > 0) return orders;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getSessionOrders failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get session orders fallback: ' + err.message);
     }
 
@@ -277,6 +359,10 @@ export class OrderService {
       });
       return orders;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getUserOrders failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get user orders fallback: ' + err.message);
     }
 
@@ -286,7 +372,8 @@ export class OrderService {
   async updateOrderItemStatus(
     itemId: string,
     status: 'COOKING' | 'READY' | 'SERVED' | 'CANCELLED',
-    cancelReason?: string
+    cancelReason?: string,
+    authUser?: TokenPayload
   ) {
     const VALID_TRANSITIONS: Record<string, string[]> = {
       PENDING: ['COOKING', 'READY', 'SERVED', 'CANCELLED'],
@@ -321,7 +408,44 @@ export class OrderService {
         throw new NotFoundError('Không tìm thấy món ăn trong đơn hàng');
       }
 
-      // 1. Kiểm tra State Machine: Chuyển đổi trạng thái có hợp lệ hay không
+      // 1. Kiểm tra cách ly chi nhánh Fail-Closed (DEF-SEC-04)
+      if (authUser && authUser.role !== 'CUSTOMER') {
+        assertStaffBranchAccess(
+          authUser,
+          currentItem.order?.session?.branchId,
+          'Bạn không có quyền thao tác trên đơn hàng thuộc chi nhánh khác'
+        );
+      }
+
+      // 2. Kiểm tra trạng thái phiên phục vụ
+      if (currentItem.order?.session?.status === 'CLOSED') {
+        throw new BadRequestError('Không thể thay đổi trạng thái món ăn trong phiên phục vụ đã đóng');
+      }
+
+      // 3. Kiểm tra phân quyền chuyển trạng thái theo vai trò (Role-based state transition)
+      if (authUser) {
+        const role = authUser.role;
+        if (role === 'WAITER') {
+          if (status === 'COOKING' || status === 'READY') {
+            throw new ForbiddenError(
+              'Nhân viên bồi bàn không có quyền cập nhật trạng thái chế biến của bếp (yêu cầu Đầu bếp hoặc Quản lý)'
+            );
+          }
+          if (status === 'SERVED' && currentItem.status !== 'READY') {
+            throw new BadRequestError(
+              `Không thể phục vụ món khi món chưa được bếp chế biến xong ở trạng thái READY (Trạng thái hiện tại: "${currentItem.status}")`
+            );
+          }
+        } else if (role === 'CHEF') {
+          if (status === 'SERVED') {
+            throw new ForbiddenError(
+              'Đầu bếp không có quyền xác nhận phục vụ món tại bàn (yêu cầu Bồi bàn hoặc Quản lý)'
+            );
+          }
+        }
+      }
+
+      // 4. Kiểm tra State Machine: Chuyển đổi trạng thái có hợp lệ hay không
       if (currentItem.status !== status) {
         const allowed = VALID_TRANSITIONS[currentItem.status] || [];
         if (!allowed.includes(status)) {
@@ -332,71 +456,129 @@ export class OrderService {
       }
 
       const now = new Date();
-      const shouldDeductBOM =
-        status === 'COOKING' || (status === 'SERVED' && currentItem.status === 'PENDING');
+      // DEF-INV-01: Mọi trạng thái COOKING, READY, SERVED đều phải bảo đảm BOM đã được trừ đúng 1 lần (kể cả PENDING -> READY -> SERVED)
+      const shouldDeductBOM = ['COOKING', 'READY', 'SERVED'].includes(status);
 
-      // 2. Thực thi Atomic Transaction: Cập nhật trạng thái món, Trừ kho theo BOM, Đồng bộ Order
+      // 2. Thực thi Atomic Transaction: Khóa tuần tự Advisory -> Freeze -> OrderItem -> BranchInventory ASC, Trừ kho theo BOM bằng Prisma.Decimal
       const updated = await prisma.$transaction(async (tx) => {
-        // Trừ kho theo BOM khi món bắt đầu chế biến
+        const branchId = currentItem.order.session.branchId;
+
+        // 1. Thu giữ Advisory Lock chi nhánh trước mọi khóa hàng để loại trừ deadlock
+        if ((shouldDeductBOM || status === 'CANCELLED') && currentItem.menuItem.recipeItems.length > 0) {
+          await acquireBranchAdvisoryLock(tx, branchId);
+        }
+
+        // 2. Khóa hàng OrderItem (FOR UPDATE) và đọc trạng thái tươi mới nhất bên trong transaction
+        const lockedItemRows: Array<{ id: string; status: string }> = await tx.$queryRaw`
+          SELECT id, status FROM "OrderItem" WHERE id = ${itemId} FOR UPDATE;
+        `;
+        const freshStatus = lockedItemRows[0]?.status || currentItem.status;
+
+        // Kiểm tra lại State Machine trên trạng thái đã khóa (chống race condition)
+        if (freshStatus !== status) {
+          const allowed = VALID_TRANSITIONS[freshStatus] || [];
+          if (!allowed.includes(status)) {
+            throw new BadRequestError(
+              `Chuyển đổi trạng thái không hợp lệ: Không thể chuyển món từ "${freshStatus}" sang "${status}"`
+            );
+          }
+        }
+
+        // Trừ kho theo BOM nếu món đi vào/qua quy trình chế biến và chưa từng được trừ
         if (shouldDeductBOM && currentItem.menuItem.recipeItems.length > 0) {
-          // Sắp xếp thứ tự khóa theo ingredientId tăng dần để triệt tiêu hoàn toàn nguy cơ Deadlock
+          // 3. Sắp xếp thứ tự khóa theo ingredientId tăng dần
           const sortedRecipes = [...currentItem.menuItem.recipeItems].sort((a, b) =>
             a.ingredientId.localeCompare(b.ingredientId)
           );
 
+          // Kiểm tra xem có bất kỳ nguyên liệu nào chưa được trừ kho không
+          const pendingRecipes: typeof sortedRecipes = [];
           for (const recipe of sortedRecipes) {
-            const neededQty = Number(recipe.quantityNeeded) * currentItem.quantity;
             const refKey = `order-item:${currentItem.id}:${recipe.ingredientId}`;
-
-            // Chống trừ kho lặp (Idempotent Deduplication)
             const alreadyDeducted = await tx.inventoryMovement.findFirst({
               where: { referenceId: refKey },
+              select: { id: true },
             });
-
             if (!alreadyDeducted) {
-              // Sử dụng Row-level Lock (SELECT ... FOR UPDATE) trên PostgreSQL để triệt tiêu race condition (Lost Update)
-              let freshIng: any = null;
-              try {
-                const rows: any[] = await tx.$queryRaw`
-                  SELECT id, name, unit, "currentStock"
-                  FROM "Ingredient"
-                  WHERE id = ${recipe.ingredientId}
-                  FOR UPDATE
-                `;
-                if (rows && rows.length > 0) {
-                  freshIng = rows[0];
-                }
-              } catch {
-                freshIng = await tx.ingredient.findUnique({
-                  where: { id: recipe.ingredientId },
+              pendingRecipes.push(recipe);
+            }
+          }
+
+          if (pendingRecipes.length > 0) {
+            // 4. Kiểm tra trạng thái đóng băng kho (Operational Freeze) khi thực sự phát sinh trừ kho
+            await assertBranchNotFrozen(tx, branchId);
+
+            // 5. Khóa các hàng BranchInventory liên quan theo thứ tự ingredientId ASC
+            await lockBranchInventoryRows(
+              tx,
+              branchId,
+              pendingRecipes.map((r) => r.ingredientId)
+            );
+
+            for (const recipe of pendingRecipes) {
+              const neededQty = new Prisma.Decimal(recipe.quantityNeeded.toString()).mul(currentItem.quantity);
+              const refKey = `order-item:${currentItem.id}:${recipe.ingredientId}`;
+
+              let bStock = await tx.branchInventory.findUnique({
+                where: {
+                  branchId_ingredientId: {
+                    branchId,
+                    ingredientId: recipe.ingredientId,
+                  },
+                },
+              });
+
+              // Fallback / Auto-initialize from ingredient currentStock if branchInventory record does not exist yet
+              if (!bStock && new Prisma.Decimal(recipe.ingredient.currentStock.toString()).gt(0)) {
+                bStock = await tx.branchInventory.create({
+                  data: {
+                    branchId,
+                    ingredientId: recipe.ingredientId,
+                    currentStock: recipe.ingredient.currentStock,
+                    averageCost: recipe.ingredient.costPrice,
+                    lastPurchasePrice: recipe.ingredient.costPrice,
+                  },
                 });
               }
 
-              if (!freshIng) {
-                throw new NotFoundError(`Không tìm thấy nguyên liệu ${recipe.ingredientId}`);
-              }
+              const currentStockDec = bStock
+                ? new Prisma.Decimal(bStock.currentStock.toString())
+                : new Prisma.Decimal(0);
+              const unitCostSnapshot =
+                bStock && new Prisma.Decimal(bStock.averageCost.toString()).gt(0)
+                  ? bStock.averageCost
+                  : recipe.ingredient.costPrice;
 
-              // Ngăn chặn tồn kho âm (Kiểm tra lại sau khi đã giữ khóa hàng độc quyền)
-              if (Number(freshIng.currentStock) < neededQty) {
+              // Ngăn chặn tồn kho âm bằng Prisma.Decimal (chính xác tuyệt đối)
+              if (currentStockDec.lt(neededQty)) {
                 throw new BadRequestError(
-                  `Nguyên liệu "${freshIng.name}" trong kho không đủ để chế biến món này (Tồn kho: ${freshIng.currentStock} ${freshIng.unit}, Cần: ${neededQty} ${freshIng.unit})`
+                  `Nguyên liệu "${recipe.ingredient.name}" tại chi nhánh không đủ để chế biến món này (Tồn kho: ${currentStockDec.toString()} ${recipe.ingredient.unit}, Cần: ${neededQty.toString()} ${recipe.ingredient.unit})`
                 );
               }
 
-              const newBalance = Number(freshIng.currentStock) - neededQty;
-              await tx.ingredient.update({
-                where: { id: recipe.ingredientId },
+              const newBalance = currentStockDec.minus(neededQty);
+              await tx.branchInventory.update({
+                where: {
+                  branchId_ingredientId: {
+                    branchId,
+                    ingredientId: recipe.ingredientId,
+                  },
+                },
                 data: { currentStock: newBalance },
               });
 
               await tx.inventoryMovement.create({
                 data: {
                   ingredientId: recipe.ingredientId,
+                  branchId,
                   type: 'EXPORT_RECIPE',
-                  quantity: -neededQty,
+                  quantity: neededQty.neg(),
+                  balanceBefore: currentStockDec,
                   balanceAfter: newBalance,
-                  reason: `Xuất kho chế biến món ${currentItem.itemName} (x${currentItem.quantity}) cho đơn ${currentItem.order.orderNumber}`,
+                  unitCost: unitCostSnapshot,
+                  referenceType: 'ORDER_BOM',
                   referenceId: refKey,
+                  reason: `Xuất kho chế biến món ${currentItem.itemName} (x${currentItem.quantity}) cho đơn ${currentItem.order.orderNumber}`,
                 },
               });
             }
@@ -404,7 +586,7 @@ export class OrderService {
         }
 
         // Nếu món bị hủy sau khi đã vào bếp (COOKING, READY, SERVED): Chuyển phân loại movement từ EXPORT_RECIPE sang EXPORT_SPOILAGE
-        if (status === 'CANCELLED' && ['COOKING', 'READY', 'SERVED'].includes(currentItem.status)) {
+        if (status === 'CANCELLED' && ['COOKING', 'READY', 'SERVED'].includes(freshStatus)) {
           for (const recipe of currentItem.menuItem.recipeItems) {
             const refKey = `order-item:${currentItem.id}:${recipe.ingredientId}`;
             await tx.inventoryMovement.updateMany({
@@ -462,10 +644,26 @@ export class OrderService {
         return uItem;
       });
 
-      realtimeEvents.notifyKitchenItemUpdated(updated);
+      realtimeEvents.notifyKitchenItemUpdated(updated, currentItem.order.session?.branchId);
+      if ((status === 'COOKING' || status === 'CANCELLED') && currentItem.order.session?.branchId) {
+        try {
+          realtimeEvents.notifyInventoryUpdated(currentItem.order.session.branchId, {
+            eventType: `ORDER_ITEM_${status}`,
+            orderItemId: itemId,
+            branchId: currentItem.order.session.branchId,
+          });
+        } catch {
+          // Non-blocking realtime notification
+        }
+      }
       return updated;
     } catch (err: any) {
-      if (err instanceof NotFoundError || err instanceof BadRequestError) throw err;
+      if (
+        err instanceof NotFoundError ||
+        err instanceof BadRequestError ||
+        err instanceof ForbiddenError
+      )
+        throw err;
       if (isPersistentDatabaseRequired()) {
         logger.error('Lỗi cập nhật món ăn trên cơ sở dữ liệu bền vững: ' + err.message);
         throw new Error(
@@ -479,6 +677,29 @@ export class OrderService {
     for (const ord of inMemoryDB.orders) {
       const itm: any = ord.items?.find((i: any) => i.id === itemId);
       if (itm) {
+        // Kiểm tra phân quyền vai trò in-memory
+        if (authUser) {
+          const role = authUser.role;
+          if (role === 'WAITER') {
+            if (status === 'COOKING' || status === 'READY') {
+              throw new ForbiddenError(
+                'Nhân viên bồi bàn không có quyền cập nhật trạng thái chế biến của bếp (yêu cầu Đầu bếp hoặc Quản lý)'
+              );
+            }
+            if (status === 'SERVED' && itm.status !== 'READY') {
+              throw new BadRequestError(
+                `Không thể phục vụ món khi món chưa được bếp chế biến xong ở trạng thái READY (Trạng thái hiện tại: "${itm.status}")`
+              );
+            }
+          } else if (role === 'CHEF') {
+            if (status === 'SERVED') {
+              throw new ForbiddenError(
+                'Đầu bếp không có quyền xác nhận phục vụ món tại bàn (yêu cầu Bồi bàn hoặc Quản lý)'
+              );
+            }
+          }
+        }
+
         // Kiểm tra State Machine
         if (itm.status !== status) {
           const allowed = VALID_TRANSITIONS[itm.status] || [];
@@ -568,27 +789,37 @@ export class OrderService {
     throw new NotFoundError('Không tìm thấy món ăn trong đơn hàng');
   }
 
-  async getKitchenActiveItems() {
+  async getKitchenActiveItems(branchId?: string) {
     try {
-      const items = await prisma.orderItem.findMany({
-        where: {
-          status: { in: ['PENDING', 'COOKING', 'READY'] },
-          order: {
-            session: {
-              status: { in: ['OPEN', 'PAYMENT_PENDING'] },
-            },
+      const where: any = {
+        status: { in: ['PENDING', 'COOKING', 'READY'] },
+        order: {
+          session: {
+            status: { in: ['OPEN', 'PAYMENT_PENDING'] },
           },
         },
+      };
+
+      if (branchId) {
+        where.order.session.branchId = branchId;
+      }
+
+      const items = await prisma.orderItem.findMany({
+        where,
         include: {
           order: {
-            include: { session: { include: { table: true } } },
+            include: { session: { include: { table: true, branch: true } } },
           },
           menuItem: true,
         },
         orderBy: { createdAt: 'asc' },
       });
-      if (items.length > 0) return items;
+      return items;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getKitchenActiveItems failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get kitchen items fallback: ' + err.message);
     }
 
@@ -597,6 +828,7 @@ export class OrderService {
     for (const ord of inMemoryDB.orders) {
       const parentSession = inMemoryDB.sessions.find((s) => s.id === ord.sessionId);
       if (parentSession && parentSession.status === 'CLOSED') continue;
+      if (branchId && parentSession && parentSession.branchId !== branchId) continue;
       for (const itm of ord.items || []) {
         if (['PENDING', 'COOKING', 'READY'].includes(itm.status)) {
           activeItems.push({

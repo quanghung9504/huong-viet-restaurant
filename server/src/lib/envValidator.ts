@@ -62,9 +62,19 @@ export function validateStartupEnv(): void {
           'Khởi động bị hủy bỏ để ngăn chặn việc ghi dữ liệu kiểm thử hoặc bypass rate limiting trên môi trường thật.'
         );
       }
-      if (process.env.APP_ENV === 'production') {
+      const normalizedAppEnv = (process.env.APP_ENV || '').trim().toLowerCase();
+      if (normalizedAppEnv === 'production' || normalizedAppEnv === 'prod') {
         throw new Error(
           '❌ LỖI BẢO MẬT CRITICAL: Xung đột môi trường! APP_ENV=production nhưng NODE_ENV=test. Khởi động bị từ chối để bảo vệ hệ thống.'
+        );
+      }
+    } else if (nodeEnv !== 'production') {
+      // Guard cho chế độ Development: chặn vô tình kết nối vào Production restaurant_db
+      const activeDb = process.env.DATABASE_URL || '';
+      if (activeDb.includes('/restaurant_db?') || activeDb.endsWith('/restaurant_db')) {
+        throw new Error(
+          '❌ [DEV_SAFETY_GUARD]: Phát hiện cấu hình nguy hiểm! NODE_ENV=development nhưng DATABASE_URL đang kết nối trực tiếp vào database vận hành Production (restaurant_db). ' +
+          'Khởi động bị chặn để ngăn ngừa lập trình viên vô tình làm sai lệch dữ liệu thật. Vui lòng sử dụng lệnh "npm run dev:test" để chạy trên Test DB (restaurant_test_db) hoặc cấu hình database development riêng biệt.'
         );
       }
     }

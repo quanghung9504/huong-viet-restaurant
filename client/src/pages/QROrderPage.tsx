@@ -35,6 +35,7 @@ import { api } from '../services/api';
 import { getSocket } from '../services/socket';
 import { MenuItem, ServiceSession, Order, Table } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { TableQRModal } from '../components/TableQRModal';
 
 // Helper to resolve authentic table photos
 export const getTableImage = (code: string, areaName?: string, capacity?: number): string => {
@@ -77,6 +78,15 @@ export const QROrderPage: React.FC = () => {
   // Mode: Directory view vs Order view
   const initialTableCode = searchParams.get('table');
   const [selectedTableCode, setSelectedTableCode] = useState<string | null>(initialTableCode);
+  const [qrToken, setQrToken] = useState<string | null>(() => {
+    const urlToken = searchParams.get('token') || searchParams.get('sessionToken');
+    if (urlToken) return urlToken;
+    if (initialTableCode) {
+      return sessionStorage.getItem(`hv_qr_token_${initialTableCode.toUpperCase()}`);
+    }
+    return null;
+  });
+  const [showQRModal, setShowQRModal] = useState<boolean>(false);
 
   // Data states
   const [tables, setTables] = useState<any[]>([]);
@@ -142,6 +152,8 @@ export const QROrderPage: React.FC = () => {
   }, [walkInModal, callStaffModal, receiptModal, privacyAlert]);
 
   const isStaff = user && ['WAITER', 'CASHIER', 'CHEF', 'RECEPTIONIST', 'MANAGER', 'SUPER_ADMIN'].includes(user.role);
+  const hasGuestQrAccess = Boolean(qrToken && session?.sessionToken && session.sessionToken === qrToken);
+  const canOrderAtTable = isAuthenticated || hasGuestQrAccess;
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMsg({ type, text });
@@ -182,21 +194,40 @@ export const QROrderPage: React.FC = () => {
     }
   };
 
-  // 3. Tải chi tiết phiên phục vụ để gọi món (có xác thực quyền)
-  const loadTableOrderData = async (tblCode: string) => {
+  // 3. Tải chi tiết phiên phục vụ để gọi món (hỗ trợ cả tài khoản đăng nhập và sessionToken từ mã QR)
+  const loadTableOrderData = async (
+    tblCode: string,
+    tokenOverride?: string | null,
+    branchOverride?: string | null
+  ) => {
+    const effectiveToken =
+      tokenOverride !== undefined
+        ? tokenOverride
+        : sessionStorage.getItem(`hv_qr_token_${tblCode.toUpperCase()}`);
+    const effectiveBranchId =
+      branchOverride !== undefined ? branchOverride : searchParams.get('branchId');
+
     try {
       setLoading(true);
       const [sessData, itemsData] = await Promise.all([
-        api.getTableSession(tblCode),
+        api.getTableSession(tblCode, effectiveToken || undefined, effectiveBranchId || undefined),
         api.getMenuItems(),
       ]);
 
       setSession(sessData);
+      if (sessData?.sessionToken && effectiveToken) {
+        setQrToken(sessData.sessionToken);
+        sessionStorage.setItem(`hv_qr_token_${tblCode.toUpperCase()}`, sessData.sessionToken);
+      }
       setMenuItems(
         itemsData.filter((i) => i.status !== 'DISCONTINUED' && !i.code.startsWith('ITEM-'))
       );
     } catch (err: any) {
       console.error('Lỗi tải chi tiết bàn:', err);
+      if (effectiveToken) {
+        sessionStorage.removeItem(`hv_qr_token_${tblCode.toUpperCase()}`);
+        setQrToken(null);
+      }
       showToast(err.message || 'Bạn không có quyền xem thông tin chi tiết của bàn này', 'error');
       // Quay lại chế độ sơ đồ bàn công khai để chống IDOR
       setSelectedTableCode(null);
@@ -212,14 +243,24 @@ export const QROrderPage: React.FC = () => {
     loadMyActiveSession();
   }, [isAuthenticated]);
 
-  // Đồng bộ URL param table
+  // Đồng bộ URL param table & QR token
   useEffect(() => {
     const tableParam = searchParams.get('table');
+    const urlToken = searchParams.get('token') || searchParams.get('sessionToken');
+    const urlBranch = searchParams.get('branchId');
+
     if (tableParam) {
+      const storageKey = `hv_qr_token_${tableParam.toUpperCase()}`;
+      if (urlToken) {
+        sessionStorage.setItem(storageKey, urlToken);
+      }
+      const activeToken = urlToken || sessionStorage.getItem(storageKey);
+      setQrToken(activeToken);
       setSelectedTableCode(tableParam);
-      loadTableOrderData(tableParam);
+      loadTableOrderData(tableParam, activeToken, urlBranch);
     } else {
       setSelectedTableCode(null);
+      setQrToken(null);
       setSession(null);
     }
   }, [searchParams]);
@@ -264,13 +305,18 @@ export const QROrderPage: React.FC = () => {
       setCart([]);
       setSession((prev: any) => (prev ? { ...prev, status: 'CLOSED' } : prev));
       setMyActiveSession(null);
+      if (selectedTableCode) {
+        sessionStorage.removeItem(`hv_qr_token_${selectedTableCode.toUpperCase()}`);
+      }
+      setQrToken(null);
       showToast('Thu ngân đã xác nhận thanh toán thành công!', 'success');
     };
 
     // Sự kiện bếp cập nhật món ăn
     const handleKitchenItemUpdated = () => {
       if (selectedTableCode) {
-        api.getTableSession(selectedTableCode).then((s) => setSession(s)).catch(() => {});
+        const tok = qrToken || sessionStorage.getItem(`hv_qr_token_${selectedTableCode.toUpperCase()}`) || undefined;
+        api.getTableSession(selectedTableCode, tok, searchParams.get('branchId') || undefined).then((s) => setSession(s)).catch(() => {});
       }
     };
 
@@ -517,7 +563,7 @@ export const QROrderPage: React.FC = () => {
 
   // Giỏ hàng
   const addToCart = (item: MenuItem) => {
-    if (!isAuthenticated) {
+    if (!canOrderAtTable) {
       redirectToLogin();
       return;
     }
@@ -585,7 +631,7 @@ export const QROrderPage: React.FC = () => {
 
   // Gửi đơn xuống bếp (Chống duplicate order với Idempotency Key & Concurrency guard)
   const handleSendOrder = async () => {
-    if (!isAuthenticated) {
+    if (!canOrderAtTable) {
       redirectToLogin();
       return;
     }
@@ -598,21 +644,32 @@ export const QROrderPage: React.FC = () => {
       setIsSubmittingOrder(true);
       setLoading(true);
       const idempotencyKey = `ord-${session.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      await api.createOrder({
-        sessionId: session.id,
-        idempotencyKey,
-        items: cart.map((c) => ({
-          menuItemId: c.menuItem.id,
-          quantity: c.quantity,
-          notes: c.notes,
-        })),
-      });
+      const activeToken =
+        qrToken ||
+        (selectedTableCode ? sessionStorage.getItem(`hv_qr_token_${selectedTableCode.toUpperCase()}`) : null) ||
+        undefined;
+      await api.createOrder(
+        {
+          sessionId: session.id,
+          idempotencyKey,
+          items: cart.map((c) => ({
+            menuItemId: c.menuItem.id,
+            quantity: c.quantity,
+            notes: c.notes,
+          })),
+        },
+        activeToken
+      );
 
       setCart([]);
       showToast('Đã gửi món vào bếp thành công! Đầu bếp đang tiếp nhận chế biến.', 'success');
       setActiveTab('status');
       if (selectedTableCode) {
-        const updatedSess = await api.getTableSession(selectedTableCode);
+        const updatedSess = await api.getTableSession(
+          selectedTableCode,
+          activeToken,
+          searchParams.get('branchId') || undefined
+        );
         setSession(updatedSess);
       }
     } catch (err: any) {
@@ -644,7 +701,11 @@ export const QROrderPage: React.FC = () => {
     if (!session) return;
     try {
       setLoading(true);
-      const res = await api.requestPayment(session.id);
+      const activeToken =
+        qrToken ||
+        (selectedTableCode ? sessionStorage.getItem(`hv_qr_token_${selectedTableCode.toUpperCase()}`) : null) ||
+        undefined;
+      await api.requestPayment(session.id, activeToken);
       const socket = getSocket();
       socket.emit('table:request_bill', {
         tableCode: selectedTableCode || session.table?.code,
@@ -688,7 +749,7 @@ export const QROrderPage: React.FC = () => {
       {/* MODAL 1: BẢO MẬT RIÊNG TƯ (ANTI-IDOR PRIVACY MODAL) */}
       {privacyAlert?.isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-md w-full rounded-3xl p-6 shadow-2xl border border-stone-200 text-center animate-in zoom-in-95">
+          <div className="bg-white max-w-md w-full rounded p-6 shadow-2xl border border-stone-200 text-center animate-in zoom-in-95">
             <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4">
               <Lock className="w-6 h-6" />
             </div>
@@ -697,7 +758,7 @@ export const QROrderPage: React.FC = () => {
             <div className="flex gap-2 justify-center">
               <button
                 onClick={() => setPrivacyAlert(null)}
-                className="px-5 py-2.5 rounded-xl bg-stone-900 text-white font-bold text-xs hover:bg-[#a3481e] transition-all"
+                className="px-5 py-2.5 rounded-xl bg-stone-900 text-white font-bold text-xs hover:bg-[#8F2635] transition-all"
               >
                 Đã hiểu
               </button>
@@ -723,17 +784,17 @@ export const QROrderPage: React.FC = () => {
       {/* MODAL 2: KHÁCH ĐẾN CHƯA ĐẶT BÀN CHECK-IN NHẬN BÀN TRỐNG (WALK-IN CHECK-IN & CALL STAFF) */}
       {walkInModal?.isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-lg w-full rounded-3xl p-6 sm:p-7 shadow-2xl border border-stone-200 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+          <div className="bg-white max-w-lg w-full rounded p-6 sm:p-7 shadow-2xl border border-stone-200 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
             {/* Modal Header */}
             <div className="flex items-start justify-between pb-3.5 border-b border-stone-100 mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#a3481e]/10 text-[#a3481e] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-[#8F2635]/10 text-[#8F2635] flex items-center justify-center">
                   <UtensilsCrossed className="w-6 h-6" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="font-bold text-stone-900 text-lg">
-                      Check-in Bàn {walkInModal.table.code}
+                      Nhận Bàn {walkInModal.table.code}
                     </h3>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
                       Bàn Đang Trống
@@ -754,9 +815,9 @@ export const QROrderPage: React.FC = () => {
 
             {/* Banner Guide */}
             <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs mb-4 flex items-center gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#a3481e] shrink-0" />
+              <Sparkles className="w-4 h-4 text-[#8F2635] shrink-0" />
               <span>
-                Quý khách chưa đặt bàn trước có thể check-in trực tiếp bàn này. Hệ thống sẽ tự động gửi thông báo để nhân viên phục vụ ra tận bàn tiếp đón và hỗ trợ gọi món.
+                Quý khách chưa đặt bàn trước có thể nhận bàn trực tiếp tại đây. Hệ thống sẽ gửi thông báo để nhân viên phục vụ ra bàn hỗ trợ gọi món.
               </span>
             </div>
 
@@ -777,7 +838,7 @@ export const QROrderPage: React.FC = () => {
                       }
                       className={`h-10 px-4 rounded-xl text-xs font-bold border transition-all ${
                         walkInModal.guestCount === num
-                          ? 'bg-[#a3481e] text-white border-[#a3481e] shadow-xs'
+                          ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-xs'
                           : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
                       }`}
                     >
@@ -799,7 +860,7 @@ export const QROrderPage: React.FC = () => {
                   setWalkInModal((prev) => (prev ? { ...prev, guestName: e.target.value } : null))
                 }
                 placeholder="Nhập họ tên quý khách..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#a3481e]/30 focus:border-[#a3481e]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#8F2635]/30 focus:border-[#8F2635]"
               />
             </div>
 
@@ -831,7 +892,7 @@ export const QROrderPage: React.FC = () => {
                       name="walkInStaffReason"
                       checked={walkInModal.note === reasonText}
                       onChange={() => {}}
-                      className="text-[#a3481e] focus:ring-[#a3481e]"
+                      className="text-[#8F2635] focus:ring-[#8F2635]"
                     />
                     <span>{reasonText}</span>
                   </label>
@@ -860,10 +921,10 @@ export const QROrderPage: React.FC = () => {
                 type="button"
                 onClick={() => handleConfirmWalkIn(true)}
                 disabled={loading || isSubmittingWalkIn}
-                className="px-5 py-2.5 bg-gradient-to-r from-[#a3481e] to-[#c2410c] hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                className="px-5 py-2.5 bg-gradient-to-r from-[#8F2635] to-[#c2410c] hover:opacity-95 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <BellRing className={`w-4 h-4 ${isSubmittingWalkIn ? 'animate-spin' : 'animate-bounce'}`} />
-                <span>{isSubmittingWalkIn ? 'Đang xử lý check-in...' : 'Xác Nhận Check-in & Gọi Nhân Viên Ra Món'}</span>
+                <span>{isSubmittingWalkIn ? 'Đang xử lý nhận bàn...' : 'Xác Nhận Nhận Bàn & Gọi Nhân Viên'}</span>
               </button>
             </div>
           </div>
@@ -873,11 +934,11 @@ export const QROrderPage: React.FC = () => {
       {/* MODAL GỌI NHÂN VIÊN PHỤC VỤ TẠI BÀN (CALL STAFF MODAL) */}
       {callStaffModal?.isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-md w-full rounded-3xl p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
+          <div className="bg-white max-w-md w-full rounded p-6 shadow-2xl border border-stone-200 animate-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100 mb-4">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-900 flex items-center justify-center">
-                  <BellRing className="w-5 h-5 text-[#a3481e]" />
+                  <BellRing className="w-5 h-5 text-[#8F2635]" />
                 </div>
                 <div>
                   <h3 className="font-bold text-stone-900 text-base">
@@ -935,7 +996,7 @@ export const QROrderPage: React.FC = () => {
                   setCallStaffModal((prev) => (prev ? { ...prev, customNote: e.target.value } : null))
                 }
                 placeholder="VD: Mang giúp 2 ly đá và 1 đĩa ớt băm..."
-                className="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#a3481e]/30"
+                className="w-full px-3 py-2 rounded-xl border border-stone-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#8F2635]/30"
               />
             </div>
 
@@ -950,7 +1011,7 @@ export const QROrderPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleSubmitCallStaff}
-                className="px-5 py-2.5 bg-[#a3481e] hover:bg-[#8a3311] text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5"
+                className="px-5 py-2.5 bg-[#8F2635] hover:bg-[#781f2c] text-white text-xs font-bold rounded-xl shadow-sm transition-all flex items-center gap-1.5"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>Gửi Thông Báo Cho Nhân Viên</span>
@@ -963,7 +1024,7 @@ export const QROrderPage: React.FC = () => {
       {/* MODAL 3: BIÊN LAI HÓA ĐƠN ĐÃ THANH TOÁN (PAID INVOICE RECEIPT MODAL) */}
       {receiptModal?.isOpen && receiptModal.invoice && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white max-w-lg w-full rounded-3xl p-6 sm:p-8 shadow-2xl border border-stone-200 text-center animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white max-w-lg w-full rounded p-6 sm:p-8 shadow-2xl border border-stone-200 text-center animate-in zoom-in-95 max-h-[90vh] overflow-y-auto">
             <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3">
               <CheckCircle2 className="w-8 h-8" />
             </div>
@@ -979,7 +1040,7 @@ export const QROrderPage: React.FC = () => {
 
             <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200 text-left text-xs space-y-2 mb-6">
               <div className="flex justify-between">
-                <span className="text-stone-500">Tiền món ăn (Subtotal):</span>
+                <span className="text-stone-500">Tiền món ăn:</span>
                 <strong className="text-stone-900">
                   {Number(receiptModal.invoice.subtotal).toLocaleString('vi-VN')}đ
                 </strong>
@@ -1010,7 +1071,7 @@ export const QROrderPage: React.FC = () => {
               )}
               <div className="pt-2 border-t border-stone-200 flex justify-between text-sm font-extrabold text-stone-900">
                 <span>TỔNG TIỀN ĐÃ THANH TOÁN:</span>
-                <span className="text-[#a3481e]">
+                <span className="text-[#8F2635]">
                   {Number(receiptModal.invoice.finalAmount).toLocaleString('vi-VN')}đ
                 </span>
               </div>
@@ -1039,7 +1100,7 @@ export const QROrderPage: React.FC = () => {
                   setReceiptModal(null);
                   handleBackToDirectory();
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#a3481e] hover:bg-[#8a3311] text-white text-xs font-bold shadow-sm transition-all"
+                className="px-5 py-2.5 rounded-xl bg-[#8F2635] hover:bg-[#781f2c] text-white text-xs font-bold shadow-sm transition-all"
               >
                 Đóng & Rời bàn
               </button>
@@ -1053,9 +1114,9 @@ export const QROrderPage: React.FC = () => {
         <div className="space-y-6">
           {/* Active Session Notice Banner (Nếu khách đang có bàn phục vụ) */}
           {myActiveSession && (
-            <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-amber-500 to-[#a3481e] text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
+            <div className="p-4 sm:p-5 rounded bg-gradient-to-r from-amber-500 to-[#8F2635] text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center font-mono font-bold text-lg text-white">
+                <div className="min-w-[4.5rem] h-12 px-3.5 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center font-mono font-bold text-base whitespace-nowrap shrink-0 text-white">
                   {myActiveSession.table?.code}
                 </div>
                 <div>
@@ -1084,7 +1145,7 @@ export const QROrderPage: React.FC = () => {
                 }}
                 className="px-5 py-2.5 rounded-xl bg-white text-stone-900 hover:bg-stone-100 font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 self-start sm:self-auto"
               >
-                <QrCode className="w-4 h-4 text-[#a3481e]" />
+                <QrCode className="w-4 h-4 text-[#8F2635]" />
                 <span>Vào bàn của tôi để gọi món & xem bill</span>
               </button>
             </div>
@@ -1093,7 +1154,7 @@ export const QROrderPage: React.FC = () => {
           {/* Top Header */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#8a3311] to-[#c2410c] flex items-center justify-center text-white shadow-md shadow-brand-600/20 flex-shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#781f2c] to-[#c2410c] flex items-center justify-center text-white shadow-md shadow-brand-600/20 flex-shrink-0">
                 <UtensilsCrossed className="w-6 h-6" />
               </div>
               <div>
@@ -1125,7 +1186,7 @@ export const QROrderPage: React.FC = () => {
           </div>
 
           {/* Toolbar: Search & Filters */}
-          <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200/90 shadow-2xs space-y-3.5">
+          <div className="bg-white p-4 sm:p-5 rounded border border-stone-200/90 shadow-2xs space-y-3.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               {/* Search Box */}
               <div className="relative flex-1 max-w-md">
@@ -1135,7 +1196,7 @@ export const QROrderPage: React.FC = () => {
                   value={searchTableQuery}
                   onChange={(e) => setSearchTableQuery(e.target.value)}
                   placeholder="Tìm theo mã bàn (B01, SV-01, VIP-01)..."
-                  className="w-full pl-10 pr-4 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#a3481e]/20 focus:border-[#a3481e] font-medium"
+                  className="w-full pl-10 pr-4 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8F2635]/20 focus:border-[#8F2635] font-medium"
                 />
               </div>
 
@@ -1218,7 +1279,7 @@ export const QROrderPage: React.FC = () => {
 
           {/* Tables Cards Grid */}
           {filteredTables.length === 0 ? (
-            <div className="bg-white rounded-3xl p-12 text-center border border-stone-200">
+            <div className="bg-white rounded p-12 text-center border border-stone-200">
               <QrCode className="w-12 h-12 text-stone-300 mx-auto mb-3" />
               <h3 className="text-base font-bold text-stone-800 mb-1">
                 Không tìm thấy bàn nào phù hợp
@@ -1232,7 +1293,7 @@ export const QROrderPage: React.FC = () => {
                   setSelectedStatusFilter('all');
                   setSearchTableQuery('');
                 }}
-                className="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold hover:bg-[#a3481e] transition-colors"
+                className="px-4 py-2 bg-stone-900 text-white rounded-xl text-xs font-bold hover:bg-[#8F2635] transition-colors"
               >
                 Xem lại toàn bộ danh sách bàn
               </button>
@@ -1249,10 +1310,10 @@ export const QROrderPage: React.FC = () => {
                   <div
                     key={tbl.id}
                     onClick={() => handleTableClick(tbl)}
-                    className={`bg-white rounded-3xl overflow-hidden border cursor-pointer hover:shadow-lg transition-all duration-200 flex flex-col justify-between group ${
+                    className={`bg-white rounded overflow-hidden border cursor-pointer hover:shadow-lg transition-all duration-200 flex flex-col justify-between group ${
                       isMyTable
-                        ? 'border-[#a3481e] ring-2 ring-[#a3481e]/30 shadow-md'
-                        : 'border-stone-200 hover:border-[#a3481e]/40'
+                        ? 'border-[#8F2635] ring-2 ring-[#8F2635]/30 shadow-md'
+                        : 'border-stone-200 hover:border-[#8F2635]/40'
                     }`}
                   >
                     {/* Table Image Container */}
@@ -1280,7 +1341,7 @@ export const QROrderPage: React.FC = () => {
 
                       {/* My Table Pill */}
                       {isMyTable && (
-                        <div className="absolute bottom-2.5 left-2.5 bg-[#a3481e] text-white text-[10px] font-black px-2.5 py-0.5 rounded-lg shadow-xs flex items-center gap-1 animate-pulse">
+                        <div className="absolute bottom-2.5 left-2.5 bg-[#8F2635] text-white text-[10px] font-black px-2.5 py-0.5 rounded-lg shadow-xs flex items-center gap-1 animate-pulse">
                           <Sparkles className="w-3 h-3 text-amber-300" />
                           <span>Bàn Của Bạn</span>
                         </div>
@@ -1311,7 +1372,7 @@ export const QROrderPage: React.FC = () => {
                         {isMyTable ? (
                           <button
                             type="button"
-                            className="w-full py-2 bg-gradient-to-r from-[#a3481e] to-[#c2410c] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5"
+                            className="w-full py-2 bg-gradient-to-r from-[#8F2635] to-[#c2410c] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5"
                           >
                             <QrCode className="w-3.5 h-3.5" />
                             <span>Vào bàn của tôi gọi món</span>
@@ -1326,7 +1387,7 @@ export const QROrderPage: React.FC = () => {
                             className="w-full py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Check-in nhận bàn & Gọi món</span>
+                            <span>Nhận bàn & Gọi món</span>
                           </button>
                         ) : (
                           <div className="py-2 bg-stone-50 text-stone-500 text-center text-xs font-semibold rounded-xl">
@@ -1349,7 +1410,7 @@ export const QROrderPage: React.FC = () => {
         /* VIEW 2: GIAO DIỆN GỌI MÓN VÀ CHI TIẾT BÀN CỦA TÔI */
         <div className="space-y-4">
           {/* Header Bar with Back Button & Quick Call Waiter */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-3xl border border-stone-200 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded border border-stone-200 shadow-2xs">
             <button
               onClick={handleBackToDirectory}
               className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold flex items-center gap-2 transition-all"
@@ -1370,7 +1431,7 @@ export const QROrderPage: React.FC = () => {
                 }
                 className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-all"
               >
-                <BellRing className="w-3.5 h-3.5 text-[#a3481e] animate-bounce" />
+                <BellRing className="w-3.5 h-3.5 text-[#8F2635] animate-bounce" />
                 <span>Gọi nhân viên ra bàn</span>
               </button>
 
@@ -1378,7 +1439,7 @@ export const QROrderPage: React.FC = () => {
                 <span className="text-xs text-stone-500 font-semibold hidden sm:inline">
                   Đang phục vụ tại:
                 </span>
-                <span className="font-mono font-extrabold text-sm px-3 py-1 rounded-xl bg-[#a3481e] text-white shadow-2xs">
+                <span className="font-mono font-extrabold text-sm px-3 py-1 rounded-xl bg-[#8F2635] text-white shadow-2xs">
                   Bàn {selectedTableCode}
                 </span>
               </div>
@@ -1386,10 +1447,10 @@ export const QROrderPage: React.FC = () => {
           </div>
 
           {/* Sticky Table Header */}
-          <div className="bg-stone-900 text-white rounded-3xl p-4 sm:p-5 shadow-lg">
+          <div className="bg-stone-900 text-white rounded p-4 sm:p-5 shadow-lg">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-[#a3481e] flex items-center justify-center font-bold font-mono text-lg text-white shadow-md">
+                <div className="min-w-[5rem] h-14 px-4 rounded-2xl bg-[#8F2635] flex items-center justify-center font-bold font-mono text-lg whitespace-nowrap shrink-0 text-white shadow-md">
                   {selectedTableCode}
                 </div>
                 <div>
@@ -1411,7 +1472,17 @@ export const QROrderPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {session?.sessionToken && selectedTableCode && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQRModal(true)}
+                    className="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold flex items-center gap-1.5 border border-stone-700 transition-all cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Mã QR bàn này</span>
+                  </button>
+                )}
                 <button
                   onClick={handleCallStaff}
                   className="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-amber-300 text-xs font-bold flex items-center gap-1.5 border border-stone-700 transition-all"
@@ -1425,7 +1496,7 @@ export const QROrderPage: React.FC = () => {
                   className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all ${
                     session?.status === 'PAYMENT_PENDING'
                       ? 'bg-amber-600 text-white cursor-not-allowed opacity-90'
-                      : 'bg-[#a3481e] hover:bg-[#8a3311] text-white'
+                      : 'bg-[#8F2635] hover:bg-[#781f2c] text-white'
                   }`}
                 >
                   <CreditCard className="w-3.5 h-3.5" />
@@ -1444,7 +1515,7 @@ export const QROrderPage: React.FC = () => {
                 onClick={() => setActiveTab('menu')}
                 className={`pb-2 border-b-2 transition-all flex items-center gap-1.5 ${
                   activeTab === 'menu'
-                    ? 'border-[#a3481e] text-amber-400'
+                    ? 'border-[#8F2635] text-amber-400'
                     : 'border-transparent text-stone-400 hover:text-white'
                 }`}
               >
@@ -1456,7 +1527,7 @@ export const QROrderPage: React.FC = () => {
                 onClick={() => setActiveTab('cart')}
                 className={`pb-2 border-b-2 transition-all flex items-center gap-1.5 relative ${
                   activeTab === 'cart'
-                    ? 'border-[#a3481e] text-amber-400'
+                    ? 'border-[#8F2635] text-amber-400'
                     : 'border-transparent text-stone-400 hover:text-white'
                 }`}
               >
@@ -1472,7 +1543,7 @@ export const QROrderPage: React.FC = () => {
                 onClick={() => setActiveTab('status')}
                 className={`pb-2 border-b-2 transition-all flex items-center gap-1.5 ${
                   activeTab === 'status'
-                    ? 'border-[#a3481e] text-amber-400'
+                    ? 'border-[#8F2635] text-amber-400'
                     : 'border-transparent text-stone-400 hover:text-white'
                 }`}
               >
@@ -1484,7 +1555,7 @@ export const QROrderPage: React.FC = () => {
 
           {/* Pending Payment Notice Banner */}
           {session?.status === 'PAYMENT_PENDING' && (
-            <div className="p-4 rounded-3xl bg-amber-50 border border-amber-300 text-amber-900 flex items-center justify-between gap-3 text-xs shadow-2xs">
+            <div className="p-4 rounded bg-amber-50 border border-amber-300 text-amber-900 flex items-center justify-between gap-3 text-xs shadow-2xs">
               <div className="flex items-center gap-2.5">
                 <Clock className="w-5 h-5 text-amber-600 shrink-0 animate-spin" />
                 <div>
@@ -1510,7 +1581,7 @@ export const QROrderPage: React.FC = () => {
                   placeholder="Tìm kiếm món ăn, thức uống trong thực đơn..."
                   value={menuSearchQuery}
                   onChange={(e) => setMenuSearchQuery(e.target.value)}
-                  className="w-full h-10 pl-10 pr-4 rounded-2xl bg-white border border-stone-200 text-stone-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#a3481e] shadow-2xs font-medium"
+                  className="w-full h-10 pl-10 pr-4 rounded-2xl bg-white border border-stone-200 text-stone-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8F2635] shadow-2xs font-medium"
                 />
               </div>
 
@@ -1529,7 +1600,7 @@ export const QROrderPage: React.FC = () => {
                     onClick={() => setSelectedCategory(cat.id)}
                     className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
                       selectedCategory === cat.id
-                        ? 'bg-[#a3481e] text-white shadow-xs'
+                        ? 'bg-[#8F2635] text-white shadow-xs'
                         : 'bg-white hover:bg-stone-50 border border-stone-200 text-stone-700'
                     }`}
                   >
@@ -1539,7 +1610,7 @@ export const QROrderPage: React.FC = () => {
               </div>
 
               {filteredMenuItems.length === 0 ? (
-                <div className="bg-white rounded-3xl p-8 border border-stone-200 text-center text-stone-500 text-xs shadow-2xs">
+                <div className="bg-white rounded p-8 border border-stone-200 text-center text-stone-500 text-xs shadow-2xs">
                   <UtensilsCrossed className="w-8 h-8 text-stone-300 mx-auto mb-2" />
                   <p className="font-semibold text-stone-700">Không tìm thấy món ăn phù hợp với từ khóa "{menuSearchQuery}"</p>
                   <p className="text-[11px] text-stone-400 mt-1">Quý khách vui lòng thử tìm kiếm với tên món khác hoặc xóa ô tìm kiếm để xem toàn bộ thực đơn.</p>
@@ -1549,7 +1620,7 @@ export const QROrderPage: React.FC = () => {
                   {filteredMenuItems.map((item) => (
                     <div
                       key={item.id}
-                      className="bg-white rounded-3xl p-4 border border-stone-200 shadow-2xs flex gap-4 items-center justify-between hover:shadow-md transition-all"
+                      className="bg-white rounded p-4 border border-stone-200 shadow-2xs flex gap-4 items-center justify-between hover:shadow-md transition-all"
                     >
                       <img
                         src={
@@ -1566,7 +1637,7 @@ export const QROrderPage: React.FC = () => {
                         <span className="text-xs text-stone-500 block truncate mb-1">
                           {item.description || 'Hương vị truyền thống tinh hoa'}
                         </span>
-                        <span className="text-sm font-extrabold text-[#a3481e] block">
+                        <span className="text-sm font-extrabold text-[#8F2635] block">
                           {Number(item.basePrice).toLocaleString('vi-VN')}đ
                         </span>
                       </div>
@@ -1574,7 +1645,7 @@ export const QROrderPage: React.FC = () => {
                       <button
                         onClick={() => addToCart(item)}
                         disabled={session?.status === 'PAYMENT_PENDING'}
-                        className="px-3.5 py-2 rounded-xl bg-[#a3481e] hover:bg-[#8a3311] disabled:opacity-50 text-white text-xs font-bold transition-all shadow-2xs flex items-center gap-1 shrink-0"
+                        className="px-3.5 py-2 rounded-xl bg-[#8F2635] hover:bg-[#781f2c] disabled:opacity-50 text-white text-xs font-bold transition-all shadow-2xs flex items-center gap-1 shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Thêm</span>
@@ -1588,7 +1659,7 @@ export const QROrderPage: React.FC = () => {
 
           {/* TAB 2: CART */}
           {activeTab === 'cart' && (
-            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-2xs space-y-4">
+            <div className="bg-white rounded p-6 border border-stone-200 shadow-2xs space-y-4">
               <h3 className="font-bold text-base text-stone-900 pb-3 border-b border-stone-100 flex items-center justify-between">
                 <span>Giỏ gọi món của bàn {selectedTableCode}</span>
                 <span className="text-xs text-stone-500 font-medium">
@@ -1618,7 +1689,7 @@ export const QROrderPage: React.FC = () => {
                           <span className="font-bold text-stone-900 block">
                             {c.menuItem.name}
                           </span>
-                          <span className="text-[#a3481e] font-extrabold">
+                          <span className="text-[#8F2635] font-extrabold">
                             {Number(c.menuItem.basePrice).toLocaleString('vi-VN')}đ
                           </span>
                         </div>
@@ -1655,7 +1726,7 @@ export const QROrderPage: React.FC = () => {
                   <div className="pt-4 border-t border-stone-100 flex items-center justify-between">
                     <div>
                       <span className="text-xs text-stone-500 block">Tổng tiền tạm tính:</span>
-                      <span className="text-xl font-black text-[#a3481e]">
+                      <span className="text-xl font-black text-[#8F2635]">
                         {cartTotal.toLocaleString('vi-VN')}đ
                       </span>
                     </div>
@@ -1663,7 +1734,7 @@ export const QROrderPage: React.FC = () => {
                     <button
                       onClick={handleSendOrder}
                       disabled={loading || isSubmittingOrder || session?.status === 'PAYMENT_PENDING' || cart.length === 0}
-                      className="px-6 py-3 rounded-2xl bg-[#a3481e] hover:bg-[#8a3311] disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all flex items-center gap-2"
+                      className="px-6 py-3 rounded-2xl bg-[#8F2635] hover:bg-[#781f2c] disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all flex items-center gap-2"
                     >
                       <Send className="w-4 h-4" />
                       <span>{isSubmittingOrder ? 'Đang gửi món vào bếp...' : 'Gửi món vào bếp'}</span>
@@ -1676,7 +1747,7 @@ export const QROrderPage: React.FC = () => {
 
           {/* TAB 3: ORDER STATUS & INVOICE BREAKDOWN */}
           {activeTab === 'status' && (
-            <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-2xs space-y-4">
+            <div className="bg-white rounded p-6 border border-stone-200 shadow-2xs space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-stone-100">
                 <h3 className="font-bold text-base text-stone-900">
                   Món Ăn Đã Gọi & Tiến Độ Bếp (Bàn {selectedTableCode})
@@ -1738,7 +1809,7 @@ export const QROrderPage: React.FC = () => {
                   <div className="pt-4 border-t border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <span className="text-xs text-stone-500 block">Tạm tính toàn bàn:</span>
-                      <strong className="text-lg font-bold text-[#a3481e]">
+                      <strong className="text-lg font-bold text-[#8F2635]">
                         {orderedItems
                           .reduce(
                             (sum: number, itm: any) =>
@@ -1756,7 +1827,7 @@ export const QROrderPage: React.FC = () => {
                       className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all ${
                         session?.status === 'PAYMENT_PENDING'
                           ? 'bg-amber-600 text-white cursor-not-allowed opacity-90'
-                          : 'bg-[#a3481e] hover:bg-[#8a3311] text-white'
+                          : 'bg-[#8F2635] hover:bg-[#781f2c] text-white'
                       }`}
                     >
                       <CreditCard className="w-4 h-4" />
@@ -1772,6 +1843,17 @@ export const QROrderPage: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {selectedTableCode && (
+        <TableQRModal
+          isOpen={showQRModal}
+          onClose={() => setShowQRModal(false)}
+          tableCode={selectedTableCode}
+          areaName={session?.table?.area?.name}
+          branchId={session?.branchId || searchParams.get('branchId')}
+          sessionToken={session?.sessionToken || qrToken}
+        />
       )}
     </div>
   );

@@ -213,7 +213,7 @@ export const HomeHeroSlideshow: React.FC = () => {
         </h1>
 
         {/* Thông điệp ý nghĩa & Trích dẫn */}
-        <p className="font-serif italic text-lg sm:text-2xl text-amber-200 mb-3 drop-shadow">
+        <p className="font-sans italic text-lg sm:text-2xl text-amber-200 mb-3 drop-shadow">
           “Trọn vị ẩm thực Việt, đậm tình sum họp.”
         </p>
 

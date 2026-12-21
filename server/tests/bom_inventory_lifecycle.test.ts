@@ -44,6 +44,23 @@ describe('PHASE 4: BOM Recipe Inventory Deduction, Order Lifecycle & Concurrency
       },
     });
 
+    await prisma.branchInventory.upsert({
+      where: {
+        branchId_ingredientId: {
+          branchId,
+          ingredientId: testIngredient.id,
+        },
+      },
+      update: { currentStock: 50.0, averageCost: 100000 },
+      create: {
+        branchId,
+        ingredientId: testIngredient.id,
+        currentStock: 50.0,
+        averageCost: 100000,
+        minStockAlert: 5.0,
+      },
+    });
+
     // 5. Tạo món ăn kiểm thử có định lượng BOM
     testMenuItem = await prisma.menuItem.upsert({
       where: { code: 'ITEM-TEST-BOM' },
@@ -88,11 +105,11 @@ describe('PHASE 4: BOM Recipe Inventory Deduction, Order Lifecycle & Concurrency
 
   describe('1. Trừ kho tự động theo BOM (RecipeItem) khi vào bếp (COOKING)', () => {
     it('Món ăn có BOM khi chuyển sang COOKING phải trừ tồn kho chính xác và sinh InventoryMovement', async () => {
-      // Tồn kho ban đầu
-      const beforeIng = await prisma.ingredient.findUnique({
-        where: { id: testIngredient.id },
+      // Tồn kho ban đầu tại chi nhánh
+      const beforeBI = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
       });
-      const initialStock = Number(beforeIng!.currentStock);
+      const initialStock = Number(beforeBI!.currentStock);
 
       // Tạo đơn hàng gồm 2 suất món testMenuItem (cần 2 * 0.5 = 1.0 kg nguyên liệu)
       const order = await orderService.createOrder({
@@ -118,10 +135,10 @@ describe('PHASE 4: BOM Recipe Inventory Deduction, Order Lifecycle & Concurrency
       expect(cookingItem.status).toBe('COOKING');
 
       // Kiểm tra tồn kho sau khi trừ: phải giảm đúng 1.0 kg (2 * 0.5)
-      const afterIng = await prisma.ingredient.findUnique({
-        where: { id: testIngredient.id },
+      const afterBI = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
       });
-      expect(Number(afterIng!.currentStock)).toBeCloseTo(initialStock - 1.0, 4);
+      expect(Number(afterBI!.currentStock)).toBeCloseTo(initialStock - 1.0, 4);
 
       // Kiểm tra InventoryMovement được sinh ra
       const expectedRefKey = `order-item:${testOrderItem.id}:${testIngredient.id}`;
@@ -131,7 +148,7 @@ describe('PHASE 4: BOM Recipe Inventory Deduction, Order Lifecycle & Concurrency
       expect(movement).toBeDefined();
       expect(movement!.type).toBe('EXPORT_RECIPE');
       expect(Number(movement!.quantity)).toBeCloseTo(-1.0, 4);
-      expect(Number(movement!.balanceAfter)).toBeCloseTo(Number(afterIng!.currentStock), 4);
+      expect(Number(movement!.balanceAfter)).toBeCloseTo(Number(afterBI!.currentStock), 4);
     });
 
     it('Chống trừ lặp (Idempotency Deduplication): Gọi lại COOKING hoặc READY không bị trừ lần 2', async () => {
@@ -146,22 +163,22 @@ describe('PHASE 4: BOM Recipe Inventory Deduction, Order Lifecycle & Concurrency
       // Lần 1: Chuyển COOKING -> trừ 0.5 kg
       await orderService.updateOrderItemStatus(orderItem.id, 'COOKING');
 
-      const stockAfterFirst = await prisma.ingredient.findUnique({
-        where: { id: testIngredient.id },
+      const stockAfterFirst = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
       });
 
       // Lần 2: Gọi lại COOKING (hoặc sự kiện Socket.IO re-deliver)
       await orderService.updateOrderItemStatus(orderItem.id, 'COOKING');
 
-      const stockAfterSecond = await prisma.ingredient.findUnique({
-        where: { id: testIngredient.id },
+      const stockAfterSecond = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
       });
 
       // Lần 3: Chuyển sang READY -> không được trừ thêm
       await orderService.updateOrderItemStatus(orderItem.id, 'READY');
 
-      const stockAfterThird = await prisma.ingredient.findUnique({
-        where: { id: testIngredient.id },
+      const stockAfterThird = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: testIngredient.id } },
       });
 
       // Tồn kho không bị thay đổi ở lần 2 và 3
@@ -492,11 +509,11 @@ describe('PHASE 4: BOM Recipe Inventory Deduction, Order Lifecycle & Concurrency
       expect(results[0].status).toBe('fulfilled');
       expect(results[1].status).toBe('fulfilled');
 
-      // Tồn kho cuối cùng phải là 20.0 - 6.0 = 14.0 kg
-      const finalIng = await prisma.ingredient.findUnique({
-        where: { id: sharedIng.id },
+      // Tồn kho cuối cùng tại chi nhánh phải là 20.0 - 6.0 = 14.0 kg
+      const finalBI = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId: sharedIng.id } },
       });
-      expect(Number(finalIng!.currentStock)).toBeCloseTo(14.0, 4);
+      expect(Number(finalBI!.currentStock)).toBeCloseTo(14.0, 4);
 
       // Có đúng 2 bản ghi movement EXPORT_RECIPE
       const movements = await prisma.inventoryMovement.findMany({

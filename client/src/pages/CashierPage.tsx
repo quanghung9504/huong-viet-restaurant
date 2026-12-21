@@ -1,507 +1,754 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
+  DollarSign,
   Receipt,
   CreditCard,
-  Banknote,
-  QrCode,
-  Tag,
-  CheckCircle2,
-  Printer,
-  Sparkles,
-  ArrowRight,
-  ShieldCheck,
-  BellRing,
   Clock,
+  RotateCcw,
+  CalendarCheck,
+  FileText,
   RefreshCw,
-  UtensilsCrossed,
+  Plus,
+  Building2,
+  BellRing,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Home,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
-import { Table, ServiceSession } from '../types';
+import { useAuth } from '../context/AuthContext';
+import { CashierOverviewTab } from '../components/cashier/CashierOverviewTab';
+import { InvoicesListTab } from '../components/cashier/InvoicesListTab';
+import { InvoiceDetailModal } from '../components/cashier/InvoiceDetailModal';
+import { PaymentCheckoutModal } from '../components/cashier/PaymentCheckoutModal';
+import { PaymentRequestsTab } from '../components/cashier/PaymentRequestsTab';
+import { DepositsTab } from '../components/cashier/DepositsTab';
+import { RefundsTab } from '../components/cashier/RefundsTab';
+import { TransactionsTab } from '../components/cashier/TransactionsTab';
+import { ShiftReportTab } from '../components/cashier/ShiftReportTab';
+import { InvoicePrintModal } from '../components/cashier/InvoicePrintModal';
 
 export const CashierPage: React.FC = () => {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<string>('overview');
+
+  // Main data states
   const [tables, setTables] = useState<any[]>([]);
-  const [selectedTableCode, setSelectedTableCode] = useState('B02');
-  const [session, setSession] = useState<ServiceSession | null>(null);
-  const [bill, setBill] = useState<any | null>(null);
-  const [voucherCode, setVoucherCode] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER' | 'VNPAY' | 'MOMO'>('CASH');
-  const [loading, setLoading] = useState(false);
-  const [completedInvoice, setCompletedInvoice] = useState<any | null>(null);
-  const [message, setMessage] = useState('');
+  const [invoices, setInvoices] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [notificationAlert, setNotificationAlert] = useState<string | null>(null);
 
-  const loadData = async (tbl: string) => {
+  // Modal states
+  const [checkoutTableCode, setCheckoutTableCode] = useState<string | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
+  const [printInvoice, setPrintInvoice] = useState<any | null>(null);
+  const [quickSelectOpen, setQuickSelectOpen] = useState<boolean>(false);
+  const [refundTargetInvoice, setRefundTargetInvoice] = useState<any | null>(null);
+  const [refundReasonInput, setRefundReasonInput] = useState<string>('');
+  const [refundSubmitting, setRefundSubmitting] = useState<boolean>(false);
+  const [refundError, setRefundError] = useState<string | null>(null);
+  const [reconcileTarget, setReconcileTarget] = useState<{
+    invoiceId?: string;
+    invoiceNumber: string;
+    transactionCode?: string;
+    amount?: number;
+  } | null>(null);
+  const [reconcileSubmitting, setReconcileSubmitting] = useState<boolean>(false);
+  const [reconcileError, setReconcileError] = useState<string | null>(null);
+  const [busyInvoiceId, setBusyInvoiceId] = useState<string | null>(null);
+
+  const handleConfirmRefund = async () => {
+    if (!refundTargetInvoice || !canRefund || refundSubmitting) return;
+    if (!refundReasonInput.trim()) {
+      setRefundError('Vui lòng nhập lý do hoàn tiền hợp lệ.');
+      return;
+    }
     try {
-      setLoading(true);
-      const [tbls, sess] = await Promise.all([
-        api.getTables(),
-        api.getTableSession(tbl).catch(() => null),
-      ]);
-      setTables(tbls || []);
-      setSession(sess);
-      if (sess) {
-        const calculated = await api.calculateBill(sess.id, voucherCode);
-        setBill(calculated);
+      setRefundSubmitting(true);
+      setRefundError(null);
+      if (refundTargetInvoice.paymentMethod === 'VNPAY') {
+        const res = await api.refundVNPayPayment({
+          invoiceId: refundTargetInvoice.id,
+          reason: refundReasonInput.trim(),
+        });
+        if (res?.pendingVerification) {
+          showToast('success', res.message || 'Yêu cầu hoàn tiền VNPay đang chờ xác minh đối soát.');
+        } else {
+          showToast(
+            'success',
+            res?.message || `Đã hoàn tiền VNPay thành công hóa đơn ${refundTargetInvoice.invoiceNumber}.`
+          );
+        }
       } else {
-        setBill(null);
+        await api.refundInvoice(refundTargetInvoice.id, refundReasonInput.trim());
+        showToast('success', `Đã hoàn tiền thành công hóa đơn ${refundTargetInvoice.invoiceNumber}.`);
       }
-    } catch (err) {
-      console.error('Lỗi tải dữ liệu thu ngân:', err);
+      setRefundTargetInvoice(null);
+      setRefundReasonInput('');
+      loadData();
+    } catch (err: any) {
+      setRefundError(err?.message || 'Lỗi khi thực hiện hoàn tiền hóa đơn.');
     } finally {
-      setLoading(false);
+      setRefundSubmitting(false);
     }
   };
 
-  useEffect(() => {
-    loadData(selectedTableCode);
-  }, [selectedTableCode]);
+  const handlePayVNPayInvoice = async (inv: any) => {
+    if (!inv || busyInvoiceId) return;
+    try {
+      setBusyInvoiceId(inv.id);
+      const res = await api.createVNPayPayment({ invoiceId: inv.id });
+      if (!res?.paymentUrl) {
+        throw new Error('Không nhận được liên kết thanh toán VNPay.');
+      }
+      window.location.assign(res.paymentUrl);
+    } catch (err: any) {
+      showToast('error', err?.message || 'Không thể khởi tạo thanh toán VNPay.');
+    } finally {
+      setBusyInvoiceId(null);
+    }
+  };
 
-  // Realtime Socket listeners cho Thu ngân
+  const handleConfirmReconcile = async () => {
+    if (!reconcileTarget || !canReconcile || reconcileSubmitting) return;
+    try {
+      setReconcileSubmitting(true);
+      setReconcileError(null);
+      const res = await api.reconcileVNPayPayment({
+        transactionCode: reconcileTarget.transactionCode,
+        invoiceId: reconcileTarget.invoiceId,
+      });
+      showToast(
+        res?.reconciled ? 'success' : 'error',
+        res?.message || 'Đã hoàn tất đối soát giao dịch VNPay.'
+      );
+      setReconcileTarget(null);
+      loadData();
+    } catch (err: any) {
+      setReconcileError(err?.message || 'Không thể đối soát giao dịch VNPay.');
+    } finally {
+      setReconcileSubmitting(false);
+    }
+  };
+
+  const showToast = (type: 'success' | 'error', text: string) => {
+    setToastMsg({ type, text });
+    setTimeout(() => setToastMsg(null), 4000);
+  };
+
+  // Branch info
+  const branchId = user?.branchId || undefined;
+  const branchName =
+    user?.branch?.name || (branchId === 'branch-002' ? 'Chi nhánh Quận 3' : 'Chi nhánh Quận 1');
+
+  // Quyền hoàn tiền: khớp payments.refund ở Backend (SUPER_ADMIN, MANAGER)
+  const canRefund = useMemo(() => {
+    if (!user) return false;
+    return ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'RESTAURANT_MANAGER'].includes(user.role);
+  }, [user]);
+
+  // Quyền đối soát giao dịch: khớp payments.reconcile ở Backend (SUPER_ADMIN, MANAGER, CASHIER)
+  const canReconcile = useMemo(() => {
+    if (!user) return false;
+    return ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'RESTAURANT_MANAGER', 'CASHIER'].includes(user.role);
+  }, [user]);
+
+  // Nạp dữ liệu bàn và hóa đơn từ API theo đúng chi nhánh (DEF-FE-01)
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMsg(null);
+      const [tbls, invs] = await Promise.all([
+        api.getTables(branchId),
+        api.getInvoices().catch(() => []),
+      ]);
+      setTables(tbls || []);
+      setInvoices(invs || []);
+    } catch (err: any) {
+      console.error('Lỗi nạp dữ liệu thu ngân:', err);
+      setErrorMsg(err.message || 'Không thể tải dữ liệu thu ngân từ máy chủ.');
+    } finally {
+      setLoading(false);
+    }
+  }, [branchId]);
+
+  useEffect(() => {
+    setTables([]);
+    setInvoices([]);
+    loadData();
+  }, [loadData]);
+
+  // Realtime Socket listeners cho Thu ngân — chỉ join room theo chi nhánh (DEF-SEC-07)
   useEffect(() => {
     const socket = getSocket();
-    socket.emit('join:room', 'room_cashier');
+    const joinedRoom = branchId
+      ? `room_cashier_${branchId}`
+      : user?.role === 'SUPER_ADMIN'
+      ? 'room_cashier'
+      : null;
+    if (joinedRoom) {
+      socket.emit('join:room', joinedRoom);
+    }
 
     const handleBillRequest = (data: any) => {
-      setNotificationAlert(`🔔 Bàn ${data.tableCode} vừa gửi yêu cầu thanh toán!`);
-      api.getTables().then((tbls) => setTables(tbls || [])).catch(() => {});
+      setNotificationAlert(`Bàn ${data.tableCode} vừa gửi yêu cầu thanh toán tại quầy.`);
+      loadData();
       setTimeout(() => setNotificationAlert(null), 8000);
     };
 
     const handleTableChange = () => {
-      api.getTables().then((tbls) => setTables(tbls || [])).catch(() => {});
+      api.getTables(branchId).then((tbls) => setTables(tbls || [])).catch(() => {});
+    };
+
+    const handlePaymentCompleted = () => {
+      loadData();
     };
 
     socket.on('notification:request_bill', handleBillRequest);
     socket.on('table:payment_requested', handleBillRequest);
     socket.on('table:status_changed', handleTableChange);
+    socket.on('payment:completed', handlePaymentCompleted);
 
     return () => {
+      if (joinedRoom) {
+        socket.emit('leave:room', joinedRoom);
+      }
       socket.off('notification:request_bill', handleBillRequest);
       socket.off('table:payment_requested', handleBillRequest);
       socket.off('table:status_changed', handleTableChange);
+      socket.off('payment:completed', handlePaymentCompleted);
     };
-  }, []);
+  }, [loadData, branchId, user?.role]);
 
-  // Lọc các bàn đang có yêu cầu thanh toán (PAYMENT_PENDING)
-  const pendingPaymentTables = tables.filter((t) => {
-    if (t.serviceSessions && t.serviceSessions.length > 0) {
-      return t.serviceSessions.some((s: any) => s.status === 'PAYMENT_PENDING');
-    }
-    return false;
-  });
+  // Lọc các bàn có trạng thái PAYMENT_PENDING
+  const pendingPaymentTables = useMemo(() => {
+    return tables.filter((t) => {
+      if (t.serviceSessions && t.serviceSessions.length > 0) {
+        return t.serviceSessions.some((s: any) => s.status === 'PAYMENT_PENDING');
+      }
+      return false;
+    });
+  }, [tables]);
 
-  const handleApplyVoucher = async () => {
-    if (!session || !voucherCode.trim()) return;
-    try {
-      setLoading(true);
-      const calculated = await api.calculateBill(session.id, voucherCode.trim());
-      setBill(calculated);
-      setMessage(`Áp dụng mã ưu đãi thành công!`);
-    } catch (err: any) {
-      alert(err.message || 'Mã ưu đãi không hợp lệ');
-    } finally {
-      setLoading(false);
-    }
+  // Danh sách các tab nghiệp vụ của Simple Business UI
+  const tabs = [
+    { key: 'overview', label: 'Tổng quan ca', icon: DollarSign },
+    { key: 'invoices', label: 'Danh sách hóa đơn', icon: Receipt },
+    {
+      key: 'requests',
+      label: 'Yêu cầu thanh toán',
+      icon: Clock,
+      badge: pendingPaymentTables.length > 0 ? pendingPaymentTables.length : undefined,
+      badgeColor: 'bg-[#D69A24] text-[#FFFFFF]',
+    },
+    { key: 'deposits', label: 'Tiền đặt cọc', icon: CalendarCheck },
+    { key: 'refunds', label: 'Lịch sử hoàn tiền', icon: RotateCcw },
+    { key: 'transactions', label: 'Nhật ký giao dịch', icon: CreditCard },
+    { key: 'shifts', label: 'Báo cáo ca thu ngân', icon: FileText },
+  ];
+
+  // Callback khi thanh toán thành công
+  const handlePaymentSuccess = (invoice: any) => {
+    setCheckoutTableCode(null);
+    showToast('success', `Thanh toán thành công cho hóa đơn ${invoice.invoiceNumber}. Bàn chuyển sang dọn dẹp.`);
+    loadData();
+    // Mở modal in hóa đơn ngay sau khi thanh toán
+    setPrintInvoice(invoice);
   };
-
-  const handlePay = async () => {
-    if (!session) return;
-    try {
-      setLoading(true);
-      const invoice = await api.processPayment({
-        sessionId: session.id,
-        paymentMethod,
-        voucherCode: voucherCode.trim() || undefined,
-        idempotencyKey: `pay-${session.id}-${Date.now()}`,
-      });
-      setCompletedInvoice(invoice);
-      // Cập nhật lại danh sách bàn
-      api.getTables().then((tbls) => setTables(tbls || [])).catch(() => {});
-    } catch (err: any) {
-      alert(err.message || 'Lỗi khi xử lý thanh toán');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const orderedItems =
-    session?.orders?.flatMap((o: any) => o.orderItems || o.items || []) || [];
 
   return (
-    <div className="min-h-screen bg-stone-100 py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-6xl mx-auto space-y-6">
-        {/* Realtime Alert Banner */}
-        {notificationAlert && (
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500 to-[#a3481e] text-white font-bold text-xs shadow-lg flex items-center justify-between animate-in slide-in-from-top-4">
-            <div className="flex items-center gap-2.5">
-              <BellRing className="w-5 h-5 animate-bounce text-amber-200" />
-              <span>{notificationAlert}</span>
-            </div>
+    <div className="min-h-screen bg-[#F7F7F7] p-4 sm:p-6 space-y-4 font-sans text-[#292929]">
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div
+          className={`fixed top-4 right-4 z-50 p-3.5 rounded border shadow-md text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2 ${
+            toastMsg.type === 'success'
+              ? 'bg-[#27834A]/10 border-[#27834A]/30 text-[#27834A]'
+              : 'bg-[#C73535]/10 border-[#C73535]/30 text-[#C73535]'
+          }`}
+        >
+          {toastMsg.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+          ) : (
+            <XCircle className="w-4 h-4 flex-shrink-0" />
+          )}
+          <span>{toastMsg.text}</span>
+        </div>
+      )}
+
+      {/* Realtime Alert Banner */}
+      {notificationAlert && (
+        <div className="p-3 bg-[#D69A24]/10 border border-[#D69A24]/30 rounded text-xs text-[#292929] flex items-center justify-between shadow-2xs">
+          <div className="flex items-center gap-2">
+            <BellRing className="w-4 h-4 text-[#D69A24] flex-shrink-0" />
+            <span className="font-semibold">{notificationAlert}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setActiveTab('requests')}
+              className="text-xs font-semibold text-[#8F2635] underline hover:text-[#78202C] cursor-pointer"
+            >
+              Xem ngay
+            </button>
             <button
               onClick={() => setNotificationAlert(null)}
-              className="text-xs bg-white/20 hover:bg-white/30 px-3 py-1 rounded-lg"
+              className="text-xs text-[#777777] hover:text-[#292929] px-2 py-0.5 rounded cursor-pointer"
             >
               Đóng
             </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* Header */}
-        <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-bold text-[#a3481e] uppercase tracking-widest block mb-1">
-              Giao Diện Thu Ngân & Điểm Bán Hàng (POS)
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-bold font-display text-stone-900">
-              Xác Nhận Thanh Toán & Xuất Hóa Đơn Cho Khách
+      {/* 1. Breadcrumbs */}
+      <div className="flex items-center gap-1.5 text-xs text-[#777777]">
+        <Home className="w-3.5 h-3.5 text-[#777777]" />
+        <span>Hệ thống quản lý</span>
+        <ChevronRight className="w-3 h-3 text-[#E5E5E5]" />
+        <span className="font-semibold text-[#292929]">Thu ngân & Thanh toán</span>
+      </div>
+
+      {/* 2. Page Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-xs">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] tracking-tight">
+              Thu ngân & Hóa đơn
             </h1>
           </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2.5">
+          <button
+            onClick={() => setQuickSelectOpen(true)}
+            className="h-10 px-4 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tính tiền tại bàn</span>
+          </button>
 
           <button
-            onClick={() => loadData(selectedTableCode)}
+            onClick={loadData}
             disabled={loading}
-            className="px-4 py-2 bg-stone-50 hover:bg-stone-100 border border-stone-200 text-stone-700 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all self-start sm:self-auto disabled:opacity-50"
+            className="h-10 w-10 flex items-center justify-center border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded transition-colors cursor-pointer"
+            title="Đồng bộ lại dữ liệu"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Làm mới dữ liệu</span>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
+      </div>
 
-        {/* Priority Pending Payments Queue */}
-        {pendingPaymentTables.length > 0 && (
-          <div className="p-4 rounded-3xl bg-amber-50 border border-amber-300 shadow-sm">
-            <div className="flex items-center gap-2 mb-3">
-              <Clock className="w-4 h-4 text-amber-700 animate-spin" />
-              <strong className="text-xs font-extrabold text-amber-900 uppercase tracking-wider">
-                Yêu Cầu Thanh Toán Đang Chờ Thu Ngân Xử Lý ({pendingPaymentTables.length} bàn):
-              </strong>
-            </div>
-            <div className="flex flex-wrap gap-2.5">
-              {pendingPaymentTables.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => {
-                    setSelectedTableCode(t.code);
-                    setCompletedInvoice(null);
-                    loadData(t.code);
-                  }}
-                  className={`px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all ${
-                    selectedTableCode === t.code
-                      ? 'bg-[#a3481e] text-white ring-2 ring-[#a3481e]/30'
-                      : 'bg-white text-stone-800 border border-amber-300 hover:border-[#a3481e]'
+      {/* Error state alert if API fails */}
+      {errorMsg && (
+        <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            onClick={loadData}
+            className="text-xs font-semibold underline hover:text-[#292929] cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* 3. Sub-Navigation Tabs */}
+      <div className="border-b border-[#E5E5E5] overflow-x-auto flex items-center gap-1 bg-[#FFFFFF] px-2 rounded-t">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.key;
+
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`py-3 px-4 text-sm font-semibold border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+                isActive
+                  ? 'border-[#8F2635] text-[#8F2635] bg-[#8F2635]/5'
+                  : 'border-transparent text-[#777777] hover:text-[#292929] hover:bg-[#F7F7F7]'
+              }`}
+            >
+              <Icon className={`w-4 h-4 ${isActive ? 'text-[#8F2635]' : 'text-[#777777]'}`} />
+              <span>{tab.label}</span>
+              {typeof tab.badge === 'number' && (
+                <span
+                  className={`text-xs px-2 py-0.5 rounded font-mono font-bold ${
+                    tab.badgeColor || (isActive ? 'bg-[#8F2635] text-[#FFFFFF]' : 'bg-[#E5E5E5] text-[#777777]')
                   }`}
                 >
-                  <span className="font-mono text-sm">Bàn {t.code}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black animate-pulse">
-                    Chờ tính tiền
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 4. Active Tab Content Workspace */}
+      <div className="pt-1">
+        {activeTab === 'overview' && (
+          <CashierOverviewTab
+            invoices={invoices}
+            tables={tables}
+            pendingPaymentTables={pendingPaymentTables}
+            loading={loading}
+            onNavigateTab={(tabKey) => setActiveTab(tabKey)}
+            onOpenCheckout={(code) => setCheckoutTableCode(code)}
+            onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+            branchName={branchName}
+          />
         )}
 
-        {/* Quick Table Switcher */}
-        <div className="bg-white p-4 rounded-3xl border border-stone-200 shadow-2xs flex items-center gap-2 overflow-x-auto">
-          <span className="text-xs font-bold text-stone-500 whitespace-nowrap px-1">
-            Chọn bàn ăn:
-          </span>
-          {tables.map((t) => {
-            const isPending =
-              t.serviceSessions &&
-              t.serviceSessions.some((s: any) => s.status === 'PAYMENT_PENDING');
-            return (
-              <button
-                key={t.id}
-                onClick={() => {
-                  setSelectedTableCode(t.code);
-                  setCompletedInvoice(null);
-                  loadData(t.code);
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all relative shrink-0 ${
-                  selectedTableCode === t.code
-                    ? 'bg-[#a3481e] text-white shadow-sm'
-                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                }`}
-              >
-                <span>{t.code}</span>
-                {isPending && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full animate-ping" />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {activeTab === 'invoices' && (
+          <InvoicesListTab
+            invoices={invoices}
+            loading={loading}
+            onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+            onPrintInvoice={(inv) => setPrintInvoice(inv)}
+            onOpenRefundModal={
+              canRefund
+                ? (inv) => {
+                    setRefundReasonInput('');
+                    setRefundError(null);
+                    setRefundTargetInvoice(inv);
+                  }
+                : undefined
+            }
+            onOpenReconcileModal={
+              canReconcile
+                ? (inv) => {
+                    const latestPay = (inv.payments || [])[0];
+                    setReconcileError(null);
+                    setReconcileTarget({
+                      invoiceId: inv.id,
+                      invoiceNumber: inv.invoiceNumber,
+                      transactionCode: latestPay?.transactionCode,
+                      amount: Number(inv.finalAmount || 0),
+                    });
+                  }
+                : undefined
+            }
+            onPayVNPayInvoice={handlePayVNPayInvoice}
+            branchName={branchName}
+            canRefund={canRefund}
+            canReconcile={canReconcile}
+            busyInvoiceId={busyInvoiceId}
+          />
+        )}
 
-        {completedInvoice ? (
-          /* Receipt Screen */
-          <div className="bg-white max-w-lg mx-auto rounded-3xl p-8 border border-stone-200 shadow-xl text-center animate-in fade-in">
-            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-widest block mb-1">
-              Hương Việt — Ẩm Thực Tinh Hoa
-            </span>
-            <h2 className="text-2xl font-bold font-display text-stone-900 mb-1">
-              HÓA ĐƠN ĐÃ THANH TOÁN
-            </h2>
-            <span className="text-xs text-stone-500 font-mono block mb-6">
-              Số HĐ: {completedInvoice.invoiceNumber} • Bàn {selectedTableCode} • Đã gửi hóa đơn về máy khách hàng
-            </span>
+        {activeTab === 'requests' && (
+          <PaymentRequestsTab
+            tables={tables}
+            pendingPaymentTables={pendingPaymentTables}
+            loading={loading}
+            onOpenCheckout={(code) => setCheckoutTableCode(code)}
+            onRefresh={loadData}
+            branchName={branchName}
+          />
+        )}
 
-            <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200 text-left text-xs space-y-2 mb-6">
-              <div className="flex justify-between">
-                <span className="text-stone-500">Tiền món ăn (Subtotal):</span>
-                <strong className="text-stone-900">
-                  {Number(completedInvoice.subtotal).toLocaleString('vi-VN')}đ
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-500">Thuế VAT (8%):</span>
-                <strong className="text-stone-900">
-                  +{Number(completedInvoice.taxAmount).toLocaleString('vi-VN')}đ
-                </strong>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-500">Phí phục vụ (5%):</span>
-                <strong className="text-stone-900">
-                  +{Number(completedInvoice.serviceFeeAmount).toLocaleString('vi-VN')}đ
-                </strong>
-              </div>
-              {Number(completedInvoice.discountAmount) > 0 && (
-                <div className="flex justify-between text-emerald-600">
-                  <span>Giảm giá Voucher:</span>
-                  <strong>-{Number(completedInvoice.discountAmount).toLocaleString('vi-VN')}đ</strong>
-                </div>
-              )}
-              {Number(completedInvoice.depositDeducted) > 0 && (
-                <div className="flex justify-between text-blue-600">
-                  <span>Trừ tiền cọc trước:</span>
-                  <strong>-{Number(completedInvoice.depositDeducted).toLocaleString('vi-VN')}đ</strong>
-                </div>
-              )}
-              <div className="pt-2 border-t border-stone-200 flex justify-between text-sm font-extrabold text-stone-900">
-                <span>TỔNG THỰC THU:</span>
-                <span className="text-[#a3481e]">
-                  {Number(completedInvoice.finalAmount).toLocaleString('vi-VN')}đ
-                </span>
-              </div>
-            </div>
+        {activeTab === 'deposits' && (
+          <DepositsTab
+            invoices={invoices}
+            loading={loading}
+            onSelectInvoice={(inv) => setSelectedInvoice(inv)}
+            branchName={branchName}
+            userRole={user?.role}
+          />
+        )}
 
-            <div className="flex items-center justify-center gap-3">
-              <button
-                onClick={() => window.print()}
-                className="px-5 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
-              >
-                <Printer className="w-4 h-4" />
-                In Phiếu Thu POS
-              </button>
-              <button
-                onClick={() => {
-                  setCompletedInvoice(null);
-                  loadData(selectedTableCode);
-                }}
-                className="px-5 py-2.5 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold hover:bg-stone-200"
-              >
-                Tiếp Tục Bàn Khác
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* Billing Layout */
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Orders Summary */}
-            <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-stone-200 shadow-sm space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-                <div>
-                  <h2 className="text-base font-bold text-stone-900">
-                    Chi Tiết Đơn Món Bàn {selectedTableCode}
-                  </h2>
-                  <span className="text-xs text-stone-500">
-                    {session?.status === 'PAYMENT_PENDING'
-                      ? '⚡ Khách hàng đã nhấn Yêu cầu thanh toán tại bàn'
-                      : 'Phiên phục vụ bình thường'}
-                  </span>
-                </div>
-                <span
-                  className={`text-xs px-2.5 py-1 rounded-full font-bold ${
-                    session?.status === 'PAYMENT_PENDING'
-                      ? 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse'
-                      : 'bg-emerald-100 text-emerald-800'
-                  }`}
-                >
-                  {session?.status === 'PAYMENT_PENDING' ? 'Chờ Thu Ngân Xác Nhận' : 'Đang phục vụ'}
-                </span>
-              </div>
+        {activeTab === 'refunds' && (
+          <RefundsTab
+            invoices={invoices}
+            loading={loading}
+            onRefresh={loadData}
+            branchName={branchName}
+            canRefund={canRefund}
+          />
+        )}
 
-              {/* Items List */}
-              {orderedItems.length > 0 && (
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                  {orderedItems.map((itm: any, idx: number) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between text-xs"
-                    >
-                      <div className="flex items-center gap-2">
-                        <UtensilsCrossed className="w-3.5 h-3.5 text-[#a3481e]" />
-                        <span className="font-bold text-stone-900">
-                          {itm.itemName || itm.menuItem?.name}
-                        </span>
-                        {itm.notes && (
-                          <span className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                            {itm.notes}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-stone-500">x{itm.quantity}</span>
-                        <strong className="text-stone-900 font-mono">
-                          {(
-                            Number(itm.itemPrice || itm.menuItem?.basePrice || 0) * itm.quantity
-                          ).toLocaleString('vi-VN')}
-                          đ
-                        </strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+        {activeTab === 'transactions' && (
+          <TransactionsTab
+            invoices={invoices}
+            loading={loading}
+            branchName={branchName}
+            canReconcile={canReconcile}
+            canRefund={canRefund}
+            onReconcileTransaction={
+              canReconcile
+                ? (p) => {
+                    setReconcileError(null);
+                    setReconcileTarget({
+                      invoiceId: p.invoiceId,
+                      invoiceNumber: p.invoiceNumber,
+                      transactionCode: p.transactionCode,
+                      amount: Number(p.amount || 0),
+                    });
+                  }
+                : undefined
+            }
+            onRefundTransaction={
+              canRefund
+                ? (p) => {
+                    if (p.invoiceRef) {
+                      setRefundReasonInput('');
+                      setRefundError(null);
+                      setRefundTargetInvoice(p.invoiceRef);
+                    }
+                  }
+                : undefined
+            }
+          />
+        )}
 
-              {bill ? (
-                <div className="space-y-4 pt-3 border-t border-stone-100">
-                  <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200 text-sm space-y-2.5">
-                    <div className="flex justify-between text-stone-600">
-                      <span>Tổng tiền các món:</span>
-                      <strong className="text-stone-900 font-mono">
-                        {bill.subtotal.toLocaleString('vi-VN')}đ
-                      </strong>
-                    </div>
-                    <div className="flex justify-between text-stone-600">
-                      <span>Thuế VAT (8%):</span>
-                      <strong className="text-stone-900 font-mono">
-                        +{bill.taxAmount.toLocaleString('vi-VN')}đ
-                      </strong>
-                    </div>
-                    <div className="flex justify-between text-stone-600">
-                      <span>Phí dịch vụ nhà hàng (5%):</span>
-                      <strong className="text-stone-900 font-mono">
-                        +{bill.serviceFeeAmount.toLocaleString('vi-VN')}đ
-                      </strong>
-                    </div>
-                    {bill.discountAmount > 0 && (
-                      <div className="flex justify-between text-emerald-700">
-                        <span>Chiết khấu mã ưu đãi:</span>
-                        <strong className="font-mono">
-                          -{bill.discountAmount.toLocaleString('vi-VN')}đ
-                        </strong>
-                      </div>
-                    )}
-                    {bill.depositDeducted > 0 && (
-                      <div className="flex justify-between text-blue-700">
-                        <span>Đã trừ tiền đặt cọc giữ chỗ:</span>
-                        <strong className="font-mono">
-                          -{bill.depositDeducted.toLocaleString('vi-VN')}đ
-                        </strong>
-                      </div>
-                    )}
-                    <div className="pt-3 border-t border-stone-200 flex justify-between items-baseline">
-                      <span className="text-base font-bold text-stone-900">TỔNG CẦN THU:</span>
-                      <span className="text-2xl font-black text-[#a3481e] font-mono">
-                        {bill.finalAmount.toLocaleString('vi-VN')}đ
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Voucher Input */}
-                  <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200">
-                    <label className="block text-xs font-semibold text-stone-700 mb-1.5 flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-[#a3481e]" />
-                      Áp Dụng Mã Giảm Giá / Voucher
-                    </label>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="VD: HUONGVIET10 hoặc GIAM50K"
-                        value={voucherCode}
-                        onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                        className="flex-1 h-10 px-3 text-xs font-mono font-bold rounded-xl bg-white border border-stone-300 uppercase"
-                      />
-                      <button
-                        onClick={handleApplyVoucher}
-                        className="px-4 h-10 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold transition-all"
-                      >
-                        Áp Dụng
-                      </button>
-                    </div>
-                    {message && <span className="text-xs text-emerald-600 mt-1 block">{message}</span>}
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-12 text-stone-400 text-sm">
-                  Không tìm thấy dữ liệu đơn món cho bàn này.
-                </div>
-              )}
-            </div>
-
-            {/* Payment Method & Complete Box */}
-            <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm flex flex-col justify-between">
-              <div>
-                <h3 className="text-base font-bold text-stone-900 mb-4 flex items-center gap-2">
-                  <CreditCard className="w-5 h-5 text-[#a3481e]" />
-                  Phương Thức Thu Ngân
-                </h3>
-
-                <div className="space-y-2.5 mb-6">
-                  {[
-                    { id: 'CASH', name: 'Tiền Mặt', icon: Banknote, desc: 'Thu ngân đếm tiền tại quầy' },
-                    { id: 'BANK_TRANSFER', name: 'Chuyển Khoản VietQR', icon: QrCode, desc: 'Khách quét mã QR ngân hàng' },
-                    { id: 'VNPAY', name: 'Cổng Sandbox VNPay', icon: CreditCard, desc: 'Thanh toán trực tuyến VNPay' },
-                    { id: 'MOMO', name: 'Ví Điện Tử MoMo', icon: CreditCard, desc: 'Cổng thanh toán MoMo Sandbox' },
-                  ].map((m) => {
-                    const Icon = m.icon;
-                    return (
-                      <button
-                        key={m.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(m.id as any)}
-                        className={`w-full p-3 rounded-2xl border text-left flex items-start gap-3 transition-all ${
-                          paymentMethod === m.id
-                            ? 'bg-amber-50 border-[#a3481e] shadow-sm'
-                            : 'bg-stone-50 border-stone-200 hover:border-amber-300'
-                        }`}
-                      >
-                        <div
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                            paymentMethod === m.id ? 'bg-[#a3481e] text-white' : 'bg-stone-200 text-stone-600'
-                          }`}
-                        >
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <strong className="text-xs font-bold text-stone-900 block leading-tight">
-                            {m.name}
-                          </strong>
-                          <span className="text-[11px] text-stone-500">{m.desc}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                onClick={handlePay}
-                disabled={loading || !bill}
-                className="w-full py-4 rounded-xl bg-gradient-to-r from-[#a3481e] to-amber-600 hover:from-[#8a3311] hover:to-amber-700 text-white font-extrabold text-sm shadow-lg shadow-[#a3481e]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <ShieldCheck className="w-5 h-5" />
-                Xác Nhận Thu Tiền & Trả Hóa Đơn Cho Khách
-              </button>
-            </div>
-          </div>
+        {activeTab === 'shifts' && (
+          <ShiftReportTab
+            invoices={invoices}
+            currentUserName={user?.fullName || 'Thu ngân'}
+            branchName={branchName}
+            onPrintReport={() => window.print()}
+          />
         )}
       </div>
+
+      {/* 5. Modals */}
+      {/* Modal Tính tiền bàn */}
+      {checkoutTableCode && (
+        <PaymentCheckoutModal
+          tableCode={checkoutTableCode}
+          onClose={() => setCheckoutTableCode(null)}
+          onPaymentSuccess={handlePaymentSuccess}
+          branchName={branchName}
+        />
+      )}
+
+      {/* Modal Xem chi tiết hóa đơn */}
+      {selectedInvoice && (
+        <InvoiceDetailModal
+          invoice={selectedInvoice}
+          onClose={() => setSelectedInvoice(null)}
+          onPrint={(inv) => {
+            setSelectedInvoice(null);
+            setPrintInvoice(inv);
+          }}
+          onOpenRefund={
+            canRefund
+              ? (inv) => {
+                  setSelectedInvoice(null);
+                  setRefundReasonInput('');
+                  setRefundError(null);
+                  setRefundTargetInvoice(inv);
+                }
+              : undefined
+          }
+          canRefund={canRefund}
+        />
+      )}
+
+      {/* Modal Hoàn tiền hóa đơn (DEF-FE-05 — Chỉ MANAGER / SUPER_ADMIN) */}
+      {refundTargetInvoice && canRefund && (
+        <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-lg w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
+              <span className="font-bold text-base text-[#C73535] flex items-center gap-2">
+                <RotateCcw className="w-5 h-5" />
+                Xác Nhận Hoàn Tiền {refundTargetInvoice.invoiceNumber}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRefundTargetInvoice(null)}
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer text-base"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-3.5 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-sm space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-[#777777]">Số tiền hoàn:</span>
+                <span className="font-mono font-bold text-[#C73535]">
+                  {Number(refundTargetInvoice.finalAmount || 0).toLocaleString('vi-VN')} đ
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#777777]">Phương thức gốc:</span>
+                <span className="font-semibold text-[#292929]">{refundTargetInvoice.paymentMethod}</span>
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-[#777777] mb-1.5">
+                Lý do hoàn tiền (Bắt buộc):
+              </label>
+              <textarea
+                rows={3}
+                value={refundReasonInput}
+                onChange={(e) => setRefundReasonInput(e.target.value)}
+                placeholder="Nhập lý do chi tiết..."
+                className="w-full p-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm focus:outline-none focus:border-[#C73535]"
+              />
+            </div>
+            {refundError && (
+              <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-sm">
+                {refundError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2.5 pt-3 border-t border-[#E5E5E5]">
+              <button
+                type="button"
+                disabled={refundSubmitting}
+                onClick={() => setRefundTargetInvoice(null)}
+                className="h-10 px-4 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] rounded text-sm font-semibold cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={refundSubmitting || !refundReasonInput.trim()}
+                onClick={handleConfirmRefund}
+                className="h-10 px-4 bg-[#C73535] hover:bg-[#a82a2a] text-[#FFFFFF] rounded text-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {refundSubmitting ? 'Đang xử lý...' : 'Xác nhận hoàn tiền'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Xác nhận Đối soát giao dịch VNPay (MCH-04 / MCH-07) */}
+      {reconcileTarget && canReconcile && (
+        <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-lg w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
+              <span className="font-bold text-base text-[#292929] flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-[#8F2635]" />
+                Đối soát giao dịch
+              </span>
+              <button
+                type="button"
+                disabled={reconcileSubmitting}
+                onClick={() => setReconcileTarget(null)}
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer text-base"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-3.5 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-sm space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-[#777777]">Mã hóa đơn:</span>
+                <span className="font-mono font-semibold text-[#292929]">{reconcileTarget.invoiceNumber}</span>
+              </div>
+              {reconcileTarget.transactionCode && (
+                <div className="flex justify-between">
+                  <span className="text-[#777777]">Mã giao dịch:</span>
+                  <span className="font-mono font-semibold text-[#8F2635]">{reconcileTarget.transactionCode}</span>
+                </div>
+              )}
+              {reconcileTarget.amount !== undefined && (
+                <div className="flex justify-between">
+                  <span className="text-[#777777]">Số tiền:</span>
+                  <span className="font-mono font-bold text-[#292929]">
+                    {Number(reconcileTarget.amount).toLocaleString('vi-VN')} đ
+                  </span>
+                </div>
+              )}
+            </div>
+            {reconcileError && (
+              <div className="p-2 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs">
+                {reconcileError}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E5E5]">
+              <button
+                type="button"
+                disabled={reconcileSubmitting}
+                onClick={() => setReconcileTarget(null)}
+                className="px-3 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] rounded text-xs font-semibold cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={reconcileSubmitting}
+                onClick={handleConfirmReconcile}
+                className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {reconcileSubmitting ? 'Đang đối soát...' : 'Xác nhận đối soát'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal In hóa đơn POS */}
+      {printInvoice && (
+        <InvoicePrintModal
+          invoice={printInvoice}
+          onClose={() => setPrintInvoice(null)}
+          branchName={branchName}
+        />
+      )}
+
+      {/* Modal Chọn bàn nhanh để tính tiền */}
+      {quickSelectOpen && (
+        <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-lg w-full max-w-lg p-5 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E5E5E5]">
+              <span className="font-bold text-sm text-[#292929]">
+                Chọn Bàn Ăn Cần Tính Tiền
+              </span>
+              <button
+                onClick={() => setQuickSelectOpen(false)}
+                className="text-[#777777] hover:text-[#292929] cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-[#777777]">
+              Chọn bàn đang phục vụ hoặc bàn gửi yêu cầu thanh toán để mở phiếu tính tiền:
+            </p>
+
+            <div className="grid grid-cols-4 gap-2 max-h-60 overflow-y-auto p-1">
+              {tables
+                .filter((t) => t.status === 'OCCUPIED' || (t.serviceSessions && t.serviceSessions.length > 0))
+                .map((tbl) => (
+                  <button
+                    key={tbl.id}
+                    onClick={() => {
+                      setQuickSelectOpen(false);
+                      setCheckoutTableCode(tbl.code);
+                    }}
+                    className="p-3 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#8F2635]/5 hover:border-[#8F2635] text-[#292929] rounded text-center transition-colors cursor-pointer"
+                  >
+                    <div className="font-mono font-bold text-sm text-[#8F2635]">
+                      Bàn {tbl.code}
+                    </div>
+                    <div className="text-[10px] text-[#777777] mt-0.5">
+                      {tbl.area?.name || 'Sảnh'}
+                    </div>
+                  </button>
+                ))}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-[#E5E5E5]">
+              <button
+                type="button"
+                onClick={() => setQuickSelectOpen(false)}
+                className="px-3 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] rounded text-xs font-semibold cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

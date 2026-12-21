@@ -4,13 +4,17 @@ import { authenticate, requirePermissions } from '../../middleware/authMiddlewar
 
 const router = Router();
 
+// Revenue forecast requires BOTH forecasts.read AND reports.read
+// (SUPER_ADMIN & MANAGER allowed; INVENTORY_MANAGER cannot view branch revenue!)
 router.get(
   '/revenue',
   authenticate,
-  requirePermissions('forecasts.read'),
+  requirePermissions('forecasts.read', 'reports.read'),
   forecastController.getRevenueForecast
 );
 
+// Ingredient replenishment forecast requires forecasts.read
+// (SUPER_ADMIN, MANAGER, and INVENTORY_MANAGER allowed within their branch scope)
 router.get(
   '/ingredients',
   authenticate,

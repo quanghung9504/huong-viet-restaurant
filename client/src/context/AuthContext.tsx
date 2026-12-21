@@ -22,6 +22,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: { email: string; password: string }) => Promise<AuthUser>;
+  register: (payload: { fullName: string; email: string; phone: string; password: string }) => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;
 }
@@ -107,6 +108,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res.user;
   };
 
+  const register = async (payload: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+  }): Promise<AuthUser> => {
+    const res = await api.register(payload);
+    saveTokenStorage(res.token);
+    setCurrentUser(res.user);
+    setToken(res.token);
+    setUser(res.user);
+    reconnectSocket(res.token);
+    return res.user;
+  };
+
   const logout = () => {
     clearTokenStorage();
     setToken(null);
@@ -136,6 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!token && !!user,
         isLoading,
         login,
+        register,
         logout,
         refreshUser,
       }}

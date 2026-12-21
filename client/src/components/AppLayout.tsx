@@ -8,10 +8,10 @@ import {
   Menu as MenuIcon,
   X,
   Search,
+  Building2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { GlobalSearchModal } from './common/GlobalSearchModal';
-import { Footer } from './Footer';
 import {
   getNavigationForUser,
   getDefaultLandingPage,
@@ -60,7 +60,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     navigate('/login');
   };
 
-  // Nav item component
+  // Nav item component conforming to Simple Business UI
   const NavItem = ({
     to,
     icon: Icon,
@@ -78,20 +78,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     return (
       <Link
         to={to}
-        className={`flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all duration-150 ${
+        className={`flex items-center justify-between px-3 py-2.5 rounded-[5px] text-[0.84rem] font-medium transition-colors ${
           active
-            ? 'bg-[#a3481e] text-white shadow-sm font-bold scale-[1.02]'
-            : 'text-stone-700 hover:text-stone-900 hover:bg-stone-100/80'
+            ? 'bg-[#1B2A26] text-white border-l-2 border-[#8F2635] pl-2.5 font-semibold'
+            : 'text-[#C5D2CE] hover:text-white hover:bg-[#1E302B]'
         }`}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <Icon className={`w-4 h-4 flex-shrink-0 ${active ? 'text-white' : 'text-stone-500'}`} />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Icon className={`w-[18px] h-[18px] flex-shrink-0 ${active ? 'text-white' : 'text-[#8FA59F]'}`} />
           <span className="truncate">{label}</span>
         </div>
         {badge && (
           <span
-            className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ml-1.5 ${
-              active ? 'bg-white/20 text-white' : 'bg-stone-200 text-stone-700'
+            className={`text-[11px] font-medium px-2 py-0.5 rounded-[4px] flex-shrink-0 ml-1.5 ${
+              active ? 'bg-[#8F2635] text-white' : 'bg-[#314B44] text-[#C5D2CE]'
             }`}
           >
             {badge}
@@ -104,35 +104,32 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Lọc danh sách menu nghiêm ngặt theo vai trò RBAC
   const userNavCategories = getNavigationForUser(user?.role, isAuthenticated);
 
+  // Hiển thị tên chi nhánh hiện tại
+  const getBranchLabel = () => {
+    if (!user) return 'Toàn hệ thống';
+    if (user.branch?.name) return user.branch.name;
+    if (user.branchId === 'branch-001') return 'Chi nhánh Quận 1 (HV-Q1)';
+    if (user.branchId === 'branch-002' || user.branchId === 'HV-Q3') return 'Chi nhánh Quận 3 (HV-Q3)';
+    return user.role === 'SUPER_ADMIN' ? 'Hội sở chính (Toàn quyền)' : 'Chi nhánh chính';
+  };
+
+  // Sidebar nội bộ theo chuẩn Simple Business UI (230px, #263B35)
   const sidebarContent = (
-    <div className="flex flex-col h-full justify-between bg-white select-none">
+    <div className="flex flex-col h-full justify-between bg-[#263B35] text-white select-none">
       <div className="flex flex-col flex-1 min-h-0">
-        {/* Brand Logo & Lotus Mark */}
-        <div className="p-5 pb-4 border-b border-stone-100 flex items-center gap-3.5 flex-shrink-0">
+        {/* System Header (Văn bản thuần, không logo, không hoa sen, không slogan) */}
+        <div className="h-16 px-4 border-b border-[#314B44] flex items-center justify-between flex-shrink-0">
           <Link
             to={getDefaultLandingPage(user?.role)}
-            className="flex items-center gap-3.5 group"
-            title="Về trang chủ phân hệ"
+            className="flex flex-col"
+            title="Trang chủ phân hệ"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#8a3311] to-[#c2410c] flex items-center justify-center text-white shadow-md shadow-brand-600/20 flex-shrink-0 group-hover:scale-105 transition-transform">
-              {/* Custom stylized lotus SVG mark */}
-              <svg
-                className="w-6 h-6 fill-current"
-                viewBox="0 0 24 24"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path d="M12 2C11.5 5.5 8 9 4 10C7.5 12 11 15 12 22C13 15 16.5 12 20 10C16 9 12.5 5.5 12 2Z" />
-                <circle cx="12" cy="11" r="1.5" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="font-display font-extrabold text-base text-stone-900 tracking-tight leading-tight">
-                HƯƠNG VIỆT
-              </h1>
-              <p className="text-[10px] tracking-widest text-[#a3481e] font-bold uppercase">
-                ẨM THỰC TINH HOA
-              </p>
-            </div>
+            <span className="font-bold text-base text-white tracking-wide leading-tight uppercase font-sans">
+              HƯƠNG VIỆT
+            </span>
+            <span className="text-xs text-[#A2B5B0] font-normal leading-tight font-sans mt-0.5">
+              Hệ thống Quản lý Doanh nghiệp
+            </span>
           </Link>
         </div>
 
@@ -140,10 +137,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         <div className="p-3 space-y-4 overflow-y-auto flex-1 custom-scrollbar">
           {userNavCategories.map((cat) => (
             <div key={cat.id} className="space-y-1">
-              <span className="px-3.5 text-[10px] font-bold uppercase tracking-wider text-stone-400 block mb-1">
+              <span className="px-3.5 text-xs font-semibold uppercase tracking-wider text-[#8B9E98] block mb-1.5">
                 {cat.title}
               </span>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {cat.items.map((item) => (
                   <NavItem
                     key={item.to}
@@ -160,65 +157,52 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         </div>
       </div>
 
-      {/* Sidebar Footer: Auth button & Lotus slogan */}
-      <div className="p-4 border-t border-stone-100 space-y-2.5 flex-shrink-0 bg-stone-50/50">
+      {/* Sidebar Footer: Thông tin người dùng & Đăng xuất */}
+      <div className="p-3 border-t border-[#314B44] flex-shrink-0 bg-[#223530]">
         {isAuthenticated && user ? (
-          <div className="flex items-center justify-between p-2.5 rounded-2xl bg-white border border-stone-200/80 shadow-2xs">
+          <div className="flex items-center justify-between p-2.5 rounded-[5px] bg-[#1E302B] border border-[#314B44]">
             <Link
               to={getDefaultLandingPage(user.role)}
-              className="flex items-center gap-2.5 min-w-0 group"
+              className="flex items-center gap-3 min-w-0"
               title="Vào không gian làm việc chính"
             >
-              <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-800 flex items-center justify-center font-bold text-xs flex-shrink-0 group-hover:bg-[#a3481e] group-hover:text-white transition-colors">
+              <div className="w-8 h-8 rounded-[4px] bg-[#314B44] text-white flex items-center justify-center font-semibold text-sm flex-shrink-0">
                 {user.fullName ? user.fullName[0].toUpperCase() : 'U'}
               </div>
               <div className="min-w-0">
-                <span className="text-xs font-bold text-stone-900 block truncate group-hover:text-[#a3481e] transition-colors">
+                <span className="text-sm font-medium text-white block truncate leading-tight">
                   {user.fullName || user.email}
                 </span>
-                <span className="text-[10px] text-brand-700 font-semibold block truncate">
+                <span className="text-xs text-[#A2B5B0] block truncate leading-tight mt-0.5">
                   {getRoleDisplayName(user.role)}
                 </span>
               </div>
             </Link>
             <button
               onClick={handleLogout}
-              className="p-1.5 text-stone-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors flex-shrink-0"
+              className="p-2 text-[#A2B5B0] hover:text-[#C73535] hover:bg-[#314B44] rounded-[4px] transition-colors flex-shrink-0"
               title="Đăng xuất khỏi hệ thống"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-[18px] h-[18px]" />
             </button>
           </div>
         ) : (
           <Link
             to="/login"
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-stone-900 hover:bg-[#a3481e] text-white text-xs font-bold transition-all shadow-sm"
+            className="flex items-center justify-center gap-2 h-10 px-4 rounded-[5px] bg-[#8F2635] hover:bg-[#781f2c] text-white text-sm font-medium transition-colors"
           >
-            <LogIn className="w-4 h-4" />
+            <LogIn className="w-[18px] h-[18px]" />
             <span>Đăng nhập hệ thống</span>
           </Link>
         )}
-
-        {/* Traditional Lotus Motif & Slogan */}
-        <div className="pt-1 text-center opacity-85">
-          <div className="w-6 h-6 mx-auto text-[#c2410c]/40 mb-0.5 flex items-center justify-center">
-            <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current">
-              <path d="M12 2C11.5 5.5 8 9 4 10C7.5 12 11 15 12 22C13 15 16.5 12 20 10C16 9 12.5 5.5 12 2Z" />
-            </svg>
-          </div>
-          <p className="font-serif italic text-[11px] text-stone-500 leading-tight">
-            Hương vị Việt <br />
-            <span className="text-[10px] text-stone-400">trong từng khoảnh khắc</span>
-          </p>
-        </div>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] flex text-stone-900">
-      {/* 1. DESKTOP PERMANENT SIDEBAR */}
-      <aside className="hidden lg:block w-64 border-r border-stone-200/90 bg-white flex-shrink-0 h-screen sticky top-0 z-30 shadow-xs">
+    <div className="min-h-screen bg-[#F7F7F7] flex text-[#292929] font-sans text-sm">
+      {/* 1. DESKTOP PERMANENT SIDEBAR (Co giãn tỷ lệ rem ~284–320px, nền #263B35) */}
+      <aside className="hidden lg:block w-[17.75rem] border-r border-[#E5E5E5] bg-[#263B35] flex-shrink-0 h-screen sticky top-0 z-30">
         {sidebarContent}
       </aside>
 
@@ -227,16 +211,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
             onClick={() => setMobileSidebarOpen(false)}
-            className="fixed inset-0 bg-stone-900/50 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-black/40 transition-opacity"
           />
-          <div className="relative w-72 bg-white h-full shadow-2xl z-10">
-            <div className="absolute top-4 right-4 z-20">
+          <div className="relative w-[17.75rem] bg-[#263B35] h-full z-10 border-r border-[#314B44]">
+            <div className="absolute top-3 right-3 z-20">
               <button
                 onClick={() => setMobileSidebarOpen(false)}
-                className="p-1 rounded-xl text-stone-400 hover:text-stone-700 bg-stone-100"
+                className="p-1 rounded-[4px] text-[#C5D2CE] hover:text-white bg-[#1E302B]"
                 title="Đóng menu"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
             {sidebarContent}
@@ -245,97 +229,107 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       )}
 
       {/* 3. MAIN WORKSPACE */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* TOP HEADER */}
-        <header className="sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-stone-200/80 px-4 sm:px-6 h-16 flex items-center justify-between gap-4 transition-all">
-          <div className="flex items-center gap-3 flex-1 max-w-xl">
+      <div className="flex-1 flex flex-col min-w-0 bg-[#F7F7F7]">
+        {/* TOP HEADER (Cao 60px, nền trắng #FFFFFF, viền #E5E5E5, không gradient, không blur) */}
+        <header className="sticky top-0 z-20 bg-white border-b border-[#E5E5E5] px-5 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-1 max-w-2xl">
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-stone-700 hover:bg-stone-100"
+              className="lg:hidden p-2 rounded-[4px] text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E5E5]"
               title="Mở menu"
             >
               <MenuIcon className="w-5 h-5" />
             </button>
 
+            {/* Chi nhánh hiện tại */}
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[4px] text-xs font-medium text-[#292929] flex-shrink-0">
+              <Building2 className="w-4 h-4 text-[#777777]" />
+              <span>{getBranchLabel()}</span>
+            </div>
+
             {/* Global Search Bar (Trigger) */}
             <button
               onClick={() => setSearchModalOpen(true)}
-              className="w-full flex items-center justify-between px-3.5 py-2 rounded-2xl bg-stone-100/80 hover:bg-stone-200/80 border border-stone-200 text-stone-400 hover:text-stone-700 text-xs transition-all group"
+              className="w-full max-w-md h-10 flex items-center justify-between px-3.5 rounded-[4px] bg-[#F7F7F7] hover:bg-white border border-[#E5E5E5] text-[#777777] text-xs transition-colors"
             >
-              <div className="flex items-center gap-2.5 truncate">
-                <Search className="w-4 h-4 text-stone-400 group-hover:text-brand-600 transition-colors" />
+              <div className="flex items-center gap-2 truncate">
+                <Search className="w-4 h-4 text-[#777777]" />
                 <span className="truncate">
-                  Tìm kiếm bàn, món ăn, đặt bàn, đơn hàng...
+                  Tìm kiếm dữ liệu...
                 </span>
               </div>
-              <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-mono font-bold text-stone-400 bg-white border border-stone-200 rounded-md">
-                Ctrl + K
+              <kbd className="hidden md:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-[#777777] bg-white border border-[#E5E5E5] rounded-[3px]">
+                Ctrl+K
               </kbd>
             </button>
           </div>
 
-          {/* Right Header: Notification & User Status */}
+          {/* Right Header: Notification & User Account */}
           <div className="flex items-center gap-3">
             {/* Notifications button */}
             <div className="relative">
               <button
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="p-2 rounded-xl text-stone-600 hover:bg-stone-100 transition-colors relative"
+                className="w-10 h-10 flex items-center justify-center rounded-[4px] text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E5E5] transition-colors relative"
                 title="Thông báo hệ thống"
               >
-                <Bell className="w-4 h-4" />
-                <span className="w-2 h-2 rounded-full bg-rose-500 absolute top-1.5 right-1.5 ring-2 ring-white" />
+                <Bell className="w-[18px] h-[18px] text-[#292929]" />
+                <span className="w-2 h-2 rounded-full bg-[#C73535] absolute top-2 right-2" />
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-stone-200 p-4 z-50 text-xs animate-in fade-in slide-in-from-top-1">
-                  <div className="flex items-center justify-between border-b border-stone-100 pb-2 mb-2 font-bold text-stone-900">
+                <div className="absolute right-0 mt-1.5 w-80 bg-white rounded-[4px] border border-[#E5E5E5] p-3.5 z-50 text-xs shadow-sm">
+                  <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-2 mb-2 font-semibold text-[#292929]">
                     <span>Thông Báo Vận Hành</span>
                     <button
                       onClick={() => setNotificationsOpen(false)}
-                      className="text-[10px] text-brand-600 font-semibold hover:underline"
+                      className="text-xs text-[#8F2635] hover:underline"
                     >
-                      Đã đọc
+                      Đóng
                     </button>
                   </div>
-                  <div className="space-y-2 text-stone-600">
-                    <p className="p-2.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200/60 leading-relaxed">
-                      Hệ thống Hương Việt phiên bản v1.9.6 đã chuẩn hóa giao diện RBAC theo đúng vai trò nghiệp vụ.
-                    </p>
+                  <div className="space-y-1.5 text-[#777777]">
+                    <div className="p-2.5 rounded-[4px] bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929]">
+                      <p className="font-medium text-xs">Hương Việt v2.0</p>
+                      <p className="text-xs text-[#777777]">Đã chuẩn hóa giao diện Simple Business UI.</p>
+                    </div>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* User status badge / login shortcut */}
+            {/* User status badge / account display */}
             {isAuthenticated && user ? (
-              <Link
-                to={getDefaultLandingPage(user.role)}
-                className="flex items-center gap-2.5 pl-2 border-l border-stone-200 group"
-                title="Vào không gian làm việc chính"
-              >
+              <div className="flex items-center gap-2.5 pl-3 border-l border-[#E5E5E5]">
                 <div className="text-right hidden sm:block">
-                  <span className="text-xs font-bold text-stone-900 block leading-tight group-hover:text-[#a3481e] transition-colors">
+                  <span className="text-sm font-medium text-[#292929] block leading-tight">
                     {user.fullName || user.email}
                   </span>
-                  <span className="text-[10px] text-brand-600 font-semibold block">
+                  <span className="text-xs text-[#777777] block leading-tight">
                     {getRoleDisplayName(user.role)}
                   </span>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-[#a3481e] text-white flex items-center justify-center font-bold text-xs shadow-xs group-hover:scale-105 transition-transform">
+                <div className="w-8 h-8 rounded-[4px] bg-[#263B35] text-white flex items-center justify-center font-medium text-sm flex-shrink-0">
                   {user.fullName ? user.fullName[0].toUpperCase() : 'U'}
                 </div>
-              </Link>
+                <button
+                  onClick={handleLogout}
+                  className="p-2 rounded-[4px] text-[#777777] hover:text-[#C73535] hover:bg-[#F7F7F7] transition-colors"
+                  title="Đăng xuất"
+                >
+                  <LogOut className="w-[18px] h-[18px]" />
+                </button>
+              </div>
             ) : (
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200">
-                  <User className="w-3.5 h-3.5 text-stone-500" />
-                  <span>Khách vãng lai</span>
+              <div className="flex items-center gap-2.5">
+                <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]">
+                  <User className="w-4 h-4" />
+                  <span>Chưa đăng nhập</span>
                 </span>
                 <Link
                   to="/login"
-                  className="px-3.5 py-1.5 rounded-xl bg-stone-900 hover:bg-[#a3481e] text-white text-xs font-bold transition-all shadow-2xs"
+                  className="h-10 inline-flex items-center px-4 rounded-[4px] bg-[#8F2635] hover:bg-[#781f2c] text-white text-sm font-medium transition-colors"
                 >
                   Đăng nhập
                 </Link>
@@ -344,12 +338,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           </div>
         </header>
 
-        {/* MAIN BODY CONTENT */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
+        {/* MAIN BODY CONTENT (Nền #F7F7F7, chứa các trang nghiệp vụ) */}
+        <main className="flex-1 p-5 sm:p-6 lg:p-7 w-full mx-auto max-w-[1760px]">
           {children}
         </main>
 
-        <Footer />
+        {/* MINIMAL ENTERPRISE FOOTER */}
+        <footer className="h-10 bg-white border-t border-[#E5E5E5] px-5 sm:px-6 flex items-center justify-between text-xs text-[#777777] flex-shrink-0">
+          <span>© 2026 Hương Việt — Hệ thống Quản lý Doanh nghiệp</span>
+          <span>Phiên bản v2.0 Enterprise</span>
+        </footer>
       </div>
 
       {/* GLOBAL SEARCH MODAL */}

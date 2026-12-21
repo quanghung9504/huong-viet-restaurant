@@ -1,4 +1,8 @@
-const API_BASE = '/api/v1';
+const RAW_API_ORIGIN = (import.meta.env.VITE_API_URL || '')
+  .trim()
+  .replace(/\/api\/v1\/?$/, '')
+  .replace(/\/+$/, '');
+const API_BASE = RAW_API_ORIGIN ? `${RAW_API_ORIGIN}/api/v1` : '/api/v1';
 
 type UnauthorizedCallback = () => void;
 const unauthorizedListeners = new Set<UnauthorizedCallback>();
@@ -209,44 +213,198 @@ export const api = {
     request<any>(`/menu/items/${id}/recipes/${ingredientId}`, { method: 'DELETE' }),
 
   // Orders
-  createOrder: (data: any) => request<any>('/orders', { method: 'POST', body: JSON.stringify(data) }),
-  getSessionOrders: (sessionId: string) => request<any[]>(`/orders/session/${sessionId}`),
-  getKitchenActive: () => request<any[]>('/orders/kitchen/active'),
+  createOrder: (data: any, sessionToken?: string) =>
+    request<any>('/orders', {
+      method: 'POST',
+      headers: sessionToken ? { 'x-session-token': sessionToken } : undefined,
+      body: JSON.stringify(sessionToken ? { ...data, sessionToken } : data),
+    }),
+  getSessionOrders: (sessionId: string, sessionToken?: string) =>
+    request<any[]>(`/orders/session/${sessionId}`, {
+      headers: sessionToken ? { 'x-session-token': sessionToken } : undefined,
+    }),
+  getKitchenActive: (branchId?: string | null) =>
+    request<any[]>(branchId ? `/orders/kitchen/active?branchId=${branchId}` : '/orders/kitchen/active'),
   updateOrderItemStatus: (itemId: string, status: string) =>
     request<any>(`/orders/items/${itemId}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
 
   // Invoices & Billing
-  calculateBill: (sessionId: string, voucherCode?: string) => {
+  calculateBill: (sessionId: string, voucherCode?: string, sessionToken?: string) => {
     const params = voucherCode ? `?voucherCode=${encodeURIComponent(voucherCode)}` : '';
-    return request<any>(`/invoices/calculate/${sessionId}${params}`);
+    return request<any>(`/invoices/calculate/${sessionId}${params}`, {
+      headers: sessionToken ? { 'x-session-token': sessionToken } : undefined,
+    });
   },
   processPayment: (data: any) => request<any>('/invoices/pay', { method: 'POST', body: JSON.stringify(data) }),
+  createVNPayPayment: (payload: string | { invoiceId?: string; invoiceNumber?: string; sessionId?: string; voucherCode?: string; bankCode?: string }) => {
+    const body = typeof payload === 'string' ? { invoiceId: payload } : payload;
+    return request<{
+      invoiceId: string;
+      invoiceNumber: string;
+      paymentId: string;
+      transactionCode: string;
+      amount: number;
+      status: string;
+      paymentUrl: string;
+      createDate: string;
+      expireDate: string;
+    }>('/invoices/vnpay/create', { method: 'POST', body: JSON.stringify(body) });
+  },
+  verifyVNPayReturn: (queryString: string) => {
+    const qs = queryString ? (queryString.startsWith('?') ? queryString : `?${queryString}`) : '';
+    return request<{
+      valid: boolean;
+      status: 'PAID' | 'PENDING' | 'FAILED' | 'INVALID';
+      message: string;
+      invoiceNumber: string | null;
+      transactionCode: string | null;
+      amount: number | null;
+    }>(`/invoices/vnpay/return${qs}`);
+  },
+  syncLocalVNPayIPN: (queryString: string) => {
+    const qs = queryString ? (queryString.startsWith('?') ? queryString : `?${queryString}`) : '';
+    return request<{ RspCode: string; Message: string }>(`/invoices/vnpay/ipn${qs}`);
+  },
+  reconcileVNPayPayment: (payload: { transactionCode?: string; invoiceId?: string }) =>
+    request<{
+      reconciled: boolean;
+      blocked?: boolean;
+      idempotent?: boolean;
+      status: string;
+      invoiceStatus: string;
+      message: string;
+      payment?: any;
+    }>('/invoices/vnpay/reconcile', { method: 'POST', body: JSON.stringify(payload) }),
+  refundVNPayPayment: (payload: {
+    paymentId?: string;
+    transactionCode?: string;
+    invoiceId?: string;
+    reason: string;
+  }) =>
+    request<{
+      refunded: boolean;
+      status: 'REFUNDED' | 'PENDING_VERIFICATION';
+      pendingVerification: boolean;
+      requestId: string;
+      invoiceId: string;
+      invoiceNumber: string;
+      transactionCode: string;
+      amount: number;
+      message: string;
+    }>('/invoices/vnpay/refund', { method: 'POST', body: JSON.stringify(payload) }),
 
   // QR Session
-  getTableSession: (tableCode: string) => request<any>(`/sessions/table/${tableCode}`),
+  getTableSession: (tableCode: string, sessionToken?: string, branchId?: string) => {
+    const params = new URLSearchParams();
+    if (branchId) params.set('branchId', branchId);
+    if (sessionToken) params.set('sessionToken', sessionToken);
+    const qs = params.toString();
+    return request<any>(`/sessions/table/${encodeURIComponent(tableCode)}${qs ? `?${qs}` : ''}`, {
+      headers: sessionToken ? { 'x-session-token': sessionToken } : undefined,
+    });
+  },
   getMyActiveSession: () => request<any>('/sessions/my-active'),
   requestWalkIn: (data: { tableCode: string; guestCount: number; branchId?: string }) =>
     request<any>('/sessions/walk-in', { method: 'POST', body: JSON.stringify(data) }),
-  requestPayment: (sessionId: string) =>
-    request<any>(`/sessions/${sessionId}/request-payment`, { method: 'POST' }),
+  requestPayment: (sessionId: string, sessionToken?: string) =>
+    request<any>(`/sessions/${sessionId}/request-payment`, {
+      method: 'POST',
+      headers: sessionToken ? { 'x-session-token': sessionToken } : undefined,
+      body: sessionToken ? JSON.stringify({ sessionToken }) : undefined,
+    }),
   callStaff: (tableCode: string, reason?: string) =>
     request<any>(`/sessions/table/${tableCode}/call-staff`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
   // Inventory
-  getIngredients: () => request<any[]>('/inventory/ingredients'),
-  getMovements: (ingredientId?: string) =>
-    request<any[]>(ingredientId ? `/inventory/movements?ingredientId=${ingredientId}` : '/inventory/movements'),
+  getIngredients: (branchId?: string) =>
+    request<any[]>(branchId ? `/inventory/ingredients?branchId=${branchId}` : '/inventory/ingredients'),
+  getMovements: (ingredientId?: string, branchId?: string) => {
+    const params = new URLSearchParams();
+    if (ingredientId) params.append('ingredientId', ingredientId);
+    if (branchId) params.append('branchId', branchId);
+    const q = params.toString();
+    return request<any[]>(q ? `/inventory/movements?${q}` : '/inventory/movements');
+  },
   addStockMovement: (data: any) => request<any>('/inventory/movements', { method: 'POST', body: JSON.stringify(data) }),
 
+  // Branch Inventory, Purchase Orders & Stocktake (DEF-FE-04: đúng route /inventory/branches/:id/stock)
+  getBranchInventory: (branchId: string) => request<any>(`/inventory/branches/${branchId}/stock`),
+  getPurchaseOrders: (params?: { branchId?: string; status?: string; search?: string; page?: number; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.branchId) q.append('branchId', params.branchId);
+    if (params?.status) q.append('status', params.status);
+    if (params?.search) q.append('search', params.search);
+    if (params?.page) q.append('page', params.page.toString());
+    if (params?.limit) q.append('limit', params.limit.toString());
+    const qs = q.toString();
+    return request<any>(qs ? `/inventory/purchase-orders?${qs}` : '/inventory/purchase-orders');
+  },
+  getPurchaseOrderById: (id: string) => request<any>(`/inventory/purchase-orders/${id}`),
+  createPurchaseOrder: (data: any) => request<any>('/inventory/purchase-orders', { method: 'POST', body: JSON.stringify(data) }),
+  updatePurchaseOrderStatus: (id: string, action: string, cancelReason?: string) =>
+    request<any>(`/inventory/purchase-orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ action, cancelReason }) }),
+  getPurchaseOrderReceipts: (id: string) => request<any[]>(`/inventory/purchase-orders/${id}/receipts`),
+  receivePurchaseOrder: (id: string, data: any) =>
+    request<any>(`/inventory/purchase-orders/${id}/receive`, { method: 'POST', body: JSON.stringify(data) }),
+
+  // Stocktake
+  getStocktakeSessions: (params?: { branchId?: string; status?: string; page?: number; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.branchId) q.append('branchId', params.branchId);
+    if (params?.status) q.append('status', params.status);
+    if (params?.page) q.append('page', params.page.toString());
+    if (params?.limit) q.append('limit', params.limit.toString());
+    const qs = q.toString();
+    return request<any>(qs ? `/inventory/stocktakes?${qs}` : '/inventory/stocktakes');
+  },
+  getStocktakeSessionById: (id: string) => request<any>(`/inventory/stocktakes/${id}`),
+  createStocktakeSession: (data: any) => request<any>('/inventory/stocktakes', { method: 'POST', body: JSON.stringify(data) }),
+  updateStocktakeItems: (id: string, items: any[]) =>
+    request<any>(`/inventory/stocktakes/${id}/items`, { method: 'PUT', body: JSON.stringify({ items }) }),
+  updateStocktakeStatus: (id: string, action: string, payload?: any) =>
+    request<any>(`/inventory/stocktakes/${id}/status`, { method: 'PATCH', body: JSON.stringify({ action, ...payload }) }),
+
   // Promotions
-  getVouchers: () => request<any[]>('/promotions'),
+  getVouchers: (includeInactive = false) =>
+    request<any[]>(`/promotions${includeInactive ? '?includeInactive=true' : ''}`),
+  createVoucher: (data: any) =>
+    request<any>('/promotions', { method: 'POST', body: JSON.stringify(data) }),
+  updateVoucher: (id: string, data: any) =>
+    request<any>(`/promotions/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   validateVoucher: (code: string, orderValue: number) =>
     request<any>('/promotions/validate', { method: 'POST', body: JSON.stringify({ code, orderValue }) }),
 
   // Reports & AI Forecast
   getDashboardSummary: () => request<any>('/reports/summary'),
-  getRevenueForecast: () => request<any>('/forecasts/revenue'),
-  getIngredientForecast: () => request<any[]>('/forecasts/ingredients'),
+  exportReportCsv: async (): Promise<Blob> => {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/reports/export-csv`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      let msg = 'Không thể xuất báo cáo CSV';
+      try {
+        const json = await res.json();
+        if (json?.message) msg = json.message;
+      } catch {}
+      throw new Error(msg);
+    }
+    return res.blob();
+  },
+  getRevenueForecast: (params?: { days?: number; branchId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set('days', String(params.days));
+    if (params?.branchId) qs.set('branchId', params.branchId);
+    const q = qs.toString();
+    return request<any>(`/forecasts/revenue${q ? `?${q}` : ''}`);
+  },
+  getIngredientForecast: (params?: { days?: number; branchId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set('days', String(params.days));
+    if (params?.branchId) qs.set('branchId', params.branchId);
+    const q = qs.toString();
+    return request<any[]>(`/forecasts/ingredients${q ? `?${q}` : ''}`);
+  },
 
   // Users Management (RBAC)
   getUsers: (branchId?: string) => request<any[]>(branchId ? `/users?branchId=${branchId}` : '/users'),

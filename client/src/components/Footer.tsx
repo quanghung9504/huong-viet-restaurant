@@ -83,15 +83,15 @@ export const Footer: React.FC = () => {
             <ul className="space-y-3 text-sm text-stone-400">
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-brand-500 shrink-0 mt-1" />
-                <span>136 Nguyễn Du, Phường Bến Thành, Quận 1, TP. Hồ Chí Minh</span>
+                <span>Quận 12, TP. Hồ Chí Minh</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-brand-500 shrink-0" />
-                <span>Hotline: <strong className="text-stone-200">1900 6868</strong> - 028 3822 6868</span>
+                <span>Hotline: <strong className="text-stone-200">0333937297</strong></span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-brand-500 shrink-0" />
-                <span>contact@huongviet.com.vn</span>
+                <span>quanghung@gmail.com</span>
               </li>
             </ul>
           </div>

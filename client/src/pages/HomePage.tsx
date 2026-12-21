@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
 import { HomeHeroSlideshow } from '../components/home/HomeHeroSlideshow';
 import {
   CalendarCheck,
@@ -25,17 +26,30 @@ import {
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [quickBranch, setQuickBranch] = useState('HV-Q1');
+  const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const [quickBranch, setQuickBranch] = useState('');
   const [quickDate, setQuickDate] = useState(
     new Date(Date.now() + 86400000).toISOString().split('T')[0]
   );
   const [quickTime, setQuickTime] = useState('18:30');
   const [quickGuests, setQuickGuests] = useState('4');
 
+  useEffect(() => {
+    api.getBranches()
+      .then((list: any[]) => {
+        if (Array.isArray(list) && list.length > 0) {
+          setBranches(list);
+          setQuickBranch((prev) => prev || list[0].id);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const handleQuickBook = (e: React.FormEvent) => {
     e.preventDefault();
+    const branchQuery = quickBranch ? `branchId=${encodeURIComponent(quickBranch)}&` : '';
     navigate(
-      `/reservation?branch=${quickBranch}&date=${quickDate}&time=${quickTime}&guests=${quickGuests}`
+      `/reservation?${branchQuery}date=${quickDate}&time=${quickTime}&guests=${quickGuests}`
     );
   };
 
@@ -47,7 +61,7 @@ export const HomePage: React.FC = () => {
       case 'WAITER': return '/waiter';
       case 'CHEF': case 'KITCHEN_STAFF': return '/kitchen';
       case 'CASHIER': return '/cashier';
-      case 'INVENTORY_MANAGER': case 'INVENTORY_STAFF': return '/inventory';
+      case 'INVENTORY_MANAGER': return '/inventory';
       default: return '/customer';
     }
   };
@@ -69,7 +83,7 @@ export const HomePage: React.FC = () => {
             </div>
             <Link
               to={getWorkspacePath(user.role)}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white font-medium text-xs shadow transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs transition-colors"
             >
               <span>Vào không gian {user.role === 'CUSTOMER' ? 'Khách hàng' : 'Nghiệp vụ'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -112,19 +126,19 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <Link
                   to="/reservation"
-                  className="px-6 py-3 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm rounded-xl shadow-md transition-all flex items-center gap-2"
+                  className="px-5 py-2.5 bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs rounded transition-colors flex items-center gap-1.5"
                 >
-                  <CalendarCheck className="w-4 h-4" />
+                  <CalendarCheck className="w-3.5 h-3.5" />
                   Đặt Bàn Ngay
                 </Link>
                 <Link
                   to="/menu"
-                  className="px-6 py-3 bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold text-sm rounded-xl transition-all flex items-center gap-2"
+                  className="px-5 py-2.5 bg-[#F7F7F7] hover:bg-[#E5E5E5] text-[#292929] border border-[#E5E5E5] font-medium text-xs rounded transition-colors flex items-center gap-1.5"
                 >
-                  <BookOpen className="w-4 h-4" />
+                  <BookOpen className="w-3.5 h-3.5" />
                   Khám Phá Thực Đơn
                 </Link>
               </div>
@@ -413,7 +427,7 @@ export const HomePage: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl p-6 sm:p-8 shadow-2xl text-stone-900 border border-white/20">
+          <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-lg text-stone-900 border border-stone-200">
             <form onSubmit={handleQuickBook} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
@@ -424,7 +438,15 @@ export const HomePage: React.FC = () => {
                   onChange={(e) => setQuickBranch(e.target.value)}
                   className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
-                  <option value="HV-Q1">Hương Việt - Quận 1 (TP.HCM)</option>
+                  {branches.length > 0 ? (
+                    branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">Chọn chi nhánh</option>
+                  )}
                 </select>
               </div>
 
@@ -481,7 +503,7 @@ export const HomePage: React.FC = () => {
               <div>
                 <button
                   type="submit"
-                  className="w-full h-11 px-4 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                  className="w-full h-11 px-4 bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs rounded transition-colors flex items-center justify-center gap-1.5"
                 >
                   Tìm Bàn Trống
                   <ChevronRight className="w-4 h-4" />
@@ -512,15 +534,15 @@ export const HomePage: React.FC = () => {
             <ul className="space-y-2 text-xs">
               <li className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>Số 123 Đường Lê Lợi, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh</span>
+                <span>Quận 12, TP. Hồ Chí Minh</span>
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>Hotline Đặt Bàn: 1900 6868 - (028) 3822 6868</span>
+                <span>Hotline Đặt Bàn: 0333937297</span>
               </li>
               <li className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>Email: lienhe@huongvietrestaurant.vn</span>
+                <span>Email: quanghung@gmail.com</span>
               </li>
             </ul>
           </div>

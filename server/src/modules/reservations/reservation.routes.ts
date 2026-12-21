@@ -10,6 +10,7 @@ import {
   optionalAuthenticate,
   requirePermissions,
 } from '../../middleware/authMiddleware.js';
+import { publicBookingRateLimiter } from '../../middleware/securityMiddleware.js';
 
 const router = Router();
 
@@ -22,7 +23,12 @@ router.post(
   reservationController.createReservation
 );
 router.get('/lookup/:code', optionalAuthenticate, reservationController.getByCode);
-router.post('/lookup/:code/cancel', optionalAuthenticate, reservationController.cancelByLookupCode);
+router.post(
+  '/lookup/:code/cancel',
+  publicBookingRateLimiter,
+  optionalAuthenticate,
+  reservationController.cancelByLookupCode
+);
 
 // Customer Personal Reservations & Self-Cancellation (Anti-IDOR)
 router.get(

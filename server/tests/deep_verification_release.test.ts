@@ -7,6 +7,7 @@ import { generateToken } from '../src/lib/jwt.js';
 import { authService } from '../src/modules/auth/auth.service.js';
 import { orderService } from '../src/modules/orders/order.service.js';
 import { invoiceService } from '../src/modules/invoices/invoice.service.js';
+import { signMockSandboxWebhook } from '../src/modules/invoices/paymentGateway.js';
 import { recordAuditLog } from '../src/lib/audit.js';
 
 describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integration)', () => {
@@ -241,12 +242,13 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.findFirst({ where: { status: 'AVAILABLE' } });
       await orderService.createOrder({
         sessionId: session.id,
         createdById: customerUser.id,
         items: [{ menuItemId: menuItem!.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const sharedKey = `idemp-same-payload-${Date.now()}`;
 
@@ -284,12 +286,13 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.findFirst({ where: { status: 'AVAILABLE' } });
       await orderService.createOrder({
         sessionId: session.id,
         createdById: customerUser.id,
         items: [{ menuItemId: menuItem!.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const sharedKey = `idemp-diff-payload-${Date.now()}`;
 
@@ -378,10 +381,17 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
 
       // Lý do từ chối phải ghi rõ không đủ tồn kho
       const err = (rejected[0] as PromiseRejectedResult).reason;
-      expect(err.message).toContain('trong kho không đủ để chế biến món này');
+      expect(err.message).toMatch(/(trong kho|tại chi nhánh) không đủ để chế biến món này/);
 
       // Tồn kho cuối cùng trong PostgreSQL phải là 0.0, TUYỆT ĐỐI KHÔNG ÂM
-      const finalStock = await prisma.ingredient.findUnique({ where: { id: rareIng.id } });
+      const finalStock = await prisma.branchInventory.findUnique({
+        where: {
+          branchId_ingredientId: {
+            branchId: branchQ1.id,
+            ingredientId: rareIng.id,
+          },
+        },
+      });
       expect(Number(finalStock!.currentStock)).toBeCloseTo(0.0, 4);
     });
 
@@ -435,7 +445,14 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
       // Chuyển PENDING -> COOKING (Hợp lệ)
       await orderService.updateOrderItemStatus(orderItem.id, 'COOKING');
 
-      const stockMid = await prisma.ingredient.findUnique({ where: { id: testIng.id } });
+      const stockMid = await prisma.branchInventory.findUnique({
+        where: {
+          branchId_ingredientId: {
+            branchId: branchQ1.id,
+            ingredientId: testIng.id,
+          },
+        },
+      });
       expect(Number(stockMid!.currentStock)).toBeCloseTo(3.0, 4); // 5.0 - 2.0 = 3.0
 
       // Chuyển CANCELLED -> COOKING (Vi phạm State Machine: CANCELLED là trạng thái cuối cùng, không thể nấu lại)
@@ -446,7 +463,14 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
       ).rejects.toThrow(/Chuyển đổi trạng thái không hợp lệ/);
 
       // Tồn kho vẫn được bảo toàn nguyên vẹn sau lỗi
-      const stockAfter = await prisma.ingredient.findUnique({ where: { id: testIng.id } });
+      const stockAfter = await prisma.branchInventory.findUnique({
+        where: {
+          branchId_ingredientId: {
+            branchId: branchQ1.id,
+            ingredientId: testIng.id,
+          },
+        },
+      });
       expect(Number(stockAfter!.currentStock)).toBeCloseTo(3.0, 4);
     });
 
@@ -463,12 +487,13 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.findFirst({ where: { status: 'AVAILABLE' } });
       await orderService.createOrder({
         sessionId: session.id,
         createdById: customerUser.id,
         items: [{ menuItemId: menuItem!.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const retryKey = `idemp-timeout-retry-${Date.now()}`;
 
@@ -506,12 +531,13 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.findFirst({ where: { status: 'AVAILABLE' } });
       await orderService.createOrder({
         sessionId: session.id,
         createdById: customerUser.id,
         items: [{ menuItemId: menuItem!.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       const sharedKey = `idemp-hijack-test-${Date.now()}`;
 
@@ -546,12 +572,13 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
         },
       });
 
-      const menuItem = await prisma.menuItem.findFirst();
+      const menuItem = await prisma.menuItem.findFirst({ where: { status: 'AVAILABLE' } });
       await orderService.createOrder({
         sessionId: session.id,
         createdById: customerUser.id,
         items: [{ menuItemId: menuItem!.id, quantity: 1 }],
       });
+      await prisma.orderItem.updateMany({ where: { order: { sessionId: session.id } }, data: { status: 'SERVED' } });
 
       // Request 1: Thanh toán bằng CASH hoàn tất
       const inv1 = await invoiceService.processPayment({
@@ -604,6 +631,7 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
           depositDeducted: 0,
           finalAmount: 113000,
           status: 'PENDING',
+          paymentMethod: 'BANK_TRANSFER',
         },
       });
 
@@ -624,31 +652,38 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
       expect(invalidRes.body.message).toContain('Chữ ký webhook không hợp lệ');
 
       // 2. Kiểm tra số tiền bằng 0 hoặc âm: Bị từ chối mã 04 (Invalid Amount)
+      const zeroPayload = { ...webhookPayload, amount: 0 };
       const zeroAmountRes = await request(app)
         .post('/api/v1/invoices/webhook/mock')
-        .send({ ...webhookPayload, amount: 0 });
+        .set('x-signature', signMockSandboxWebhook(zeroPayload))
+        .send(zeroPayload);
       expect(zeroAmountRes.body.code).toBe('04');
       expect(zeroAmountRes.body.message).toContain('nhỏ hơn/bằng 0');
 
       // 3. Kiểm tra số tiền không khớp hóa đơn (ví dụ gửi 50,000 thay vì 113,000): Bị từ chối mã 04
+      const mismatchPayload = { ...webhookPayload, amount: 50000 };
       const mismatchAmountRes = await request(app)
         .post('/api/v1/invoices/webhook/mock')
-        .send({ ...webhookPayload, amount: 50000 });
+        .set('x-signature', signMockSandboxWebhook(mismatchPayload))
+        .send(mismatchPayload);
       expect(mismatchAmountRes.body.code).toBe('04');
       expect(mismatchAmountRes.body.message).toContain('không khớp');
 
-      // 4. Gửi Webhook hợp lệ khớp chính xác số tiền lần 1
+      // 4. Gửi Webhook hợp lệ khớp chính xác số tiền lần 1 (có chữ ký HMAC hợp lệ)
+      const validSig = signMockSandboxWebhook(webhookPayload);
       const res1 = await request(app)
         .post('/api/v1/invoices/webhook/mock')
+        .set('x-signature', validSig)
         .send(webhookPayload);
 
       expect(res1.status).toBe(200);
       expect(res1.body.success).toBe(true);
       expect(res1.body.code).toBe('00');
 
-      // 3. Gửi lại chính xác Webhook đó lần 2 (Mô phỏng cổng thanh toán retry)
+      // 5. Gửi lại chính xác Webhook đó lần 2 (Mô phỏng cổng thanh toán retry)
       const res2 = await request(app)
         .post('/api/v1/invoices/webhook/mock')
+        .set('x-signature', validSig)
         .send(webhookPayload);
 
       expect(res2.status).toBe(200);
@@ -682,6 +717,7 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
           serviceFeeAmount: 2500,
           finalAmount: 56500,
           status: 'REFUNDED', // Đã hoàn tiền trước đó
+          paymentMethod: 'BANK_TRANSFER',
         },
       });
 
@@ -694,6 +730,7 @@ describe('PHASE 6: Deep Verification & Release Readiness (PostgreSQL 16 Integrat
 
       const res = await request(app)
         .post('/api/v1/invoices/webhook/mock')
+        .set('x-signature', signMockSandboxWebhook(webhookPayload))
         .send(webhookPayload);
 
       expect(res.status).toBe(200);

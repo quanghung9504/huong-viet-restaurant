@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -7,6 +7,8 @@ import {
   ChevronRight,
   Filter,
   UtensilsCrossed,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -608,43 +610,70 @@ export const MenuPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
 
-  // Fetch real menu items from API (and filter out synthetic ITEM-*)
+  // Fetch real menu categories & items from PostgreSQL API (and filter out synthetic test fixtures)
+  const [apiCategories, setApiCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [apiDishes, setApiDishes] = useState<any[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.getMenuItems()
-      .then((items: any[]) => {
+  const fetchDishes = useCallback(() => {
+    setLoading(true);
+    setErrorMsg(null);
+    Promise.all([api.getMenuCategories().catch(() => []), api.getMenuItems()])
+      .then(([cats, items]: [any[], any[]]) => {
+        if (Array.isArray(cats) && cats.length > 0) {
+          setApiCategories([
+            { id: 'all', name: 'Tất cả thực đơn' },
+            ...cats.map((c) => ({ id: c.slug || c.id, name: c.name })),
+          ]);
+        } else {
+          setApiCategories([{ id: 'all', name: 'Tất cả thực đơn' }]);
+        }
         if (Array.isArray(items)) {
           // Strictly filter out synthetic fixture test items (ITEM-RACE-* and ITEM-ROLLBACK-*)
           const realItems = items.filter((item) => !item.code.startsWith('ITEM-'));
           setApiDishes(realItems);
+        } else {
+          setApiDishes([]);
         }
       })
       .catch((err) => {
-        console.warn('API getMenuItems fallback to local culinary catalog:', err);
+        console.error('Lỗi khi tải thực đơn từ API:', err);
+        setErrorMsg('Không thể kết nối đến máy chủ thực đơn. Vui lòng kiểm tra kết nối mạng và thử lại.');
+        setApiDishes([]);
+      })
+      .finally(() => {
+        setLoading(false);
       });
   }, []);
 
-  // Guarantee that each category has its 5 dishes, updating prices or names if database has live edits
-  const allDishes = useMemo(() => {
-    const dbItemMap = new Map<string, any>();
-    apiDishes.forEach((item) => {
-      dbItemMap.set(item.code, item);
-    });
+  useEffect(() => {
+    fetchDishes();
+  }, [fetchDishes]);
 
-    return CULINARY_50_DISHES.map((dish) => {
-      const dbMatch = dbItemMap.get(dish.code);
-      if (dbMatch) {
-        return {
-          ...dish,
-          name: dbMatch.name || dish.name,
-          price: Number(dbMatch.basePrice) || dish.price,
-          description: dbMatch.description || dish.description,
-          status: dbMatch.status || dish.status,
-        };
-      }
-      return dish;
-    });
+  const displayCategories = useMemo(() => {
+    if (apiCategories.length > 1) return apiCategories;
+    return MENU_CATEGORIES;
+  }, [apiCategories]);
+
+  // Display dishes loaded directly from PostgreSQL database via API
+  const allDishes = useMemo(() => {
+    if (apiDishes && apiDishes.length > 0) {
+      return apiDishes.map((item) => ({
+        id: item.id || item.code,
+        code: item.code,
+        name: item.name,
+        price: Number(item.basePrice || item.price || 0),
+        description: item.description || '',
+        category: item.category?.slug || item.category || 'mon-chinh',
+        imageUrl: item.imageUrl || '/images/dishes/goi-cuon.jpg',
+        status: item.status || 'AVAILABLE',
+        unit: item.unit || 'phần',
+      }));
+    }
+
+    // Never return fake mock dishes when API fails or is empty
+    return [];
   }, [apiDishes]);
 
   // Filtered dishes
@@ -680,7 +709,7 @@ export const MenuPage: React.FC = () => {
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
               Thực Đơn Tinh Hoa • Chuẩn Vị Việt
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900">
+            <h1 className="text-2xl sm:text-3xl font-bold font-sans text-stone-900">
               Thực Đơn Nhà Hàng Hương Việt
             </h1>
             <p className="text-xs sm:text-sm text-stone-500 font-light mt-1">
@@ -704,10 +733,10 @@ export const MenuPage: React.FC = () => {
             {/* Direct Link to Reservation */}
             <Link
               to="/reservation"
-              className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 whitespace-nowrap"
+              className="px-4 py-2 rounded bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs shadow-none transition-colors flex items-center gap-1.5 whitespace-nowrap"
             >
-              <CalendarCheck className="w-4 h-4" />
-              <span>Đặt Bàn Trực Tuyến</span>
+              <CalendarCheck className="w-3.5 h-3.5" />
+              <span>Đặt bàn trực tuyến</span>
             </Link>
           </div>
         </div>
@@ -717,14 +746,14 @@ export const MenuPage: React.FC = () => {
           {/* ======================================================== */}
           {/* KHU VỰC A: DANH MỤC MÓN ĂN (CỘT TRÁI)                    */}
           {/* ======================================================== */}
-          <div className="lg:col-span-3 bg-white rounded-2xl p-4 border border-stone-200/90 shadow-xs sticky top-20">
-            <div className="flex items-center gap-2 pb-3 mb-2 border-b border-stone-100 text-xs font-bold uppercase tracking-wider text-stone-500">
-              <Filter className="w-3.5 h-3.5 text-red-600" />
+          <div className="lg:col-span-3 bg-white rounded p-4 border border-[#E5E5E5] sticky top-20 shadow-none">
+            <div className="flex items-center gap-2 pb-3 mb-2 border-b border-[#E5E5E5] text-xs font-semibold uppercase tracking-wider text-[#777777]">
+              <Filter className="w-3.5 h-3.5 text-[#8F2635]" />
               <span>Danh Mục Món Ăn</span>
             </div>
 
             <nav className="space-y-1">
-              {MENU_CATEGORIES.map((cat) => {
+              {displayCategories.map((cat) => {
                 const isActive = selectedCategory === cat.id;
                 const count = cat.id === 'all'
                   ? allDishes.length
@@ -734,15 +763,15 @@ export const MenuPage: React.FC = () => {
                   <button
                     key={cat.id}
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 flex items-center justify-between group ${
+                    className={`w-full text-left px-3 py-2 rounded text-xs font-medium transition-colors flex items-center justify-between group ${
                       isActive
-                        ? 'bg-red-50 text-red-600 font-bold border-l-4 border-red-600 pl-3'
-                        : 'text-stone-700 hover:bg-stone-50 hover:text-stone-900'
+                        ? 'bg-[#8F2635]/10 text-[#8F2635] font-semibold border-l-2 border-[#8F2635] pl-2.5'
+                        : 'text-[#292929] hover:bg-[#F7F7F7]'
                     }`}
                   >
                     <span className="truncate">{cat.name}</span>
-                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                      isActive ? 'bg-red-600 text-white' : 'bg-stone-100 text-stone-500 group-hover:bg-stone-200'
+                    <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
+                      isActive ? 'bg-[#8F2635] text-white' : 'bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]'
                     }`}>
                       {count}
                     </span>
@@ -755,66 +784,84 @@ export const MenuPage: React.FC = () => {
           {/* ======================================================== */}
           {/* KHU VỰC B: THỰC ĐƠN ĐA DẠNG (CỘT CHÍNH RỘNG RÃI)         */}
           {/* ======================================================== */}
-          <div className="lg:col-span-9 bg-white rounded-2xl p-6 border border-stone-200/90 shadow-xs">
-            <div className="pb-4 mb-6 border-b border-stone-100 flex items-center justify-between">
+          <div className="lg:col-span-9 bg-white rounded p-5 border border-[#E5E5E5] shadow-none">
+            <div className="pb-3 mb-4 border-b border-[#E5E5E5] flex items-center justify-between">
               <div>
-                <span className="text-xs font-semibold text-red-600 uppercase tracking-wider block mb-1">
-                  {selectedCategory === 'all' ? 'Toàn Bộ Thực Đơn' : MENU_CATEGORIES.find(c => c.id === selectedCategory)?.name}
+                <span className="text-xs font-medium text-[#8F2635] uppercase tracking-wider block mb-0.5">
+                  {selectedCategory === 'all' ? 'Toàn Bộ Thực Đơn' : displayCategories.find(c => c.id === selectedCategory)?.name}
                 </span>
-                <h2 className="text-lg sm:text-xl font-bold font-serif text-stone-900">
+                <h2 className="text-base font-semibold text-[#292929]">
                   Thực đơn Hương Việt đa dạng
                 </h2>
               </div>
 
-              <span className="text-xs font-bold text-stone-600 bg-stone-100 px-3 py-1 rounded-full">
+              <span className="text-xs text-[#777777] bg-[#F7F7F7] border border-[#E5E5E5] px-2.5 py-0.5 rounded font-mono">
                 Hiển thị {filteredDishes.length} món
               </span>
             </div>
 
-            {filteredDishes.length === 0 ? (
-              <div className="py-16 text-center text-stone-400">
-                <UtensilsCrossed className="w-10 h-10 mx-auto text-stone-300 mb-2" />
-                <p className="text-sm">Không tìm thấy món ăn nào trong danh mục này.</p>
+            {loading ? (
+              <div className="py-12 text-center text-[#777777] flex flex-col items-center justify-center gap-2">
+                <RefreshCw className="w-5 h-5 text-[#8F2635] animate-spin" />
+                <p className="text-xs">Đang tải danh sách món ăn từ hệ thống...</p>
+              </div>
+            ) : errorMsg ? (
+              <div className="py-12 text-center text-[#777777] flex flex-col items-center justify-center">
+                <AlertCircle className="w-8 h-8 text-[#C73535] mb-2" />
+                <p className="text-xs text-[#C73535] font-medium mb-3">{errorMsg}</p>
+                <button
+                  type="button"
+                  onClick={fetchDishes}
+                  className="px-3.5 py-1.5 rounded bg-[#8F2635] text-white text-xs font-medium hover:bg-[#781f2c] transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-none"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Thử lại</span>
+                </button>
+              </div>
+            ) : filteredDishes.length === 0 ? (
+              <div className="py-12 text-center text-[#777777]">
+                <UtensilsCrossed className="w-8 h-8 mx-auto text-[#CCCCCC] mb-2" />
+                <p className="text-xs">Không tìm thấy món ăn nào trong danh mục này.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {filteredDishes.map((dish) => (
                   <div
                     key={dish.code || dish.id}
-                    className="flex items-start gap-4 p-3.5 rounded-2xl border border-stone-100 hover:border-amber-200 hover:bg-stone-50/60 transition-all group"
+                    className="flex items-start gap-3 p-3 rounded border border-[#E5E5E5] hover:bg-[#F7F7F7]/60 transition-colors group shadow-none"
                   >
-                    {/* Ảnh vuông bên trái (100x100px đồng nhất, không méo) */}
-                    <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden shrink-0 bg-stone-100 border border-stone-200/80">
+                    {/* Ảnh vuông bên trái (96x96px) */}
+                    <div className="w-24 h-24 rounded overflow-hidden shrink-0 bg-[#F7F7F7] border border-[#E5E5E5]">
                       <img
                         src={dish.imageUrl || FALLBACK_DISH_IMG}
                         alt={dish.name}
                         onError={(e) => {
                           e.currentTarget.src = FALLBACK_DISH_IMG;
                         }}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className="w-full h-full object-cover"
                       />
                     </div>
 
                     {/* Thông tin món */}
                     <div className="flex-1 min-w-0 flex flex-col justify-between h-full">
                       <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="text-sm sm:text-base font-bold text-stone-900 leading-snug line-clamp-1 group-hover:text-red-700 transition-colors">
+                        <div className="flex items-start justify-between gap-1">
+                          <h3 className="text-xs sm:text-sm font-semibold text-[#292929] leading-snug line-clamp-1">
                             {dish.name}
                           </h3>
                         </div>
                         {dish.description && (
-                          <p className="text-xs text-stone-500 line-clamp-2 mt-1 leading-relaxed">
+                          <p className="text-[11px] text-[#777777] line-clamp-2 mt-0.5 leading-relaxed">
                             {dish.description}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex items-center justify-between mt-3 pt-2 border-t border-stone-100">
-                        <div className="text-sm sm:text-base font-bold text-red-600">
+                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#E5E5E5]">
+                        <div className="text-xs sm:text-sm font-semibold font-mono text-[#8F2635]">
                           {dish.price.toLocaleString('vi-VN')} đ
                           {dish.unit && dish.unit !== 'phần' && (
-                            <span className="text-xs font-normal text-stone-500 ml-1">
+                            <span className="text-[10px] font-normal text-[#777777] ml-1">
                               / {dish.unit}
                             </span>
                           )}
@@ -824,11 +871,11 @@ export const MenuPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => navigate(`/reservation?dishCode=${encodeURIComponent(dish.code)}&dishName=${encodeURIComponent(dish.name)}`)}
-                          className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-red-600 text-stone-700 hover:text-white font-semibold text-xs transition-all flex items-center gap-1 shadow-2xs"
+                          className="px-2.5 py-1 rounded bg-[#FFFFFF] border border-[#E5E5E5] hover:border-[#8F2635] text-[#292929] hover:text-[#8F2635] font-medium text-xs transition-colors flex items-center gap-1 shadow-none"
                           title="Đặt bàn và chọn trước món này"
                         >
-                          <CalendarCheck className="w-3.5 h-3.5" />
-                          <span>Đặt bàn chọn món</span>
+                          <CalendarCheck className="w-3 h-3" />
+                          <span>Đặt bàn</span>
                         </button>
                       </div>
                     </div>

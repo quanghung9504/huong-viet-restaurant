@@ -1,0 +1,45 @@
+services:
+  - type: web
+    name: huong-viet-api
+    runtime: docker
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REQUIRE_PERSISTENT_DB
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: AUTO_SEED_EMPTY_DB
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_SECRET
+        generateValue: true
+      - key: PAYMENT_GATEWAY_MODE
+        value: sandbox
+      - key: VNPAY_TMN_CODE
+        value: 7Y35RW72
+      - key: VNPAY_HASH_SECRET
+        value: AGFFFCTUAKVBVBURXPEAIYZVXCMSHGUY
+      - key: VNPAY_URL
+        value: https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html
+      - key: VNPAY_RETURN_URL
+        sync: false
+      - key: VNPAY_API_URL
+        value: https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction
+      - key: VNPAY_VERSION
+        value: "2.1.0"
+      - key: VNPAY_COMMAND
+        value: pay
+      - key: VNPAY_CURRENCY
+        value: VND
+      - key: VNPAY_LOCALE
+        value: vn

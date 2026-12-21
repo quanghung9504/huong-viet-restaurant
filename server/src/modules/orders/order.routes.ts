@@ -9,11 +9,10 @@ import {
 
 const router = Router();
 
-// Create order (Requires authenticated User: Customer or Waiter/Manager)
+// Create order (Authenticated User with permission OR active table QR sessionToken)
 router.post(
   '/',
-  authenticate,
-  requireAnyPermission('orders.create', 'orders.create_own'),
+  optionalAuthenticate,
   orderController.createOrder
 );
 
@@ -39,7 +38,7 @@ router.get(
 router.patch(
   '/items/:itemId/status',
   authenticate,
-  requirePermissions('kitchen.update_status'),
+  requireAnyPermission('kitchen.update_status', 'orders.update'),
   orderController.updateItemStatus
 );
 

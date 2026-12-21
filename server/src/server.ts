@@ -22,6 +22,25 @@ async function bootstrap() {
   // Check Database connection (logs clear instructions if offline)
   await checkDatabaseConnection();
 
+  // Controlled Auto-Seed on Startup (SEED_ON_START=true, defaults to false, never in production)
+  if (process.env.SEED_ON_START === 'true') {
+    if (process.env.NODE_ENV === 'production') {
+      logger.warn('⚠️ [AUTO-SEED SKIPPED] Bỏ qua auto-seed vì hệ thống đang chạy trong môi trường Production.');
+    } else {
+      logger.info('🌱 [AUTO-SEED] Đang khởi tạo dữ liệu ban đầu theo cấu hình SEED_ON_START=true...');
+      try {
+        const { execFileSync } = await import('child_process');
+        const path = await import('path');
+        const seedScriptPath = path.resolve(process.cwd(), 'prisma/seed.js');
+        execFileSync(process.execPath, [seedScriptPath], { stdio: 'inherit' });
+        logger.info('✅ [AUTO-SEED] Khởi tạo dữ liệu ban đầu hoàn tất.');
+      } catch (seedErr: any) {
+        logger.error('❌ [AUTO-SEED ERROR] Lỗi khi tự động khởi tạo dữ liệu:', seedErr);
+        throw seedErr;
+      }
+    }
+  }
+
   const server = httpServer.listen(PORT, () => {
     logger.info(`🚀 Server Nhà Hàng Hương Việt đang chạy tại http://localhost:${PORT}`);
     logger.info(`📡 Realtime Socket.IO sẵn sàng đón nhận kết nối`);
@@ -57,7 +76,8 @@ async function bootstrap() {
   });
 
   process.on('uncaughtException', (err: Error) => {
-    logger.error('💥 [CRASH GUARD] Uncaught Exception: ' + (err?.stack || err.message));
+    logger.error('💥 [CRASH GUARD] Uncaught Exception — khởi tạo tắt tiến trình an toàn: ' + (err?.stack || err.message));
+    shutdown('uncaughtException').finally(() => process.exit(1));
   });
 }
 

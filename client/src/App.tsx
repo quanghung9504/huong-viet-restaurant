@@ -44,6 +44,9 @@ const KitchenKDSPage = lazy(() =>
 const CashierPage = lazy(() =>
   import('./pages/CashierPage').then((m) => ({ default: m.CashierPage }))
 );
+const VNPayReturnPage = lazy(() =>
+  import('./pages/VNPayReturnPage').then((m) => ({ default: m.VNPayReturnPage }))
+);
 const InventoryPage = lazy(() =>
   import('./pages/InventoryPage').then((m) => ({ default: m.InventoryPage }))
 );
@@ -138,11 +141,21 @@ export function App() {
                   }
                 />
 
+                {/* Kết quả thanh toán VNPay (Chỉ đọc) */}
+                <Route
+                  path="/payment/vnpay-return"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'CASHIER', 'CUSTOMER']}>
+                      <VNPayReturnPage />
+                    </ProtectedRoute>
+                  }
+                />
+
                 {/* Inventory Hub / Quản lý kho */}
                 <Route
                   path="/inventory"
                   element={
-                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER', 'INVENTORY_STAFF']}>
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER', 'INVENTORY_MANAGER']}>
                       <InventoryPage />
                     </ProtectedRoute>
                   }

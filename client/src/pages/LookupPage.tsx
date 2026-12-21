@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Calendar, Users, MapPin, AlertCircle, XCircle, Clock } from 'lucide-react';
+import { Search, Calendar, Users, MapPin, AlertCircle, XCircle, Clock, Home, ChevronRight } from 'lucide-react';
 import { api } from '../services/api';
 import { Reservation } from '../types';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { SYSTEM_SHORT_NAME } from '../utils/pageTitle';
 
 export const LookupPage: React.FC = () => {
+  useDocumentTitle(
+    `Tra cứu đặt bàn | ${SYSTEM_SHORT_NAME}`,
+    'Tra cứu thông tin trạng thái đặt bàn trực tuyến theo mã số.'
+  );
+
   const [searchParams] = useSearchParams();
   const [code, setCode] = useState(searchParams.get('code') || '');
   const [reservation, setReservation] = useState<Reservation | null>(null);
@@ -66,178 +73,153 @@ export const LookupPage: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'CONFIRMED':
-        return <span className="px-3 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full">Đã Xác Nhận</span>;
+        return <span className="px-2 py-0.5 bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30 text-[10px] font-medium rounded">Đã Xác Nhận</span>;
       case 'CHECKED_IN':
-        return <span className="px-3 py-1 bg-blue-100 text-blue-800 text-xs font-bold rounded-full">Đã Vào Bàn</span>;
+        return <span className="px-2 py-0.5 bg-[#8F2635]/10 text-[#8F2635] border border-[#8F2635]/30 text-[10px] font-medium rounded">Đã Vào Bàn</span>;
       case 'PENDING':
-        return <span className="px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">Chờ Xác Nhận</span>;
+        return <span className="px-2 py-0.5 bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30 text-[10px] font-medium rounded">Chờ Xác Nhận</span>;
       case 'CANCELLED':
-        return <span className="px-3 py-1 bg-rose-100 text-rose-800 text-xs font-bold rounded-full">Đã Hủy</span>;
+        return <span className="px-2 py-0.5 bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30 text-[10px] font-medium rounded">Đã Hủy</span>;
       default:
-        return <span className="px-3 py-1 bg-stone-100 text-stone-800 text-xs font-bold rounded-full">{status}</span>;
+        return <span className="px-2 py-0.5 bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5] text-[10px] font-medium rounded">{status}</span>;
     }
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-2xl mx-auto">
-        <div className="text-center mb-8">
-          <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
-            Tra Cứu & Quản Lý Đặt Chỗ
-          </span>
-          <h1 className="text-3xl font-bold font-display text-stone-900 mb-3">
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] py-8 px-4 sm:px-6 lg:px-8 space-y-4">
+      {/* Breadcrumb */}
+      <div className="max-w-2xl mx-auto flex items-center gap-2 text-xs text-[#777777]">
+        <Home className="w-3.5 h-3.5" />
+        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <span>Trang chủ</span>
+        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <span className="text-[#292929] font-medium">Tra cứu đặt bàn</span>
+      </div>
+
+      <div className="max-w-2xl mx-auto space-y-4">
+        {/* Header */}
+        <div className="text-center">
+          <h1 className="text-xl font-semibold text-[#292929]">
             Kiểm Tra Thông Tin Đặt Bàn
           </h1>
-          <p className="text-sm text-stone-600">
-            Nhập mã đặt bàn của quý khách (VD: RES-202610-8472) để xem thông tin chi tiết.
+          <p className="text-xs text-[#777777] mt-0.5">
+            Nhập mã đặt bàn của quý khách (VD: RES-202610-8472) để xem chi tiết hoặc thay đổi.
           </p>
         </div>
 
         {/* Search Bar */}
-        <div className="bg-white p-4 rounded-2xl shadow-sm border border-stone-200 mb-8">
+        <div className="bg-[#FFFFFF] p-3 rounded border border-[#E5E5E5] shadow-none">
           <form onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1">
-              <Search className="w-5 h-5 text-stone-400 absolute left-3.5 top-3.5" />
+              <Search className="w-3.5 h-3.5 text-[#777777] absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Nhập mã đặt bàn (VD: RES-202610-8472)..."
+                placeholder="Nhập mã đặt bàn..."
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="w-full h-12 pl-11 pr-4 rounded-xl bg-stone-50 border border-stone-200 text-stone-900 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono font-medium"
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                className="w-full h-8 pl-8 pr-3 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-xs font-mono font-medium text-[#292929] focus:outline-none focus:border-[#8F2635]"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="px-6 h-12 bg-brand-600 hover:bg-brand-500 text-white font-semibold text-sm rounded-xl shadow-sm transition-all"
+              className="h-8 px-4 bg-[#8F2635] hover:bg-[#781f2c] text-white rounded text-xs font-medium transition-colors"
             >
-              {loading ? 'Đang tìm...' : 'Tra Cứu'}
+              {loading ? 'Đang tra cứu...' : 'Tra Cứu'}
             </button>
           </form>
         </div>
 
-        {/* Error message */}
+        {/* Error Alert */}
         {errorMsg && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3 mb-6">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-500" />
+          <div className="p-3 rounded bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {/* Result Card */}
         {reservation && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-md border border-stone-200 text-stone-900">
-            <div className="flex items-center justify-between pb-6 border-b border-stone-100 mb-6">
+          <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] p-5 shadow-none space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
               <div>
-                <span className="text-xs text-stone-400 uppercase tracking-wider block">Mã Đặt Bàn</span>
-                <span className="text-2xl font-black font-mono text-brand-600">
-                  {reservation.reservationCode}
-                </span>
+                <span className="text-[10px] font-mono text-[#777777] uppercase block">Mã đặt bàn</span>
+                <span className="text-sm font-semibold font-mono text-[#8F2635]">{reservation.reservationCode}</span>
               </div>
-              <div>{getStatusBadge(reservation.status)}</div>
+              {getStatusBadge(reservation.status)}
             </div>
 
-            <div className="space-y-4 text-sm mb-8">
-              <div className="flex items-center justify-between py-2 border-b border-stone-50">
-                <span className="text-stone-500">Khách Hàng</span>
-                <strong className="text-stone-900">{reservation.guestName}</strong>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="text-[#777777] block text-[11px]">Họ tên khách</span>
+                <strong className="text-[#292929]">{reservation.guestName}</strong>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-stone-50">
-                <span className="text-stone-500">Số Điện Thoại</span>
-                <strong className="text-stone-900">{reservation.guestPhone}</strong>
+              <div>
+                <span className="text-[#777777] block text-[11px]">Số lượng khách</span>
+                <strong className="text-[#292929]">{reservation.guestCount} khách</strong>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-stone-50">
-                <span className="text-stone-500 flex items-center gap-1.5">
-                  <Calendar className="w-4 h-4 text-stone-400" /> Ngày & Giờ
-                </span>
-                <strong className="text-stone-900">
-                  {new Date(reservation.reservationTime).toLocaleTimeString('vi-VN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}{' '}
-                  • {new Date(reservation.reservationTime).toLocaleDateString('vi-VN')}
+              <div>
+                <span className="text-[#777777] block text-[11px]">Thời gian hẹn</span>
+                <strong className="text-[#292929]">
+                  {new Date(reservation.reservationTime).toLocaleString('vi-VN')}
                 </strong>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-stone-50">
-                <span className="text-stone-500 flex items-center gap-1.5">
-                  <Users className="w-4 h-4 text-stone-400" /> Số Lượng Khách
-                </span>
-                <strong className="text-stone-900">{reservation.guestCount} Người</strong>
+              <div>
+                <span className="text-[#777777] block text-[11px]">Chi nhánh</span>
+                <strong className="text-[#292929]">{reservation.branch?.name || 'Hương Việt'}</strong>
               </div>
-              <div className="flex items-center justify-between py-2 border-b border-stone-50">
-                <span className="text-stone-500">Bàn Gán Dự Kiến</span>
-                <strong className="text-stone-900">
-                  {reservation.table?.code || 'Sẽ được xếp khi đến'}
-                </strong>
-              </div>
-              {reservation.specialRequests && (
-                <div className="py-2 border-b border-stone-50">
-                  <span className="text-stone-500 block mb-1">Yêu Cầu Đặc Biệt</span>
-                  <div className="bg-stone-50 p-2.5 rounded-lg text-xs text-stone-700 italic">
-                    "{reservation.specialRequests}"
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Cancel Button if active */}
-            {['CONFIRMED', 'PENDING'].includes(reservation.status) && (
-              <div className="pt-4 border-t border-stone-100 flex justify-end">
+            {reservation.status === 'CONFIRMED' && (
+              <div className="pt-3 border-t border-[#E5E5E5] text-right">
                 <button
                   type="button"
                   onClick={() => setCancelModalOpen(true)}
-                  className="px-4 py-2 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5"
+                  className="h-7 px-3 text-xs font-medium text-[#C73535] border border-[#C73535]/30 hover:bg-[#C73535]/10 rounded transition-colors"
                 >
-                  <XCircle className="w-4 h-4" />
-                  Yêu Cầu Hủy Bàn
+                  Hủy đặt bàn này
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* Cancel Confirmation Modal */}
+        {/* Cancel Modal */}
         {cancelModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-              <h3 className="text-lg font-bold text-stone-900 mb-2">
-                Xác Nhận Hủy Đặt Bàn?
-              </h3>
-              <p className="text-xs text-stone-600 mb-3">
-                Quý khách có chắc chắn muốn hủy lượt đặt bàn này? Bàn sẽ được giải phóng cho khách hàng khác trên hệ thống.
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#292929]/50">
+            <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 max-w-sm w-full space-y-3 shadow-lg">
+              <h3 className="text-sm font-semibold text-[#292929]">Xác Nhận Hủy Đặt Bàn</h3>
+              <p className="text-xs text-[#777777]">
+                Nhập số điện thoại đặt bàn để xác thực yêu cầu hủy.
               </p>
-              <div className="mb-3">
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Số điện thoại đặt bàn (hoặc 4 số cuối để xác thực):
-                </label>
-                <input
-                  type="tel"
-                  placeholder="Nhập SĐT xác nhận..."
-                  value={confirmPhone}
-                  onChange={(e) => setConfirmPhone(e.target.value)}
-                  className="w-full h-10 px-3 text-xs rounded-xl bg-stone-50 border border-stone-200 text-stone-900 focus:outline-none focus:ring-2 focus:ring-rose-500 font-medium"
-                />
-              </div>
+              <input
+                type="tel"
+                placeholder="Số điện thoại đã dùng đặt bàn"
+                value={confirmPhone}
+                onChange={(e) => setConfirmPhone(e.target.value)}
+                className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
+              />
               <textarea
                 rows={2}
-                placeholder="Lý do hủy (bận việc đột xuất, đổi địa điểm...)"
+                placeholder="Lý do hủy..."
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full p-3 text-xs rounded-xl bg-stone-50 border border-stone-200 text-stone-900 mb-4"
+                className="w-full p-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
               />
-              <div className="flex items-center justify-end gap-3">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
+                  type="button"
                   onClick={() => setCancelModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-lg"
+                  className="h-8 px-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs text-[#292929]"
                 >
                   Đóng
                 </button>
                 <button
+                  type="button"
                   onClick={handleCancelReservation}
-                  disabled={loading}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg shadow-sm"
+                  className="h-8 px-3 bg-[#C73535] text-white rounded text-xs font-medium hover:bg-[#b52a2a]"
                 >
-                  Xác Nhận Hủy
+                  Xác nhận hủy
                 </button>
               </div>
             </div>

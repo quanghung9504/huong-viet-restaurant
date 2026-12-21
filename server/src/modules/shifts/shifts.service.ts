@@ -1,8 +1,10 @@
-import { prisma, isDatabaseOnline } from '../../lib/prisma.js';
+import { prisma, isDatabaseOnline, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
-import { NotFoundError, BadRequestError } from '../../lib/errors.js';
+import { NotFoundError, BadRequestError, ForbiddenError } from '../../lib/errors.js';
 import { recordAuditLog } from '../../lib/audit.js';
 import { logger } from '../../lib/logger.js';
+import { assertStaffBranchAccess } from '../../lib/branchScope.js';
+import { TokenPayload } from '../../lib/jwt.js';
 
 export function parseTimeToMinutes(timeStr: string): number {
   const [h, m] = timeStr.split(':').map(Number);
@@ -37,7 +39,7 @@ export class ShiftsService {
             branch: { select: { id: true, name: true, code: true } },
           },
         });
-        if (emps.length > 0) {
+        if (isPersistentDatabaseRequired() || emps.length > 0) {
           return emps.map((e) => ({
             id: e.id,
             userId: e.userId,
@@ -50,8 +52,14 @@ export class ShiftsService {
           }));
         }
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) {
+          logger.error('Prisma getEmployees failed in persistent DB mode: ' + err.message);
+          throw err;
+        }
         logger.warn('Prisma getEmployees fallback: ' + err.message);
       }
+    } else if (isPersistentDatabaseRequired()) {
+      throw new Error('Cơ sở dữ liệu PostgreSQL không khả dụng trong chế độ Persistent DB (getEmployees).');
     }
 
     const profiles = (inMemoryDB as any).employeeProfiles || [];
@@ -103,27 +111,31 @@ export class ShiftsService {
           orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
         });
 
-        if (shifts.length > 0) {
-          return shifts.map((s) => ({
-            id: s.id,
-            employeeProfileId: s.employeeProfileId,
-            employeeName: s.employee.user.fullName,
-            employeeCode: s.employee.employeeCode,
-            position: s.employee.position,
-            branchName: s.employee.branch?.name || '',
-            branchId: s.employee.branchId,
-            shiftName: s.shiftName,
-            date: s.date.toISOString().split('T')[0],
-            startTime: s.startTime,
-            endTime: s.endTime,
-            status: s.status,
-            notes: s.notes,
-            createdAt: s.createdAt,
-          }));
-        }
+        return shifts.map((s) => ({
+          id: s.id,
+          employeeProfileId: s.employeeProfileId,
+          employeeName: s.employee.user.fullName,
+          employeeCode: s.employee.employeeCode,
+          position: s.employee.position,
+          branchName: s.employee.branch?.name || '',
+          branchId: s.employee.branchId,
+          shiftName: s.shiftName,
+          date: s.date.toISOString().split('T')[0],
+          startTime: s.startTime,
+          endTime: s.endTime,
+          status: s.status,
+          notes: s.notes,
+          createdAt: s.createdAt,
+        }));
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) {
+          logger.error('Prisma getShifts failed in persistent DB mode: ' + err.message);
+          throw err;
+        }
         logger.warn('Prisma getShifts fallback: ' + err.message);
       }
+    } else if (isPersistentDatabaseRequired()) {
+      throw new Error('Cơ sở dữ liệu PostgreSQL không khả dụng trong chế độ Persistent DB (getShifts).');
     }
 
     // In-memory fallback
@@ -171,7 +183,8 @@ export class ShiftsService {
       notes?: string;
     },
     callerUserId?: string,
-    callerEmail?: string
+    callerEmail?: string,
+    callerUser?: TokenPayload
   ) {
     const { employeeProfileId, shiftName, date, startTime, endTime, notes } = data;
 
@@ -189,6 +202,21 @@ export class ShiftsService {
     }
 
     const formattedDate = date.split('T')[0];
+
+    if (callerUser && (await isDatabaseOnline())) {
+      const empProfile = await prisma.employeeProfile.findUnique({
+        where: { id: employeeProfileId },
+        select: { id: true, branchId: true },
+      });
+      if (!empProfile) {
+        throw new NotFoundError('Không tìm thấy hồ sơ nhân viên');
+      }
+      assertStaffBranchAccess(
+        callerUser,
+        empProfile.branchId,
+        'Bạn không có quyền phân ca cho nhân viên chi nhánh khác'
+      );
+    }
 
     // Chống phân ca trùng hoặc giao thoa thời gian cho cùng 1 nhân viên
     const existingShifts = await this.getShifts({
@@ -253,8 +281,14 @@ export class ShiftsService {
           notes: shift.notes,
         };
       } catch (err: any) {
+        if (isPersistentDatabaseRequired()) {
+          logger.error('Prisma createShift failed in persistent DB mode: ' + err.message);
+          throw err;
+        }
         logger.warn('Prisma createShift fallback: ' + err.message);
       }
+    } else if (isPersistentDatabaseRequired()) {
+      throw new Error('Cơ sở dữ liệu PostgreSQL không khả dụng trong chế độ Persistent DB (createShift).');
     }
 
     // In-memory fallback
@@ -298,7 +332,8 @@ export class ShiftsService {
     status: string,
     notes?: string,
     callerUserId?: string,
-    callerEmail?: string
+    callerEmail?: string,
+    callerUser?: TokenPayload
   ) {
     const validStatuses = ['SCHEDULED', 'ACTIVE', 'COMPLETED', 'ABSENT'];
     if (!validStatuses.includes(status)) {
@@ -307,6 +342,19 @@ export class ShiftsService {
 
     if (await isDatabaseOnline()) {
       try {
+        if (callerUser) {
+          const existing = await prisma.shift.findUnique({
+            where: { id },
+            include: { employee: { select: { branchId: true } } },
+          });
+          if (!existing) throw new NotFoundError('Không tìm thấy ca làm việc');
+          assertStaffBranchAccess(
+            callerUser,
+            existing.employee.branchId,
+            'Bạn không có quyền cập nhật ca làm việc của chi nhánh khác'
+          );
+        }
+
         const updated = await prisma.shift.update({
           where: { id },
           data: {
@@ -326,8 +374,18 @@ export class ShiftsService {
 
         return updated;
       } catch (err: any) {
+        if (err instanceof ForbiddenError || err instanceof NotFoundError || err instanceof BadRequestError) {
+          throw err;
+        }
+        if (isPersistentDatabaseRequired()) {
+          if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy ca làm việc');
+          logger.error('Prisma updateShiftStatus failed in persistent DB mode: ' + err.message);
+          throw err;
+        }
         logger.warn('Prisma updateShiftStatus fallback: ' + err.message);
       }
+    } else if (isPersistentDatabaseRequired()) {
+      throw new Error('Cơ sở dữ liệu PostgreSQL không khả dụng trong chế độ Persistent DB (updateShiftStatus).');
     }
 
     const memShifts: any[] = (inMemoryDB as any).shifts || [];
@@ -349,9 +407,22 @@ export class ShiftsService {
     return item;
   }
 
-  async deleteShift(id: string, callerUserId?: string, callerEmail?: string) {
+  async deleteShift(id: string, callerUserId?: string, callerEmail?: string, callerUser?: TokenPayload) {
     if (await isDatabaseOnline()) {
       try {
+        if (callerUser) {
+          const existing = await prisma.shift.findUnique({
+            where: { id },
+            include: { employee: { select: { branchId: true } } },
+          });
+          if (!existing) throw new NotFoundError('Không tìm thấy ca làm việc');
+          assertStaffBranchAccess(
+            callerUser,
+            existing.employee.branchId,
+            'Bạn không có quyền xóa ca làm việc của chi nhánh khác'
+          );
+        }
+
         await prisma.shift.delete({
           where: { id },
         });
@@ -366,8 +437,18 @@ export class ShiftsService {
 
         return { success: true };
       } catch (err: any) {
+        if (err instanceof ForbiddenError || err instanceof NotFoundError || err instanceof BadRequestError) {
+          throw err;
+        }
+        if (isPersistentDatabaseRequired()) {
+          if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy ca làm việc');
+          logger.error('Prisma deleteShift failed in persistent DB mode: ' + err.message);
+          throw err;
+        }
         logger.warn('Prisma deleteShift fallback: ' + err.message);
       }
+    } else if (isPersistentDatabaseRequired()) {
+      throw new Error('Cơ sở dữ liệu PostgreSQL không khả dụng trong chế độ Persistent DB (deleteShift).');
     }
 
     const memShifts: any[] = (inMemoryDB as any).shifts || [];

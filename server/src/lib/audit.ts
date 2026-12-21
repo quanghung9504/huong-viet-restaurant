@@ -1,4 +1,4 @@
-import { prisma, isDatabaseOnline } from './prisma.js';
+import { prisma, isDatabaseOnline, isPersistentDatabaseRequired } from './prisma.js';
 import { inMemoryDB } from './mockData.js';
 import { logger } from './logger.js';
 
@@ -85,13 +85,20 @@ export async function recordAuditLog(input: AuditLogInput) {
         logger.error(`❌ Lỗi ghi AuditLog giao dịch trọng yếu [${input.action}]: ${err.message}`);
         throw new Error(`Ghi nhận kiểm toán nghiệp vụ trọng yếu [${input.action}] thất bại: ${err.message}`);
       }
+      if (isPersistentDatabaseRequired()) {
+        logger.error(`❌ Lỗi ghi AuditLog [${input.action}] trong chế độ Persistent DB (không fallback RAM): ${err.message}`);
+        return null;
+      }
       logger.warn('Prisma record audit log fallback: ' + err.message);
     }
   } else if (input.critical) {
     throw new Error(`Ghi nhận kiểm toán nghiệp vụ trọng yếu [${input.action}] thất bại: Database offline`);
+  } else if (isPersistentDatabaseRequired()) {
+    logger.error(`❌ Database offline khi ghi AuditLog [${input.action}] trong chế độ Persistent DB (không fallback RAM)`);
+    return null;
   }
 
-  // Fallback in-memory
+  // Fallback in-memory (chỉ cho chế độ không yêu cầu persistent DB)
   const memLog = {
     id: `audit-${Date.now()}`,
     ...input,

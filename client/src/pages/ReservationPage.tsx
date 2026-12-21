@@ -32,9 +32,10 @@ export const ReservationPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  // Form states
+  // Form states (DEF-FE-11: không hardcode 'branch-001' hay khu vực Q1)
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [selectedBranchId, setSelectedBranchId] = useState('branch-001');
+  const [branchAreas, setBranchAreas] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState(searchParams.get('branchId') || '');
   const [date, setDate] = useState(
     searchParams.get('date') || new Date(Date.now() + 86400000).toISOString().split('T')[0]
   );
@@ -67,6 +68,25 @@ export const ReservationPage: React.FC = () => {
   });
   const [showDishPicker, setShowDishPicker] = useState(false);
   const [dishSearch, setDishSearch] = useState('');
+  const [availableDishes, setAvailableDishes] = useState<any[]>(CULINARY_50_DISHES);
+
+  useEffect(() => {
+    api.getMenuItems()
+      .then((items) => {
+        if (Array.isArray(items) && items.length > 0) {
+          const valid = items
+            .filter((i: any) => !i.code.startsWith('ITEM-'))
+            .map((i: any) => ({
+              code: i.code,
+              name: i.name,
+              price: Number(i.basePrice || i.price || 0),
+              description: i.description || '',
+            }));
+          setAvailableDishes(valid);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const [specialRequests, setSpecialRequests] = useState('');
 
@@ -86,15 +106,38 @@ export const ReservationPage: React.FC = () => {
     api.getBranches()
       .then((data) => {
         setBranches(data);
-        if (data.length > 0) setSelectedBranchId(data[0].id);
+        if (data.length > 0) {
+          const branchParam = searchParams.get('branchId') || searchParams.get('branch');
+          const matched = branchParam
+            ? data.find((b: any) => b.id === branchParam || b.code === branchParam)
+            : null;
+          setSelectedBranchId((prev) => prev || matched?.id || data[0].id);
+        }
       })
       .catch((err) => console.error('Lỗi tải chi nhánh:', err));
   }, []);
 
-  // Live Capacity Check Engine Trigger
+  // DEF-FE-11: Nạp danh sách khu vực thực tế theo từng chi nhánh (không hardcode area-001..003 của Q1)
+  useEffect(() => {
+    if (!selectedBranchId) return;
+    setSelectedAreaId('all');
+    api.getTables(selectedBranchId)
+      .then((tbls: any[]) => {
+        const areaMap = new Map<string, string>();
+        (tbls || []).forEach((t: any) => {
+          if (t.area?.id && t.area?.name) {
+            areaMap.set(t.area.id, t.area.name);
+          }
+        });
+        setBranchAreas(Array.from(areaMap.entries()).map(([id, name]) => ({ id, name })));
+      })
+      .catch(() => setBranchAreas([]));
+  }, [selectedBranchId]);
+
+  // Live Capacity Check Engine Trigger (DEF-FE-12: múi giờ Việt Nam +07:00, không gắn 'Z' UTC)
   useEffect(() => {
     if (!selectedBranchId || !date || !time || !guestCount || guestCount <= 0) return;
-    const reservationTimeIso = `${date}T${time}:00.000Z`;
+    const reservationTimeIso = `${date}T${time}:00+07:00`;
 
     setCheckingCapacity(true);
     api.checkCapacity({
@@ -156,7 +199,8 @@ export const ReservationPage: React.FC = () => {
       return;
     }
 
-    const reservationTimeIso = `${date}T${time}:00.000Z`;
+    // DEF-FE-12: Gửi đúng múi giờ Việt Nam +07:00 để tránh lệch +7 tiếng
+    const reservationTimeIso = `${date}T${time}:00+07:00`;
 
     const selectedMergedOption = capacityResult?.mergedTableOptions?.find(
       (m: any) => m.clusterKey === selectedMergedClusterKey
@@ -206,14 +250,14 @@ export const ReservationPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#faf8f5] py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F7F7F7] py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="text-center mb-10">
-          <span className="text-xs font-extrabold text-[#a3481e] uppercase tracking-widest block mb-2">
+          <span className="text-xs font-extrabold text-[#8F2635] uppercase tracking-widest block mb-2">
             Hương Việt • Ẩm Thực Tinh Hoa
           </span>
-          <h1 className="text-3xl sm:text-5xl font-bold font-serif text-stone-900 mb-4">
+          <h1 className="text-3xl sm:text-5xl font-bold font-sans text-stone-900 mb-4">
             Giữ Chỗ Bàn Tiệc Trực Tuyến
           </h1>
           <p className="text-sm sm:text-base text-stone-600 max-w-2xl mx-auto">
@@ -223,7 +267,7 @@ export const ReservationPage: React.FC = () => {
 
         {/* Confirmation Modal / Success Screen */}
         {confirmedReservation ? (
-          <div className="bg-white rounded-3xl p-8 sm:p-10 shadow-xl border border-emerald-100 text-center animate-in fade-in duration-300">
+          <div className="bg-white rounded p-8 sm:p-10 shadow-xl border border-emerald-100 text-center animate-in fade-in duration-300">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-6">
               <CheckCircle2 className="w-10 h-10" />
             </div>
@@ -231,7 +275,7 @@ export const ReservationPage: React.FC = () => {
             <span className="text-xs font-bold text-emerald-600 uppercase tracking-widest block mb-2">
               {confirmedReservation.status === 'PENDING' ? 'Yêu Cầu Đang Chờ Duyệt' : 'Đặt Bàn Thành Công'}
             </span>
-            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-stone-900 mb-4">
+            <h2 className="text-2xl sm:text-3xl font-bold font-sans text-stone-900 mb-4">
               Cảm Ơn Quý Khách {confirmedReservation.guestName}!
             </h2>
             <p className="text-sm text-stone-600 mb-8 max-w-md mx-auto">
@@ -241,11 +285,11 @@ export const ReservationPage: React.FC = () => {
             </p>
 
             {/* Code Box */}
-            <div className="bg-[#faf8f5] border-2 border-dashed border-stone-300 rounded-2xl p-6 max-w-md mx-auto mb-8 relative">
+            <div className="bg-[#F7F7F7] border-2 border-dashed border-stone-300 rounded-2xl p-6 max-w-md mx-auto mb-8 relative">
               <div className="text-xs text-stone-500 font-medium mb-1 uppercase tracking-wider">
                 Mã Đặt Bàn Của Bạn
               </div>
-              <div className="text-2xl sm:text-3xl font-extrabold text-[#a3481e] tracking-wider mb-2 font-mono">
+              <div className="text-2xl sm:text-3xl font-extrabold text-[#8F2635] tracking-wider mb-2 font-mono">
                 {confirmedReservation.reservationCode}
               </div>
               <button
@@ -302,7 +346,7 @@ export const ReservationPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
                 onClick={() => navigate(`/lookup?code=${confirmedReservation.reservationCode}`)}
-                className="px-6 py-3 rounded-xl bg-[#a3481e] hover:bg-[#8a3311] text-white font-semibold text-sm shadow-md transition-all flex items-center gap-2"
+                className="px-6 py-3 rounded-xl bg-[#8F2635] hover:bg-[#781f2c] text-white font-semibold text-sm shadow-md transition-all flex items-center gap-2"
               >
                 Tra Cứu / Quản Lý Đặt Bàn
                 <ArrowRight className="w-4 h-4" />
@@ -317,7 +361,7 @@ export const ReservationPage: React.FC = () => {
           </div>
         ) : (
           /* Booking Form */
-          <div className="bg-white rounded-3xl p-6 sm:p-10 shadow-lg border border-stone-200/80">
+          <div className="bg-white rounded p-6 sm:p-10 shadow-lg border border-stone-200/80">
             {errorMsg && (
               <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-500" />
@@ -328,12 +372,12 @@ export const ReservationPage: React.FC = () => {
             {dishCodeParam && (
               <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <UtensilsCrossed className="w-4 h-4 text-[#a3481e]" />
+                  <UtensilsCrossed className="w-4 h-4 text-[#8F2635]" />
                   <span>
-                    Quý khách đang đặt bàn để thưởng thức món: <strong className="font-mono text-[#a3481e] bg-amber-100 px-2 py-0.5 rounded">{dishCodeParam}</strong>
+                    Quý khách đang đặt bàn để thưởng thức món: <strong className="font-mono text-[#8F2635] bg-amber-100 px-2 py-0.5 rounded">{dishCodeParam}</strong>
                   </span>
                 </div>
-                <span className="text-xs text-[#a3481e] font-semibold">Đã ghi chú</span>
+                <span className="text-xs text-[#8F2635] font-semibold">Đã ghi chú</span>
               </div>
             )}
 
@@ -341,7 +385,7 @@ export const ReservationPage: React.FC = () => {
               {/* Section 1: Chi nhánh, Khu vực & Thời gian */}
               <div>
                 <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-                  <MapPin className="w-5 h-5 text-[#a3481e]" />
+                  <MapPin className="w-5 h-5 text-[#8F2635]" />
                   1. Chi Nhánh, Khu Vực & Thời Gian
                 </h3>
 
@@ -353,7 +397,7 @@ export const ReservationPage: React.FC = () => {
                     <select
                       value={selectedBranchId}
                       onChange={(e) => setSelectedBranchId(e.target.value)}
-                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                     >
                       {branches.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -370,12 +414,14 @@ export const ReservationPage: React.FC = () => {
                     <select
                       value={selectedAreaId}
                       onChange={(e) => setSelectedAreaId(e.target.value)}
-                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                     >
                       <option value="all">Tất cả khu vực</option>
-                      <option value="area-001">Sảnh Trệt (Trong nhà)</option>
-                      <option value="area-002">Sân Vườn Sinh Thái</option>
-                      <option value="area-003">Phòng VIP Hoàng Gia</option>
+                      {branchAreas.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
                     </select>
                   </div>
 
@@ -388,7 +434,7 @@ export const ReservationPage: React.FC = () => {
                       value={date}
                       min={new Date().toISOString().split('T')[0]}
                       onChange={(e) => setDate(e.target.value)}
-                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                     />
                   </div>
                 </div>
@@ -405,7 +451,7 @@ export const ReservationPage: React.FC = () => {
                         onClick={() => setTime(slot)}
                         className={`py-2.5 px-2 rounded-xl text-xs font-semibold border transition-all ${
                           time === slot
-                            ? 'bg-[#a3481e] text-white border-[#a3481e] shadow-sm'
+                            ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-sm'
                             : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
                         }`}
                       >
@@ -420,7 +466,7 @@ export const ReservationPage: React.FC = () => {
               <div className="pt-6 border-t border-stone-100">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
-                    <Users className="w-5 h-5 text-[#a3481e]" />
+                    <Users className="w-5 h-5 text-[#8F2635]" />
                     2. Số Lượng Khách Đến
                   </h3>
                   {checkingCapacity && (
@@ -438,7 +484,7 @@ export const ReservationPage: React.FC = () => {
                       onClick={() => setGuestCount(num)}
                       className={`h-11 px-4 rounded-xl text-sm font-semibold border transition-all ${
                         guestCount === num
-                          ? 'bg-[#a3481e] text-white border-[#a3481e] shadow-sm'
+                          ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-sm'
                           : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
                       }`}
                     >
@@ -460,7 +506,7 @@ export const ReservationPage: React.FC = () => {
               {/* Section 3: Phương án Bàn Thông Minh (Smart Capacity Options) */}
               <div className="pt-6 border-t border-stone-100">
                 <h3 className="text-lg font-bold text-stone-900 mb-2 flex items-center gap-2">
-                  <Layers className="w-5 h-5 text-[#a3481e]" />
+                  <Layers className="w-5 h-5 text-[#8F2635]" />
                   3. Phương Án Bố Trí Bàn Phù Hợp
                 </h3>
                 <p className="text-xs text-stone-500 mb-3">
@@ -484,7 +530,7 @@ export const ReservationPage: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-[10px] text-stone-500 uppercase tracking-wider block font-semibold">Khung Giờ Dự Kiến</span>
-                      <strong className="text-[#a3481e] font-bold">{capacityResult.dayStats.timeSlot}</strong>
+                      <strong className="text-[#8F2635] font-bold">{capacityResult.dayStats.timeSlot}</strong>
                     </div>
                   </div>
                 )}
@@ -510,7 +556,7 @@ export const ReservationPage: React.FC = () => {
                             }}
                             className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
                               isSelected
-                                ? 'bg-amber-50/80 border-[#a3481e] shadow-sm ring-1 ring-[#a3481e]'
+                                ? 'bg-amber-50/80 border-[#8F2635] shadow-sm ring-1 ring-[#8F2635]'
                                 : 'bg-stone-50 hover:bg-white border-stone-200'
                             }`}
                           >
@@ -563,13 +609,13 @@ export const ReservationPage: React.FC = () => {
                             }}
                             className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
                               isSelected
-                                ? 'bg-amber-50/80 border-[#a3481e] shadow-sm ring-1 ring-[#a3481e]'
+                                ? 'bg-amber-50/80 border-[#8F2635] shadow-sm ring-1 ring-[#8F2635]'
                                 : 'bg-stone-50 hover:bg-white border-stone-200'
                             }`}
                           >
                             <div>
                               <div className="flex items-center justify-between mb-1.5">
-                                <span className="font-mono font-extrabold text-sm text-[#a3481e] flex items-center gap-1.5">
+                                <span className="font-mono font-extrabold text-sm text-[#8F2635] flex items-center gap-1.5">
                                   <LinkIcon className="w-3.5 h-3.5" />
                                   {merged.tableCodes.join(' + ')}
                                 </span>
@@ -649,13 +695,13 @@ export const ReservationPage: React.FC = () => {
               <div className="pt-6 border-t border-stone-100">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
-                    <UtensilsCrossed className="w-5 h-5 text-[#a3481e]" />
+                    <UtensilsCrossed className="w-5 h-5 text-[#8F2635]" />
                     3. Chọn Món Ăn Đặt Trước (Tùy Chọn)
                   </h3>
                   <button
                     type="button"
                     onClick={() => setShowDishPicker(!showDishPicker)}
-                    className="text-xs font-bold text-[#a3481e] hover:underline flex items-center gap-1 cursor-pointer"
+                    className="text-xs font-bold text-[#8F2635] hover:underline flex items-center gap-1 cursor-pointer"
                   >
                     <span>{showDishPicker ? 'Thu gọn thực đơn' : '+ Chọn thêm món từ thực đơn'}</span>
                   </button>
@@ -670,7 +716,7 @@ export const ReservationPage: React.FC = () => {
                   <div className="mb-4 space-y-2 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
                     <div className="flex items-center justify-between text-xs font-bold text-stone-700 pb-2 border-b border-stone-200">
                       <span>Món Đã Chọn ({selectedDishes.length})</span>
-                      <span className="text-[#a3481e]">
+                      <span className="text-[#8F2635]">
                         Tạm tính: {selectedDishes.reduce((acc, d) => acc + d.price * d.quantity, 0).toLocaleString('vi-VN')} đ
                       </span>
                     </div>
@@ -743,12 +789,12 @@ export const ReservationPage: React.FC = () => {
                         placeholder="Tìm món ngon Hương Việt (lẩu, cá bống, bò wagyu, gà đồi...)..."
                         value={dishSearch}
                         onChange={(e) => setDishSearch(e.target.value)}
-                        className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-stone-200 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                        className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-stone-200 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                       />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
-                      {CULINARY_50_DISHES.filter((d) => {
+                      {availableDishes.filter((d) => {
                         if (!dishSearch.trim()) return true;
                         const q = dishSearch.toLowerCase();
                         return d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q);
@@ -759,11 +805,11 @@ export const ReservationPage: React.FC = () => {
                           return (
                             <div
                               key={dish.code}
-                              className="flex items-center justify-between gap-2 p-2 bg-white rounded-xl border border-stone-200/70 text-xs hover:border-[#a3481e] transition-colors"
+                              className="flex items-center justify-between gap-2 p-2 bg-white rounded-xl border border-stone-200/70 text-xs hover:border-[#8F2635] transition-colors"
                             >
                               <div className="min-w-0 flex-1">
                                 <span className="font-semibold text-stone-900 block truncate">{dish.name}</span>
-                                <span className="text-[#a3481e] font-bold">{dish.price.toLocaleString('vi-VN')} đ</span>
+                                <span className="text-[#8F2635] font-bold">{dish.price.toLocaleString('vi-VN')} đ</span>
                               </div>
 
                               <button
@@ -785,7 +831,7 @@ export const ReservationPage: React.FC = () => {
                                 className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
                                   isPicked
                                     ? 'bg-amber-600 text-white shadow-xs'
-                                    : 'bg-stone-100 hover:bg-[#a3481e] text-stone-700 hover:text-white'
+                                    : 'bg-stone-100 hover:bg-[#8F2635] text-stone-700 hover:text-white'
                                 }`}
                               >
                                 <Plus className="w-3 h-3" />
@@ -802,7 +848,7 @@ export const ReservationPage: React.FC = () => {
               {/* Section 4: Thông tin liên hệ */}
               <div className="pt-6 border-t border-stone-100">
                 <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
-                  <CalendarCheck className="w-5 h-5 text-[#a3481e]" />
+                  <CalendarCheck className="w-5 h-5 text-[#8F2635]" />
                   4. Thông Tin Liên Hệ Khách Hàng
                 </h3>
 
@@ -817,7 +863,7 @@ export const ReservationPage: React.FC = () => {
                       placeholder="VD: Nguyễn Văn Anh"
                       value={guestName}
                       onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                     />
                   </div>
 
@@ -831,7 +877,7 @@ export const ReservationPage: React.FC = () => {
                       placeholder="VD: 0901234567"
                       value={guestPhone}
                       onChange={(e) => setGuestPhone(e.target.value)}
-                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                      className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                     />
                   </div>
                 </div>
@@ -845,7 +891,7 @@ export const ReservationPage: React.FC = () => {
                     placeholder="VD: email@gmail.com"
                     value={guestEmail}
                     onChange={(e) => setGuestEmail(e.target.value)}
-                    className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                    className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                   />
                 </div>
 
@@ -858,7 +904,7 @@ export const ReservationPage: React.FC = () => {
                     placeholder="VD: Chúng tôi cần 1 ghế trẻ em và bàn gần cửa sổ..."
                     value={specialRequests}
                     onChange={(e) => setSpecialRequests(e.target.value)}
-                    className="w-full p-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#a3481e]"
+                    className="w-full p-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                   />
                 </div>
               </div>
@@ -868,7 +914,7 @@ export const ReservationPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading || (capacityResult?.planType === 'C' && guestCount < 15)}
-                  className="w-full h-14 rounded-xl bg-gradient-to-r from-[#a3481e] to-amber-700 hover:from-[#8a3311] hover:to-amber-800 text-white font-bold text-base shadow-lg shadow-[#a3481e]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+                  className="w-full h-14 rounded-xl bg-gradient-to-r from-[#8F2635] to-amber-700 hover:from-[#781f2c] hover:to-amber-800 text-white font-bold text-base shadow-lg shadow-[#8F2635]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {loading ? 'Hệ Thống Đang Xử Lý & Khóa Chỗ...' : (
                     guestCount >= 15

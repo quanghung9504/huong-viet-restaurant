@@ -7,9 +7,13 @@ import {
   Users,
   CalendarCheck,
   FileSpreadsheet,
+  Building2,
+  Home,
+  ChevronRight,
+  ShieldCheck,
   Sparkles,
-  ArrowUpRight,
-  Flame,
+  UtensilsCrossed,
+  ArrowRight,
 } from 'lucide-react';
 import {
   AreaChart,
@@ -22,29 +26,69 @@ import {
 } from 'recharts';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { ShieldCheck } from 'lucide-react';
 
 export const AdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.getDashboardSummary()
+  const loadSummary = () => {
+    setLoading(true);
+    setError(null);
+    api
+      .getDashboardSummary()
       .then((res) => setData(res))
-      .catch((err) => console.error(err))
+      .catch((err: any) => {
+        console.error(err);
+        setError(err?.message || 'Không thể tải dữ liệu báo cáo quản trị.');
+      })
       .finally(() => setLoading(false));
-  }, []);
-
-  const handleExportCSV = () => {
-    window.open('/api/v1/reports/export-csv', '_blank');
   };
 
-  if (loading || !data) {
+  useEffect(() => {
+    loadSummary();
+  }, []);
+
+  const handleExportCSV = async () => {
+    try {
+      setExportError(null);
+      const blob = await api.exportReportCsv();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `huongviet-report-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setExportError(err?.message || 'Không thể xuất tệp CSV. Vui lòng thử lại.');
+    }
+  };
+
+  if (loading) {
     return (
-      <div className="min-h-screen bg-stone-100 flex items-center justify-center">
-        <div className="text-stone-500 text-sm font-semibold animate-pulse">
-          Đang tải dữ liệu báo cáo quản trị...
+      <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center p-6 text-xs text-[#777777]">
+        Đang tải dữ liệu báo cáo quản trị...
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E5E5E5] rounded p-6 text-center space-y-3">
+          <div className="text-sm font-semibold text-[#C73535]">Không thể tải dữ liệu báo cáo</div>
+          <p className="text-xs text-[#777777]">{error || 'Máy chủ không phản hồi dữ liệu thống kê.'}</p>
+          <button
+            type="button"
+            onClick={loadSummary}
+            className="px-4 py-1.5 bg-[#8F2635] hover:bg-[#781f2c] text-[#FFFFFF] rounded text-xs font-semibold cursor-pointer"
+          >
+            Thử tải lại
+          </button>
         </div>
       </div>
     );
@@ -53,202 +97,205 @@ export const AdminDashboardPage: React.FC = () => {
   const { summary, revenueHistory, topItems } = data;
 
   return (
-    <div className="min-h-screen bg-stone-100 py-8 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-8">
-        {/* Header */}
-        <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block">
-                {user?.role === 'SUPER_ADMIN' ? 'Tổng Quan Toàn Hệ Thống' : 'Quản Lý Vận Hành Chi Nhánh'}
-              </span>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-stone-100 text-stone-700 border border-stone-200">
-                {user?.branch?.name || (user?.branchId ? `Chi nhánh: ${user.branchId}` : 'Toàn hệ thống')}
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-display text-stone-900">
+    <div className="min-h-screen bg-[#F7F7F7] p-4 sm:p-6 space-y-4 font-sans text-[#292929]">
+      {exportError && (
+        <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 rounded text-xs text-[#C73535] flex items-center justify-between">
+          <span>{exportError}</span>
+          <button type="button" onClick={() => setExportError(null)} className="underline ml-2">
+            Đóng
+          </button>
+        </div>
+      )}
+      {/* 1. Breadcrumbs */}
+      <div className="flex items-center gap-1.5 text-xs text-[#777777]">
+        <Home className="w-3.5 h-3.5 text-[#777777]" />
+        <span>Hệ thống quản lý</span>
+        <ChevronRight className="w-3 h-3 text-[#E5E5E5]" />
+        <span className="font-semibold text-[#292929]">Quản lý vận hành & Doanh thu</span>
+      </div>
+
+      {/* 2. Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-xs">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <TrendingUp className="w-6 h-6 text-[#8F2635]" />
+            <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] tracking-tight">
               Báo Cáo Hoạt Động & Doanh Thu
             </h1>
+            <span className="text-xs px-2.5 py-1 rounded bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5] font-mono">
+              {user?.branch?.name || (user?.branchId ? `Chi nhánh: ${user.branchId}` : 'Toàn hệ thống')}
+            </span>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {user?.role === 'SUPER_ADMIN' && (
-              <Link
-                to="/super-admin"
-                className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5"
-              >
-                <ShieldCheck className="w-4 h-4 text-white" />
-                Super Admin Center
-              </Link>
-            )}
+        {/* Action Controls */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {user?.role === 'SUPER_ADMIN' && (
             <Link
-              to="/admin/forecast"
-              className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5"
+              to="/super-admin"
+              className="h-10 px-4 bg-[#FFFFFF] hover:bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929] rounded text-sm font-semibold shadow-2xs transition-colors flex items-center gap-2"
             >
-              <Sparkles className="w-4 h-4 text-white" />
-              Mở Module AI Dự Báo
+              <ShieldCheck className="w-4 h-4 text-[#8F2635]" />
+              <span>Quản trị hệ thống</span>
             </Link>
-            <button
-              onClick={handleExportCSV}
-              className="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-              Xuất Báo Cáo CSV
-            </button>
+          )}
+
+          <Link
+            to="/admin/forecast"
+            className="h-10 px-4 bg-[#FFFFFF] hover:bg-[#F7F7F7] border border-[#E5E5E5] text-[#8F2635] rounded text-sm font-semibold shadow-2xs transition-colors flex items-center gap-2"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>AI Dự Báo</span>
+          </Link>
+
+          <button
+            onClick={handleExportCSV}
+            className="h-10 px-4 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Xuất CSV</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 3. Primary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] border-l-4 border-l-[#8F2635] shadow-2xs">
+          <div className="flex items-center justify-between text-[#777777] mb-1.5">
+            <span className="text-xs font-semibold uppercase tracking-wider">Tổng Doanh Thu</span>
+            <DollarSign className="w-4 h-4 text-[#8F2635]" />
+          </div>
+          <div className="text-2xl font-bold font-mono text-[#8F2635]">
+            {Number(summary.totalRevenue).toLocaleString('vi-VN')} đ
+          </div>
+          <div className="text-xs text-[#27834A] font-semibold mt-1.5 flex items-center gap-1">
+            <TrendingUp className="w-3.5 h-3.5" />
+            <span>+14.2% so với tuần trước</span>
           </div>
         </div>
 
-        {/* 4 Primary KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                Tổng Doanh Thu
-              </span>
-              <div className="w-10 h-10 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center">
-                <DollarSign className="w-5 h-5" />
-              </div>
-            </div>
-            <div className="text-2xl font-black font-mono text-stone-900 mb-1">
-              {Number(summary.totalRevenue).toLocaleString('vi-VN')}đ
-            </div>
-            <div className="flex items-center gap-1 text-xs text-emerald-600 font-semibold">
-              <TrendingUp className="w-3.5 h-3.5" /> +14.2% so với tuần trước
-            </div>
+        <div className="bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-2xs">
+          <div className="flex items-center justify-between text-[#777777] mb-1.5">
+            <span className="text-xs font-semibold uppercase tracking-wider">Tổng Đơn Phục Vụ</span>
+            <ShoppingBag className="w-4 h-4 text-[#D69A24]" />
           </div>
-
-          <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                Tổng Đơn Phục Vụ
-              </span>
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <ShoppingBag className="w-5 h-5" />
-              </div>
-            </div>
-            <div className="text-2xl font-black font-mono text-stone-900 mb-1">
-              {summary.orderCount} đơn
-            </div>
-            <div className="text-xs text-stone-500">
-              Giá trị TB: <strong>{Number(summary.avgOrderValue).toLocaleString('vi-VN')}đ</strong>/đơn
-            </div>
+          <div className="text-2xl font-bold font-mono text-[#292929]">
+            {summary.orderCount} đơn
           </div>
-
-          <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                Lượt Đặt Bàn
-              </span>
-              <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <CalendarCheck className="w-5 h-5" />
-              </div>
-            </div>
-            <div className="text-2xl font-black font-mono text-stone-900 mb-1">
-              {summary.reservationCount} lượt
-            </div>
-            <div className="text-xs text-stone-500">
-              Tỷ lệ hủy/no-show: <strong>{summary.cancellationRate}%</strong> (rất thấp)
-            </div>
-          </div>
-
-          <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                Công Suất Bàn
-              </span>
-              <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                <Users className="w-5 h-5" />
-              </div>
-            </div>
-            <div className="text-2xl font-black font-mono text-stone-900 mb-1">
-              {summary.tableOccupancyRate}%
-            </div>
-            <div className="text-xs text-stone-500">
-              Tỷ lệ chiếm dụng giờ cao điểm
-            </div>
+          <div className="text-xs text-[#777777] mt-1.5">
+            Giá trị TB: <strong>{Number(summary.avgOrderValue).toLocaleString('vi-VN')} đ</strong>/đơn
           </div>
         </div>
 
-        {/* Charts & Top Items */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Revenue Chart */}
-          <div className="lg:col-span-2 bg-white p-6 sm:p-8 rounded-3xl border border-stone-200 shadow-sm">
-            <h2 className="text-base font-bold text-stone-900 mb-6 flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-brand-600" />
+        <div className="bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-2xs">
+          <div className="flex items-center justify-between text-[#777777] mb-1.5">
+            <span className="text-xs font-semibold uppercase tracking-wider">Lượt Đặt Bàn</span>
+            <CalendarCheck className="w-4 h-4 text-[#2563eb]" />
+          </div>
+          <div className="text-2xl font-bold font-mono text-[#292929]">
+            {summary.reservationCount} lượt
+          </div>
+          <div className="text-xs text-[#777777] mt-1.5">
+            Tỷ lệ hủy / không đến: <strong>{summary.cancellationRate}%</strong>
+          </div>
+        </div>
+
+        <div className="bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-2xs">
+          <div className="flex items-center justify-between text-[#777777] mb-1.5">
+            <span className="text-xs font-semibold uppercase tracking-wider">Công Suất Bàn</span>
+            <Users className="w-4 h-4 text-[#777777]" />
+          </div>
+          <div className="text-2xl font-bold font-mono text-[#292929]">
+            {summary.tableOccupancyRate}%
+          </div>
+          <div className="text-xs text-[#777777] mt-1.5">
+            Chiếm dụng giờ cao điểm
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Charts & Top Items */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Revenue Chart */}
+        <div className="lg:col-span-2 bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-2xs space-y-4">
+          <div className="flex items-center justify-between pb-2.5 border-b border-[#E5E5E5]">
+            <h2 className="text-base font-bold text-[#292929]">
               Biểu Đồ Doanh Thu 7 Ngày Vừa Qua
             </h2>
-
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueHistory} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#ea580c" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#ea580c" stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e5e5" />
-                  <XAxis dataKey="date" stroke="#888888" fontSize={11} tickLine={false} />
-                  <YAxis
-                    stroke="#888888"
-                    fontSize={11}
-                    tickLine={false}
-                    tickFormatter={(val) => `${val / 1000000}M`}
-                  />
-                  <Tooltip
-                    formatter={(value: any) => [
-                      `${Number(value).toLocaleString('vi-VN')} VND`,
-                      'Doanh thu',
-                    ]}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    stroke="#ea580c"
-                    strokeWidth={3}
-                    fillOpacity={1}
-                    fill="url(#colorRev)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            <span className="text-xs text-[#777777]">Đơn vị: VNĐ</span>
           </div>
 
-          {/* Top Selling Dishes */}
-          <div className="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm">
-            <h2 className="text-base font-bold text-stone-900 mb-4 flex items-center gap-2">
-              <Flame className="w-5 h-5 text-brand-600" />
+          <div className="h-80 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={revenueHistory} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#8F2635" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#8F2635" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E5E5" />
+                <XAxis dataKey="date" stroke="#777777" fontSize={12} tickLine={false} />
+                <YAxis
+                  stroke="#777777"
+                  fontSize={12}
+                  tickLine={false}
+                  tickFormatter={(val) => `${val / 1000000}M`}
+                />
+                <Tooltip
+                  formatter={(value: any) => [
+                    `${Number(value).toLocaleString('vi-VN')} đ`,
+                    'Doanh thu',
+                  ]}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="revenue"
+                  stroke="#8F2635"
+                  strokeWidth={2}
+                  fillOpacity={1}
+                  fill="url(#colorRev)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Top Selling Dishes */}
+        <div className="bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-2xs space-y-3">
+          <div className="flex items-center justify-between pb-2.5 border-b border-[#E5E5E5]">
+            <h2 className="text-base font-bold text-[#292929]">
               Top Món Ăn Bán Chạy Nhất
             </h2>
+            <span className="text-xs text-[#777777]">Doanh số</span>
+          </div>
 
-            <div className="space-y-3.5">
-              {topItems.map((item: any, idx: number) => (
-                <div
-                  key={idx}
-                  className="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-6 h-6 rounded-lg bg-stone-200 text-stone-700 font-black font-mono flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <div>
-                      <strong className="block text-stone-900 leading-tight">
-                        {item.name}
-                      </strong>
-                      <span className="text-[11px] text-stone-500">
-                        Đã bán: <strong>{item.sold}</strong> suất
-                      </span>
-                    </div>
-                  </div>
-                  <span className="font-bold font-mono text-brand-600 shrink-0">
-                    {Number(item.revenue).toLocaleString('vi-VN')}đ
+          <div className="divide-y divide-[#E5E5E5]">
+            {topItems.map((item: any, idx: number) => (
+              <div key={idx} className="py-3 flex items-center justify-between text-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#777777] font-bold font-mono flex items-center justify-center text-xs flex-shrink-0">
+                    {idx + 1}
                   </span>
+                  <div>
+                    <span className="font-semibold text-[#292929] block leading-tight">
+                      {item.name}
+                    </span>
+                    <span className="text-xs text-[#777777]">
+                      Đã bán: <strong>{item.sold}</strong> suất
+                    </span>
+                  </div>
                 </div>
-              ))}
-            </div>
+                <span className="font-mono font-bold text-[#8F2635] flex-shrink-0">
+                  {Number(item.revenue).toLocaleString('vi-VN')} đ
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>
     </div>
   );
 };
+
+export default AdminDashboardPage;

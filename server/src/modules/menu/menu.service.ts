@@ -20,8 +20,12 @@ export class MenuService {
         },
         orderBy: { displayOrder: 'asc' },
       });
-      if (categories.length > 0) return categories;
+      if (isPersistentDatabaseRequired() || categories.length > 0) return categories;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getCategories failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma get menu fallback: ' + err.message);
     }
 
@@ -47,8 +51,12 @@ export class MenuService {
         include: { category: true, variants: true },
         orderBy: { code: 'asc' },
       });
-      if (items.length > 0) return items;
+      if (isPersistentDatabaseRequired() || items.length > 0) return items;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getAllItems failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma getAllItems fallback: ' + err.message);
     }
 
@@ -74,6 +82,11 @@ export class MenuService {
       });
       return updated;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy món ăn');
+        logger.error('Prisma updateItemStatus failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma update item status fallback: ' + err.message);
     }
 
@@ -226,6 +239,11 @@ export class MenuService {
 
       return updated;
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy món ăn');
+        logger.error('Prisma deleteItem failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma delete item fallback: ' + err.message);
     }
 
@@ -241,7 +259,7 @@ export class MenuService {
         where: { menuItemId },
         include: { ingredient: true },
       });
-      if (recipes.length > 0) {
+      if (isPersistentDatabaseRequired() || recipes.length > 0) {
         return recipes.map((r) => ({
           id: r.id,
           menuItemId: r.menuItemId,
@@ -253,6 +271,10 @@ export class MenuService {
         }));
       }
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma getRecipeItems failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma getRecipeItems fallback: ' + err.message);
     }
 
@@ -375,6 +397,10 @@ export class MenuService {
 
       return { success: true };
     } catch (err: any) {
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma removeRecipeItem failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
       logger.warn('Prisma removeRecipeItem fallback: ' + err.message);
     }
 
