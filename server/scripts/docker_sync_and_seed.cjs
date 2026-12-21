@@ -14,7 +14,7 @@ async function main() {
     'CREATE INDEX IF NOT EXISTS "PurchaseOrderReceipt_idempotencyKey_idx" ON "PurchaseOrderReceipt"("idempotencyKey")',
     'CREATE UNIQUE INDEX IF NOT EXISTS "StocktakeSession_createIdempotencyKey_key" ON "StocktakeSession"("createIdempotencyKey")',
     'CREATE UNIQUE INDEX IF NOT EXISTS "StocktakeSession_idempotencyKey_key" ON "StocktakeSession"("idempotencyKey")',
-    'CREATE INDEX IF NOT EXISTS "StocktakeSession_createIdempotencyKey_idx" ON "StocktakeSession"("createIdencyKey")',
+    'CREATE INDEX IF NOT EXISTS "StocktakeSession_createIdempotencyKey_idx" ON "StocktakeSession"("createIdempotencyKey")',
     'CREATE INDEX IF NOT EXISTS "StocktakeSession_idempotencyKey_idx" ON "StocktakeSession"("idempotencyKey")',
   ];
 
