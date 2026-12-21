@@ -80,7 +80,7 @@ export function isPersistentDatabaseRequired(): boolean {
   return process.env.REQUIRE_PERSISTENT_DB === 'true' || process.env.NODE_ENV === 'production';
 }
 
-export async function isDatabaseOnline(forceProbe = false): Promise<boolean> {
+export async function isDatabaseOnline(forceProbe = false, timeoutMs = 4000): Promise<boolean> {
   const now = Date.now();
   if (!forceProbe && dbConnectedState !== null && now - lastProbeTime < PROBE_TTL_MS) {
     return dbConnectedState;
@@ -88,12 +88,13 @@ export async function isDatabaseOnline(forceProbe = false): Promise<boolean> {
   try {
     await Promise.race([
       prisma.$queryRaw`SELECT 1`,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('DB probe timeout')), 1000)),
+      new Promise((_, reject) => setTimeout(() => reject(new Error(`DB probe timeout (${timeoutMs}ms)`)), timeoutMs)),
     ]);
     dbConnectedState = true;
     lastProbeTime = Date.now();
     return true;
-  } catch {
+  } catch (err: any) {
+    logger.warn(`⚠️ [DB_PROBE]: Không thể kết nối PostgreSQL: ${err?.message || 'Unknown'}`);
     dbConnectedState = false;
     lastProbeTime = Date.now();
     return false;
@@ -101,7 +102,12 @@ export async function isDatabaseOnline(forceProbe = false): Promise<boolean> {
 }
 
 export async function checkDatabaseConnection(): Promise<boolean> {
-  const online = await isDatabaseOnline(true);
+  // Cho phép timeout dài hơn khi khởi động (cold start Neon Serverless / TLS cross-region)
+  let online = await isDatabaseOnline(true, 10000);
+  if (!online && (isPersistentDatabaseRequired() || isTestEnvironment())) {
+    await new Promise((r) => setTimeout(r, 1500));
+    online = await isDatabaseOnline(true, 10000);
+  }
   const isTest = isTestEnvironment();
 
   if (!online) {
