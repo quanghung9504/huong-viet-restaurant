@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import compression from 'compression';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { branchRoutes } from './modules/branches/branches.routes.js';
 import { tableRoutes } from './modules/tables/tables.routes.js';
@@ -62,6 +63,7 @@ app.use(
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(compression({ threshold: 1024 }));
 
 // 3. General API Rate Limiting
 app.use('/api', generalApiRateLimiter);

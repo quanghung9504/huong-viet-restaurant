@@ -2,6 +2,7 @@ services:
   - type: web
     name: huong-viet-api
     runtime: docker
+    region: singapore
     dockerfilePath: ./server/Dockerfile
     dockerContext: .
     plan: free
