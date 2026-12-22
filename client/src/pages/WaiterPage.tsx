@@ -30,6 +30,7 @@ export const WaiterPage: React.FC = () => {
   const [quickQty, setQuickQty] = useState(1);
   const [quickNotes, setQuickNotes] = useState('');
   const [loading, setLoading] = useState(false);
+  const [markingItemId, setMarkingItemId] = useState<string | null>(null);
   const [waiterAlerts, setWaiterAlerts] = useState<string[]>([]);
   const [tableFilter, setTableFilter] = useState<string>('ALL');
 
@@ -120,6 +121,7 @@ export const WaiterPage: React.FC = () => {
     socket.on('notification:call_staff', handleCallStaff);
     socket.on('notification:walkin_checkin', handleWalkInCheckin);
     socket.on('waiter:item_updated', handleItemUpdated);
+    socket.on('kitchen:item_updated', handleItemUpdated);
 
     return () => {
       if (joinedRoom) {
@@ -128,6 +130,7 @@ export const WaiterPage: React.FC = () => {
       socket.off('notification:call_staff', handleCallStaff);
       socket.off('notification:walkin_checkin', handleWalkInCheckin);
       socket.off('waiter:item_updated', handleItemUpdated);
+      socket.off('kitchen:item_updated', handleItemUpdated);
     };
   }, [selectedTableCode, branchId, user?.role]);
 
@@ -169,12 +172,16 @@ export const WaiterPage: React.FC = () => {
   };
 
   const handleMarkServed = async (itemId: string) => {
+    if (markingItemId === itemId) return;
     try {
+      setMarkingItemId(itemId);
       await api.updateOrderItemStatus(itemId, 'SERVED');
       const updatedSess = await api.getTableSession(selectedTableCode);
       setSession(updatedSess);
     } catch (err: any) {
       setWaiterAlerts((prev) => [`Lỗi xác nhận món: ${err.message || 'Vui lòng thử lại'}`, ...prev.slice(0, 4)]);
+    } finally {
+      setMarkingItemId(null);
     }
   };
 
@@ -416,11 +423,12 @@ export const WaiterPage: React.FC = () => {
                       {isReady ? (
                         <button
                           type="button"
+                          disabled={markingItemId === itm.id}
                           onClick={() => handleMarkServed(itm.id)}
-                          className="px-3 py-1 bg-[#27834A] hover:bg-[#206c3d] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="px-3 py-1 bg-[#27834A] hover:bg-[#206c3d] disabled:opacity-50 text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Đã bưng ra bàn</span>
+                          <span>{markingItemId === itm.id ? 'Đang cập nhật...' : 'Đã bưng ra bàn'}</span>
                         </button>
                       ) : isServed ? (
                         <span className="text-[11px] font-semibold text-[#27834A] bg-[#27834A]/10 px-2 py-0.5 rounded border border-[#27834A]/30">

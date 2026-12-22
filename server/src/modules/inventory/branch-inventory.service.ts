@@ -2,6 +2,16 @@ import { prisma } from '../../lib/prisma.js';
 import { NotFoundError, ForbiddenError } from '../../lib/errors.js';
 import { TokenPayload } from '../../lib/jwt.js';
 
+function computeExpiryStatus(expiryDate?: Date | string | null): 'OK' | 'NEAR_EXPIRY' | 'EXPIRED' {
+  if (!expiryDate) return 'OK';
+  const expMs = new Date(expiryDate).getTime();
+  if (Number.isNaN(expMs)) return 'OK';
+  const now = Date.now();
+  if (expMs < now) return 'EXPIRED';
+  if (expMs <= now + 7 * 24 * 60 * 60 * 1000) return 'NEAR_EXPIRY';
+  return 'OK';
+}
+
 export class BranchInventoryService {
   /**
    * Lấy danh sách tồn kho của một chi nhánh kèm thông tin nguyên liệu
@@ -32,6 +42,7 @@ export class BranchInventoryService {
             minStockAlert: true,
             costPrice: true,
             currentStock: true,
+            expiryDate: true,
           },
         },
       },
@@ -42,13 +53,23 @@ export class BranchInventoryService {
       },
     });
 
+    const enrichedItems = branchInventories.map((bi) => {
+      const effectiveExpiry = bi.expiryDate || bi.ingredient.expiryDate || null;
+      return {
+        ...bi,
+        expiryDate: effectiveExpiry,
+        isLowStock: Number(bi.currentStock) <= Number(bi.minStockAlert),
+        expiryStatus: computeExpiryStatus(effectiveExpiry),
+      };
+    });
+
     return {
       branch: {
         id: branch.id,
         name: branch.name,
         code: branch.code,
       },
-      items: branchInventories,
+      items: enrichedItems,
     };
   }
 

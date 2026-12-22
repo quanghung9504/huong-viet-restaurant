@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { Prisma } from '@prisma/client';
 import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { BadRequestError, NotFoundError, ForbiddenError, ConflictError, UnauthorizedError } from '../../lib/errors.js';
@@ -16,6 +17,30 @@ import {
 const reconcileLastCallByTxn = new Map<string, number>();
 
 export class InvoiceService {
+  private async getBranchRates(
+    client: Pick<typeof prisma, 'branch'>,
+    branchId?: string | null
+  ): Promise<{ taxRate: Prisma.Decimal; serviceFeeRate: Prisma.Decimal }> {
+    const defaultTax = new Prisma.Decimal('0.08');
+    const defaultFee = new Prisma.Decimal('0.05');
+    if (!branchId) return { taxRate: defaultTax, serviceFeeRate: defaultFee };
+    try {
+      const br = await client.branch.findUnique({
+        where: { id: branchId },
+        include: { restaurant: { select: { taxRate: true, serviceFeeRate: true } } },
+      });
+      if (br?.restaurant) {
+        return {
+          taxRate: new Prisma.Decimal(br.restaurant.taxRate.toString()),
+          serviceFeeRate: new Prisma.Decimal(br.restaurant.serviceFeeRate.toString()),
+        };
+      }
+    } catch {
+      // Fallback to default statutory rates if restaurant lookup fails
+    }
+    return { taxRate: defaultTax, serviceFeeRate: defaultFee };
+  }
+
   async calculateBill(sessionId: string, voucherCode?: string, user?: any, sessionToken?: string) {
     let subtotal = 0;
     let depositDeducted = 0;
@@ -132,9 +157,11 @@ export class InvoiceService {
       throw new NotFoundError('Không tìm thấy phiên phục vụ tại bàn');
     }
 
-    // Taxes & Fees: VAT 8%, Service Fee 5%
-    const taxAmount = Math.round(subtotal * 0.08);
-    const serviceFeeAmount = Math.round(subtotal * 0.05);
+    // Taxes & Fees: Read from Restaurant config via Decimal (default VAT 8%, Service Fee 5%)
+    const rates = await this.getBranchRates(prisma, branchId);
+    const subtotalDec = new Prisma.Decimal(subtotal);
+    const taxAmount = Math.round(Number(subtotalDec.mul(rates.taxRate).toString()));
+    const serviceFeeAmount = Math.round(Number(subtotalDec.mul(rates.serviceFeeRate).toString()));
 
     // Voucher discount (preview — kiểm tra cả maxUsage)
     let discountAmount = 0;
@@ -207,7 +234,7 @@ export class InvoiceService {
       voucherCode?: string;
       idempotencyKey?: string;
     },
-    authUser?: { role: string; branchId?: string | null }
+    authUser?: { role: string; branchId?: string | null; email?: string }
   ) {
     // 1. Idempotency Check: if idempotencyKey is supplied and already processed, return existing invoice
     if (data.idempotencyKey) {
@@ -382,18 +409,25 @@ export class InvoiceService {
         }
 
         let subtotal = 0;
+        let activeItemCount = 0;
         for (const ord of sessionOrders) {
           for (const itm of ord.orderItems) {
             if (itm.status !== 'CANCELLED') {
+              activeItemCount += itm.quantity;
               subtotal += Number(itm.itemPrice) * itm.quantity;
             }
           }
         }
+        if (sessionOrders.length === 0 || activeItemCount === 0) {
+          throw new BadRequestError('Không thể thanh toán cho đơn hàng trống chưa có món hợp lệ');
+        }
 
+        const rates = await this.getBranchRates(tx as any, lockedSession.branchId);
+        const subtotalDec = new Prisma.Decimal(subtotal);
         const depositDeducted =
           resRow && resRow.depositPaid ? Number(resRow.depositAmount) : 0;
-        const taxAmount = Math.round(subtotal * 0.08);
-        const serviceFeeAmount = Math.round(subtotal * 0.05);
+        const taxAmount = Math.round(Number(subtotalDec.mul(rates.taxRate).toString()));
+        const serviceFeeAmount = Math.round(Number(subtotalDec.mul(rates.serviceFeeRate).toString()));
 
         // DEF-POS-02: Atomic Voucher Claim (UPDATE ... WHERE usedCount < maxUsage) chống race condition
         let discountAmount = 0;
@@ -568,6 +602,31 @@ export class InvoiceService {
           data: { status: 'CLEANING' },
         });
 
+        // Hoàn tất đặt bàn gắn với phiên ăn nếu có
+        if (lockedSession.reservationId) {
+          await tx.reservation.updateMany({
+            where: { id: lockedSession.reservationId, status: 'CHECKED_IN' },
+            data: { status: 'COMPLETED' },
+          });
+        }
+
+        // Ghi AuditLog nguyên tử cho giao dịch POS thành công
+        await tx.auditLog.create({
+          data: {
+            userId: validCashierId,
+            userEmail: authUser?.email || null,
+            action: 'POS_PAYMENT_SUCCESS',
+            entity: 'Invoice',
+            entityId: inv.id,
+            newValues: {
+              invoiceNumber: inv.invoiceNumber,
+              paymentMethod: data.paymentMethod,
+              finalAmount: Number(inv.finalAmount),
+              branchId: lockedSession.branchId,
+            },
+          },
+        });
+
         return { invoice: inv, session: ses, tableCode: tblRow?.code || 'B01' };
       });
 
@@ -581,6 +640,25 @@ export class InvoiceService {
 
       return invoice;
     } catch (err: any) {
+      if (err?.code === 'P2002' && data.idempotencyKey) {
+        const existingPay = await prisma.payment.findFirst({
+          where: { idempotencyKey: data.idempotencyKey },
+          include: { invoice: true },
+        });
+        if (existingPay?.invoice) {
+          if (existingPay.invoice.sessionId !== data.sessionId) {
+            throw new BadRequestError(
+              'Idempotency key không hợp lệ hoặc đã được sử dụng cho một phiên thanh toán khác'
+            );
+          }
+          if (data.paymentMethod && existingPay.paymentMethod !== data.paymentMethod) {
+            throw new BadRequestError(
+              'Idempotency key đã được sử dụng với payload khác (sai lệch phương thức thanh toán)'
+            );
+          }
+          return existingPay.invoice;
+        }
+      }
       if (err instanceof BadRequestError || err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof ConflictError) throw err;
       if (isPersistentDatabaseRequired()) {
         logger.error('Lỗi thanh toán trên cơ sở dữ liệu bền vững: ' + err.message);
@@ -728,7 +806,7 @@ export class InvoiceService {
         });
 
         await tx.payment.updateMany({
-          where: { invoiceId: id },
+          where: { invoiceId: id, status: 'SUCCESS' },
           data: { status: 'REFUNDED' },
         });
 
@@ -1008,9 +1086,10 @@ export class InvoiceService {
           branchId: string;
           tableId: string;
           openedById: string;
+          reservationId: string | null;
           status: string;
         }> = await tx.$queryRaw`
-          SELECT id, "branchId", "tableId", "openedById", status
+          SELECT id, "branchId", "tableId", "openedById", "reservationId", status
           FROM "ServiceSession"
           WHERE id = ${lockedInv.sessionId}
           FOR UPDATE
@@ -1077,6 +1156,13 @@ export class InvoiceService {
             await tx.restaurantTable.update({
               where: { id: lockedSession.tableId },
               data: { status: 'CLEANING' },
+            });
+          }
+
+          if (lockedSession?.reservationId) {
+            await tx.reservation.updateMany({
+              where: { id: lockedSession.reservationId, status: 'CHECKED_IN' },
+              data: { status: 'COMPLETED' },
             });
           }
 
@@ -1696,9 +1782,10 @@ export class InvoiceService {
         branchId: string;
         tableId: string;
         openedById: string;
+        reservationId: string | null;
         status: string;
       }> = await tx.$queryRaw`
-        SELECT id, "branchId", "tableId", "openedById", status
+        SELECT id, "branchId", "tableId", "openedById", "reservationId", status
         FROM "ServiceSession"
         WHERE id = ${lockedInv.sessionId}
         FOR UPDATE
@@ -1742,6 +1829,13 @@ export class InvoiceService {
         where: { id: lockedSession.tableId },
         data: { status: 'CLEANING' },
       });
+
+      if (lockedSession.reservationId) {
+        await tx.reservation.updateMany({
+          where: { id: lockedSession.reservationId, status: 'CHECKED_IN' },
+          data: { status: 'COMPLETED' },
+        });
+      }
 
       let validUserId: string | null = null;
       if (callerUserId) {
@@ -1916,17 +2010,26 @@ export class InvoiceService {
           }
 
           let subtotal = 0;
+          let activeItemCount = 0;
           for (const ord of sessionOrders) {
             for (const itm of ord.orderItems) {
               if (itm.status !== 'CANCELLED') {
+                activeItemCount += itm.quantity;
                 subtotal += Number(itm.itemPrice) * itm.quantity;
               }
             }
           }
+          if (sessionOrders.length === 0 || activeItemCount === 0) {
+            throw new BadRequestError(
+              'Không thể khởi tạo thanh toán VNPay cho đơn hàng trống chưa có món hợp lệ'
+            );
+          }
 
+          const rates = await this.getBranchRates(tx as any, lockedSession.branchId);
+          const subtotalDec = new Prisma.Decimal(subtotal);
           const depositDeducted = resRow && resRow.depositPaid ? Number(resRow.depositAmount) : 0;
-          const taxAmount = Math.round(subtotal * 0.08);
-          const serviceFeeAmount = Math.round(subtotal * 0.05);
+          const taxAmount = Math.round(Number(subtotalDec.mul(rates.taxRate).toString()));
+          const serviceFeeAmount = Math.round(Number(subtotalDec.mul(rates.serviceFeeRate).toString()));
 
           let discountAmount = 0;
           let claimedVoucherId: string | null = null;

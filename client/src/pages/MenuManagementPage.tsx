@@ -142,8 +142,8 @@ export const MenuManagementPage: React.FC = () => {
       return;
     }
     const price = Number(formData.basePrice);
-    if (isNaN(price) || price <= 0) {
-      showNotification('Giá bán phải là số dương lớn hơn 0');
+    if (!Number.isFinite(price) || price <= 0 || price > 100_000_000) {
+      showNotification('Giá bán phải là số hợp lệ từ 1 đến 100.000.000 đ');
       return;
     }
 

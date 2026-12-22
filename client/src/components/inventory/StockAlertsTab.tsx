@@ -27,7 +27,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
   onOpenImportModal,
   branchName = 'Chi nhánh Quận 1',
 }) => {
-  const [filterType, setFilterType] = useState<'ALL' | 'OUT' | 'LOW'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'OUT' | 'LOW' | 'EXPIRY'>('ALL');
 
   const outOfStock = useMemo(() => {
     return ingredients.filter((i) => Number(i.currentStock) <= 0);
@@ -39,11 +39,26 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
     );
   }, [ingredients]);
 
+  const expiryAlerts = useMemo(() => {
+    return ingredients.filter(
+      (i) => i.expiryStatus === 'EXPIRED' || i.expiryStatus === 'NEAR_EXPIRY'
+    );
+  }, [ingredients]);
+
   const displayedList = useMemo(() => {
     if (filterType === 'OUT') return outOfStock;
     if (filterType === 'LOW') return lowStock;
-    return [...outOfStock, ...lowStock];
-  }, [outOfStock, lowStock, filterType]);
+    if (filterType === 'EXPIRY') return expiryAlerts;
+    const seen = new Set<string>();
+    const combined: Ingredient[] = [];
+    for (const item of [...outOfStock, ...lowStock, ...expiryAlerts]) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    return combined;
+  }, [outOfStock, lowStock, expiryAlerts, filterType]);
 
   return (
     <div className="space-y-4">
@@ -59,7 +74,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setFilterType('ALL')}
             className={`py-1 px-2.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
@@ -68,7 +83,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
                 : 'bg-[#F7F7F7] text-[#292929] border-[#E5E5E5] hover:bg-[#E5E5E5]'
             }`}
           >
-            Tất cả ({outOfStock.length + lowStock.length})
+            Tất cả ({new Set([...outOfStock, ...lowStock, ...expiryAlerts].map((x) => x.id)).size})
           </button>
           <button
             onClick={() => setFilterType('OUT')}
@@ -89,6 +104,16 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
             }`}
           >
             Sắp hết ({lowStock.length})
+          </button>
+          <button
+            onClick={() => setFilterType('EXPIRY')}
+            className={`py-1 px-2.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
+              filterType === 'EXPIRY'
+                ? 'bg-[#8F2635] text-[#FFFFFF] border-[#8F2635]'
+                : 'bg-[#F7F7F7] text-[#C73535] border-[#E5E5E5] hover:bg-[#E5E5E5]'
+            }`}
+          >
+            Hạn sử dụng ({expiryAlerts.length})
           </button>
         </div>
       </div>
@@ -155,15 +180,27 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-center">
-                        {isZero ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
-                            Cấp bách (Tồn 0)
-                          </span>
-                        ) : (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
-                            Cần nhập thêm
-                          </span>
-                        )}
+                        <div className="flex flex-col items-center gap-1">
+                          {isZero ? (
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                              Cấp bách (Tồn 0)
+                            </span>
+                          ) : stock <= min ? (
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+                              Cần nhập thêm
+                            </span>
+                          ) : null}
+                          {ing.expiryStatus === 'EXPIRED' && (
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                              Đã hết hạn
+                            </span>
+                          )}
+                          {ing.expiryStatus === 'NEAR_EXPIRY' && (
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+                              Sắp hết hạn
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">

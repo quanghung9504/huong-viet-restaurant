@@ -8,7 +8,6 @@ import {
   BookOpen,
   UtensilsCrossed,
   Sparkles,
-  Clock,
   ShieldCheck,
   Award,
   ChevronRight,
@@ -20,7 +19,6 @@ import {
   Mail,
   CheckCircle2,
   HeartHandshake,
-  QrCode,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
@@ -93,9 +91,9 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* 2. GIỚI THIỆU NGẮN VỀ HƯƠNG VIỆT */}
-      <section className="py-16 bg-white border-b border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+      <section className="py-10 sm:py-16 bg-white border-b border-stone-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 items-center">
             <div>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold uppercase tracking-wider mb-4">
                 <Sparkles className="w-3.5 h-3.5 text-amber-600" />
@@ -364,32 +362,32 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 5. CÁC TIỆN ÍCH HOẶC DỊCH VỤ ĐẶT BÀN */}
-      <section className="py-16 bg-white border-y border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+      <section className="py-10 sm:py-16 bg-white border-y border-stone-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
             <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
               Dịch Vụ Chu Đáo
             </span>
-            <h2 className="text-3xl font-bold font-display text-stone-900">
+            <h2 className="text-2xl sm:text-3xl font-bold font-display text-stone-900">
               Tiện Ích Vượt Trội Dành Cho Thực Khách
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-8">
             <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
               <div className="w-12 h-12 rounded-xl bg-brand-100 text-brand-600 mx-auto mb-4 flex items-center justify-center">
-                <Clock className="w-6 h-6" />
+                <CalendarCheck className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-stone-900 text-base mb-2">Xác Nhận Tức Thì</h4>
-              <p className="text-xs text-stone-500">Giữ chỗ online trong vòng 60 giây, nhận tin nhắn xác nhận tự động.</p>
+              <h4 className="font-bold text-stone-900 text-base mb-2">Đặt Bàn Linh Hoạt</h4>
+              <p className="text-xs text-stone-500">Chọn khu vực yêu thích và tự động gợi ý ghép bàn phù hợp cho đoàn đông.</p>
             </div>
 
             <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
               <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-600 mx-auto mb-4 flex items-center justify-center">
-                <QrCode className="w-6 h-6" />
+                <UtensilsCrossed className="w-6 h-6" />
               </div>
-              <h4 className="font-bold text-stone-900 text-base mb-2">Gọi Món Bằng QR</h4>
-              <p className="text-xs text-stone-500">Xem thực đơn sinh động và gọi món ngay tại bàn không cần chờ đợi.</p>
+              <h4 className="font-bold text-stone-900 text-base mb-2">Chế Biến Tươi Ngon</h4>
+              <p className="text-xs text-stone-500">Nguyên liệu tuyển chọn mỗi ngày, lên món nhanh chóng và phục vụ nóng hổi.</p>
             </div>
 
             <div className="text-center p-6 rounded-2xl bg-stone-50 border border-stone-200/80">
@@ -412,22 +410,22 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 6. KHU VỰC KÊU GỌI ĐẶT BÀN (FORM ĐẶT BÀN NHANH) */}
-      <section className="py-20 bg-gradient-to-br from-stone-950 via-stone-900 to-amber-950 text-white relative overflow-hidden">
+      <section className="py-12 sm:py-20 bg-gradient-to-br from-stone-950 via-stone-900 to-amber-950 text-white relative overflow-hidden">
         <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:16px_16px]" />
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="text-center mb-10">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 relative z-10">
+          <div className="text-center mb-6 sm:mb-10">
             <span className="text-xs font-bold text-amber-400 uppercase tracking-widest block mb-2">
               Đặt Bàn Trực Tuyến
             </span>
-            <h2 className="text-3xl sm:text-4xl font-bold font-display text-white mb-4">
+            <h2 className="text-2xl sm:text-4xl font-bold font-display text-white mb-3 sm:mb-4">
               Sẵn Sàng Cho Bữa Tiệc Ẩm Thực Tinh Hoa
             </h2>
-            <p className="text-stone-300 text-sm max-w-xl mx-auto">
+            <p className="text-stone-300 text-xs sm:text-sm max-w-xl mx-auto">
               Đặt bàn trước để được ưu tiên sắp xếp vị trí ngắm cảnh đẹp nhất và phục vụ chu đáo nhất.
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl p-6 sm:p-8 shadow-lg text-stone-900 border border-stone-200">
+          <div className="bg-white rounded-2xl p-4 sm:p-8 shadow-lg text-stone-900 border border-stone-200">
             <form onSubmit={handleQuickBook} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">

@@ -277,7 +277,13 @@ describe('WAVE 2C — POS Checkout, Voucher Race, Reservation Overlap, Walk-in I
       });
       createdTableIds.push(tbl.id);
 
-      const slotTime = new Date(Date.now() + 48 * 3600 * 1000);
+      const futureDateIct = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(Date.now() + 2 * 86400 * 1000));
+      const slotTime = new Date(`${futureDateIct}T12:00:00+07:00`);
 
       // 2 yêu cầu đặt cùng 1 bàn cùng thời điểm -> chỉ 1 thành công
       const [r1, r2] = await Promise.allSettled([

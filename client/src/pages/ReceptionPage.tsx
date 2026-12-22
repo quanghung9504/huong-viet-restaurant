@@ -915,8 +915,8 @@ export const ReceptionPage: React.FC = () => {
         )}
 
         {/* Right: Search box + Zoom buttons */}
-        <div className="flex items-center gap-2">
-          <div className="relative min-w-[150px]">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-none min-w-[140px]">
             <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -966,15 +966,15 @@ export const ReceptionPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT / CENTER: 2D FLOOR PLAN OR GRID VIEW */}
-        <div className="lg:col-span-8 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-4 overflow-hidden flex flex-col">
+        <div className="lg:col-span-8 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-2.5 sm:p-4 overflow-hidden flex flex-col">
           {viewMode === '2d' ? (
-            <div>
-              {/* Floor Plan Container */}
+            <div className="overflow-x-auto pb-1">
+              {/* Floor Plan Container (cho phép vuốt ngang dễ nhìn trên màn hình điện thoại) */}
               <div
                 ref={floorPlanRef}
                 onMouseMove={handleMouseMove}
                 onMouseUp={handleMouseUp}
-                className={`relative w-full overflow-hidden rounded-2xl bg-[#0d130e] border border-stone-200/80 aspect-[16/10] max-h-[680px] ${
+                className={`relative w-full min-w-[620px] sm:min-w-0 overflow-hidden rounded-2xl bg-[#0d130e] border border-stone-200/80 aspect-[16/10] max-h-[680px] ${
                   isEditMode ? 'cursor-crosshair ring-2 ring-amber-400' : ''
                 }`}
               >
@@ -1522,48 +1522,72 @@ export const ReceptionPage: React.FC = () => {
               <span className="text-[11px] font-bold text-stone-600 block mb-1.5">
                 Chuyển trạng thái bàn:
               </span>
-              <div className="grid grid-cols-4 gap-1.5">
-                <button
-                  onClick={() => handleUpdateStatus('AVAILABLE')}
-                  className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center ${
-                    currentTable.effectiveStatus === 'AVAILABLE'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                      : 'bg-stone-50 text-stone-700 hover:bg-emerald-50 hover:text-emerald-800 border-stone-200'
-                  }`}
-                >
-                  Trống
-                </button>
-                <button
-                  onClick={() => handleUpdateStatus('OCCUPIED')}
-                  className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center ${
-                    currentTable.effectiveStatus === 'OCCUPIED'
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
-                      : 'bg-stone-50 text-stone-700 hover:bg-amber-50 hover:text-amber-800 border-stone-200'
-                  }`}
-                >
-                  Phục vụ
-                </button>
-                <button
-                  onClick={() => handleUpdateStatus('CLEANING')}
-                  className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center ${
-                    currentTable.effectiveStatus === 'CLEANING'
-                      ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
-                      : 'bg-stone-50 text-stone-700 hover:bg-purple-50 hover:text-purple-800 border-stone-200'
-                  }`}
-                >
-                  Đang dọn
-                </button>
-                <button
-                  onClick={() => handleUpdateStatus('MAINTENANCE')}
-                  className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center ${
-                    currentTable.effectiveStatus === 'MAINTENANCE'
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
-                      : 'bg-stone-50 text-stone-700 hover:bg-rose-50 hover:text-rose-800 border-stone-200'
-                  }`}
-                >
-                  Bảo trì
-                </button>
-              </div>
+              {(() => {
+                const hasOpenSession = Boolean(
+                  currentTable.serviceSessions?.some(
+                    (s: any) => s.status === 'OPEN' || s.status === 'PAYMENT_PENDING'
+                  )
+                );
+                const isMaintenance = currentTable.effectiveStatus === 'MAINTENANCE';
+                return (
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <button
+                      onClick={() => handleUpdateStatus('AVAILABLE')}
+                      disabled={hasOpenSession}
+                      title={hasOpenSession ? 'Không thể chuyển trống khi bàn đang có phiên phục vụ' : undefined}
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center disabled:opacity-40 disabled:cursor-not-allowed ${
+                        currentTable.effectiveStatus === 'AVAILABLE'
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                          : 'bg-stone-50 text-stone-700 hover:bg-emerald-50 hover:text-emerald-800 border-stone-200'
+                      }`}
+                    >
+                      Trống
+                    </button>
+                    <button
+                      onClick={() => handleUpdateStatus('OCCUPIED')}
+                      disabled={isMaintenance}
+                      title={isMaintenance ? 'Không thể mở bàn đang bảo trì' : undefined}
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center disabled:opacity-40 disabled:cursor-not-allowed ${
+                        currentTable.effectiveStatus === 'OCCUPIED'
+                          ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+                          : 'bg-stone-50 text-stone-700 hover:bg-amber-50 hover:text-amber-800 border-stone-200'
+                      }`}
+                    >
+                      Phục vụ
+                    </button>
+                    <button
+                      onClick={() => handleUpdateStatus('CLEANING')}
+                      disabled={hasOpenSession || isMaintenance}
+                      title={
+                        hasOpenSession
+                          ? 'Không thể dọn bàn khi phiên phục vụ chưa đóng'
+                          : isMaintenance
+                          ? 'Không thể chuyển thẳng từ bảo trì sang đang dọn'
+                          : undefined
+                      }
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center disabled:opacity-40 disabled:cursor-not-allowed ${
+                        currentTable.effectiveStatus === 'CLEANING'
+                          ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                          : 'bg-stone-50 text-stone-700 hover:bg-purple-50 hover:text-purple-800 border-stone-200'
+                      }`}
+                    >
+                      Đang dọn
+                    </button>
+                    <button
+                      onClick={() => handleUpdateStatus('MAINTENANCE')}
+                      disabled={hasOpenSession}
+                      title={hasOpenSession ? 'Không thể bảo trì khi bàn đang có khách' : undefined}
+                      className={`py-1 px-1.5 rounded-lg text-[10px] font-bold border transition-all text-center disabled:opacity-40 disabled:cursor-not-allowed ${
+                        currentTable.effectiveStatus === 'MAINTENANCE'
+                          ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                          : 'bg-stone-50 text-stone-700 hover:bg-rose-50 hover:text-rose-800 border-stone-200'
+                      }`}
+                    >
+                      Bảo trì
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 
@@ -1899,7 +1923,7 @@ export const ReceptionPage: React.FC = () => {
               {/* Cập nhật trạng thái bàn */}
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-[#292929]">Cập nhật trạng thái bàn</div>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {([
                     { code: 'AVAILABLE', label: 'Trống', active: 'bg-emerald-600 text-white border-emerald-600' },
                     { code: 'OCCUPIED', label: 'Phục vụ', active: 'bg-amber-600 text-white border-amber-600' },

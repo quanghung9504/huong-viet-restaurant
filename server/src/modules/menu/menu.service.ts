@@ -75,6 +75,10 @@ export class MenuService {
   }
 
   async updateItemStatus(id: string, status: string) {
+    const ALLOWED_STATUSES = ['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED'];
+    if (!ALLOWED_STATUSES.includes(status)) {
+      throw new BadRequestError(`Trạng thái món ăn không hợp lệ: ${status}`);
+    }
     try {
       const updated = await prisma.menuItem.update({
         where: { id },
@@ -82,6 +86,7 @@ export class MenuService {
       });
       return updated;
     } catch (err: any) {
+      if (err instanceof BadRequestError) throw err;
       if (isPersistentDatabaseRequired()) {
         if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy món ăn');
         logger.error('Prisma updateItemStatus failed in persistent DB mode: ' + err.message);
@@ -119,8 +124,13 @@ export class MenuService {
     if (!data.categoryId) {
       throw new BadRequestError('Vui lòng chọn danh mục món ăn');
     }
-    if (data.basePrice === undefined || data.basePrice <= 0 || isNaN(data.basePrice)) {
-      throw new BadRequestError('Giá món ăn phải là số dương lớn hơn 0');
+    if (
+      typeof data.basePrice !== 'number' ||
+      !Number.isFinite(data.basePrice) ||
+      data.basePrice <= 0 ||
+      data.basePrice > 100_000_000
+    ) {
+      throw new BadRequestError('Giá món ăn phải là số dương lớn hơn 0 (tối đa 100.000.000đ)');
     }
 
     try {
@@ -178,8 +188,17 @@ export class MenuService {
     callerUserId?: string,
     callerEmail?: string
   ) {
-    if (data.basePrice !== undefined && (data.basePrice <= 0 || isNaN(data.basePrice))) {
-      throw new BadRequestError('Giá món ăn cập nhật phải là số dương lớn hơn 0');
+    if (
+      data.basePrice !== undefined &&
+      (typeof data.basePrice !== 'number' ||
+        !Number.isFinite(data.basePrice) ||
+        data.basePrice <= 0 ||
+        data.basePrice > 100_000_000)
+    ) {
+      throw new BadRequestError('Giá món ăn cập nhật phải là số dương lớn hơn 0 (tối đa 100.000.000đ)');
+    }
+    if (data.status !== undefined && !['AVAILABLE', 'OUT_OF_STOCK', 'DISCONTINUED'].includes(data.status)) {
+      throw new BadRequestError(`Trạng thái món ăn không hợp lệ: ${data.status}`);
     }
 
     try {
@@ -300,11 +319,27 @@ export class MenuService {
     callerUserId?: string,
     callerEmail?: string
   ) {
-    if (quantityNeeded <= 0 || isNaN(quantityNeeded)) {
+    if (typeof quantityNeeded !== 'number' || !Number.isFinite(quantityNeeded) || quantityNeeded <= 0 || quantityNeeded > 10000) {
       throw new BadRequestError('Định lượng nguyên liệu phải là số dương lớn hơn 0');
     }
 
     try {
+      const [menuExists, ingExists] = await Promise.all([
+        prisma.menuItem.findUnique({ where: { id: menuItemId }, select: { id: true } }),
+        prisma.ingredient.findUnique({ where: { id: ingredientId }, select: { id: true } }),
+      ]);
+      if (!menuExists || !ingExists) {
+        if (
+          !isPersistentDatabaseRequired() &&
+          inMemoryDB.menuItems.some((m) => m.id === menuItemId) &&
+          inMemoryDB.ingredients.some((i) => i.id === ingredientId)
+        ) {
+          throw new Error('FALLBACK_TO_INMEMORY_RECIPE');
+        }
+        if (!menuExists) throw new NotFoundError('Không tìm thấy món ăn để gắn định lượng');
+        throw new NotFoundError('Không tìm thấy nguyên liệu để gắn định lượng');
+      }
+
       const saved = await prisma.recipeItem.upsert({
         where: {
           menuItemId_ingredientId: { menuItemId, ingredientId },

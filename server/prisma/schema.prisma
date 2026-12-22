@@ -293,6 +293,7 @@ model Reservation {
   depositPaid      Boolean           @default(false)
   specialRequests  String?           // Ghi chú: Kỷ niệm ngày cưới, cần ghế trẻ em...
   mergedTableIds   String?           // Danh sách ID bàn ghép (JSON string): ["id1", "id2"]
+  idempotencyKey   String?           @unique
   cancellationReason String?
   checkedInAt      DateTime?
   createdAt        DateTime          @default(now())
@@ -512,6 +513,7 @@ model Ingredient {
   currentStock  Decimal             @default(0) @db.Decimal(14, 4)
   minStockAlert Decimal             @default(5) @db.Decimal(14, 4)
   costPrice     Decimal             @default(0) @db.Decimal(14, 2)
+  expiryDate    DateTime?
   supplierId    String?
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
@@ -754,9 +756,10 @@ model BranchInventory {
   ingredientId      String   // Nguyên liệu dùng chung
   currentStock      Decimal  @default(0) @db.Decimal(14, 4)
   minStockAlert     Decimal  @default(5) @db.Decimal(14, 4)
-  averageCost       Decimal  @default(0) @db.Decimal(14, 2) // Giá vốn bình quân gia quyền di động (MAC)
-  lastPurchasePrice Decimal? @db.Decimal(14, 2)             // Giá mua thực tế của đợt nhập gần nhất
-  createdAt         DateTime @default(now())
+  averageCost       Decimal   @default(0) @db.Decimal(14, 2) // Giá vốn bình quân gia quyền di động (MAC)
+  lastPurchasePrice Decimal?  @db.Decimal(14, 2)             // Giá mua thực tế của đợt nhập gần nhất
+  expiryDate        DateTime?
+  createdAt         DateTime  @default(now())
   updatedAt         DateTime @updatedAt
 
   branch            Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)

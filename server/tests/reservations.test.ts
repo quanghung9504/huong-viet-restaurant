@@ -2,6 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { reservationService } from '../src/modules/reservations/reservation.service.js';
 import { prisma } from '../src/lib/prisma.js';
 
+function makeFutureOpenIso(daysAhead: number, hour = 12, minute = 0) {
+  const d = new Date(Date.now() + daysAhead * 86400 * 1000);
+  const ictDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+  return new Date(`${ictDate}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+07:00`).toISOString();
+}
+
 describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & Chống xung đột)', () => {
   it('Từ chối đặt bàn nếu thời gian ở trong quá khứ', async () => {
     const pastTime = new Date(Date.now() - 3600 * 1000 * 24).toISOString();
@@ -18,8 +29,7 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Tạo đặt bàn hợp lệ trong tương lai thành công và sinh mã RES-XXXX', async () => {
-    const randomOffsetHours = 50 + Math.floor(Math.random() * 40);
-    const futureTime = new Date(Date.now() + 3600 * 1000 * randomOffsetHours).toISOString();
+    const futureTime = makeFutureOpenIso(2 + Math.floor(Math.random() * 5), 11 + Math.floor(Math.random() * 8), 0);
     const result = await reservationService.createReservation({
       branchId: 'branch-001',
       guestName: 'Trần Thị Hằng',
@@ -36,7 +46,7 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Từ chối đặt bàn nếu số lượng khách <= 0 hoặc không phải số nguyên', async () => {
-    const futureTime = new Date(Date.now() + 3600 * 1000 * 100).toISOString();
+    const futureTime = makeFutureOpenIso(4, 12, 0);
     await expect(
       reservationService.createReservation({
         branchId: 'branch-001',
@@ -61,16 +71,22 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Chính sách hủy đặt bàn: Từ chối hủy nếu thời gian đến giờ hẹn còn dưới 2 tiếng', async () => {
-    // Tạo đặt bàn hẹn sau 1 tiếng (1h < 2h)
-    const soonTime = new Date(Date.now() + 3600 * 1000 * 1).toISOString();
-    const res = await reservationService.createReservation({
-      branchId: 'branch-001',
-      guestName: 'Khách Hủy Muộn',
-      guestPhone: '0909999888',
-      guestCount: 2,
-      reservationTime: soonTime,
-      durationMinutes: 60,
-      userId: 'usr-cus-a',
+    // Tạo đặt bàn hẹn sau 1 tiếng (1h < 2h) trực tiếp trong DB để độc lập với giờ chạy test ban đêm
+    const soonTime = new Date(Date.now() + 3600 * 1000 * 1);
+    const tbl = await prisma.restaurantTable.findFirst({ where: { branchId: 'branch-001' } });
+    const res = await prisma.reservation.create({
+      data: {
+        reservationCode: `RES-SOON-${Date.now().toString().slice(-6)}`,
+        branchId: 'branch-001',
+        tableId: tbl?.id || null,
+        guestName: 'Khách Hủy Muộn',
+        guestPhone: '0909999888',
+        guestCount: 2,
+        reservationTime: soonTime,
+        durationMinutes: 60,
+        userId: 'usr-cus-a',
+        status: 'CONFIRMED',
+      },
     });
 
     await expect(
@@ -79,8 +95,8 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Chính sách hủy đặt bàn: Cho phép hủy thành công nếu trước giờ hẹn trên 2 tiếng', async () => {
-    // Tạo đặt bàn hẹn sau 24 tiếng (> 2h)
-    const farFuture = new Date(Date.now() + 3600 * 1000 * 24).toISOString();
+    // Tạo đặt bàn hẹn sau 2 ngày lúc 18:00 ICT (> 2h và trong giờ mở cửa)
+    const farFuture = makeFutureOpenIso(2, 18, 0);
     const res = await reservationService.createReservation({
       branchId: 'branch-001',
       guestName: 'Khách Hủy Đúng Hạn',
@@ -109,7 +125,7 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
         data: { status: 'MAINTENANCE' },
       });
 
-      const futureTime = new Date(Date.now() + 3600 * 1000 * 120).toISOString();
+      const futureTime = makeFutureOpenIso(5, 13, 0);
       await expect(
         reservationService.createReservation({
           branchId: 'branch-001',
@@ -130,7 +146,7 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Bảo mật PII: Tra cứu công khai getReservationByCode tự động che số điện thoại và email', async () => {
-    const futureTime = new Date(Date.now() + 3600 * 1000 * 50).toISOString();
+    const futureTime = makeFutureOpenIso(3, 19, 0);
     const res = await reservationService.createReservation({
       branchId: 'branch-001',
       guestName: 'Nguyễn Hoàng Bảo Mật',
@@ -165,7 +181,7 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
   });
 
   it('Hủy đặt bàn qua cổng tra cứu trực tuyến với xác thực số điện thoại', async () => {
-    const futureTime = new Date(Date.now() + 3600 * 1000 * 80).toISOString();
+    const futureTime = makeFutureOpenIso(4, 17, 30);
     const res = await reservationService.createReservation({
       branchId: 'branch-001',
       guestName: 'Khách Tra Cứu Hủy',

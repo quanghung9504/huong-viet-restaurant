@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { sessionController } from './session.controller.js';
-import { authenticate, optionalAuthenticate } from '../../middleware/authMiddleware.js';
+import { authenticate, optionalAuthenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import { publicBookingRateLimiter } from '../../middleware/securityMiddleware.js';
 
 const router = Router();
 
@@ -8,7 +9,12 @@ const router = Router();
 router.get('/my-active', authenticate, sessionController.getMyActiveSession);
 
 // Khách đến trực tiếp (đã đăng nhập) nhận bàn trống để bắt đầu gọi món
-router.post('/walk-in', authenticate, sessionController.requestWalkIn);
+router.post(
+  '/walk-in',
+  authenticate,
+  requireRoles('SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER', 'CUSTOMER'),
+  sessionController.requestWalkIn
+);
 
 // Khách hàng gửi yêu cầu thanh toán tới thu ngân (hỗ trợ đăng nhập hoặc token phiên QR của bàn)
 router.post('/:id/request-payment', optionalAuthenticate, sessionController.requestPayment);
@@ -17,6 +23,6 @@ router.post('/:id/request-payment', optionalAuthenticate, sessionController.requ
 router.get('/table/:tableCode', optionalAuthenticate, sessionController.getTableSession);
 
 // Gọi nhân viên phục vụ tại bàn
-router.post('/table/:tableCode/call-staff', sessionController.callStaff);
+router.post('/table/:tableCode/call-staff', publicBookingRateLimiter, sessionController.callStaff);
 
 export const sessionRoutes = router;

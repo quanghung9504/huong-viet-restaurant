@@ -92,10 +92,13 @@ export class UsersService {
   ) {
     // Role validation
     if (callerRole === 'MANAGER') {
+      if (!callerBranchId) {
+        throw new ForbiddenError('Tài khoản quản lý chưa được gán chi nhánh hợp lệ');
+      }
       if (['SUPER_ADMIN', 'MANAGER'].includes(data.role)) {
         throw new ForbiddenError('Quản lý chi nhánh không thể tạo tài khoản Admin hoặc Quản lý khác');
       }
-      data.branchId = callerBranchId || undefined;
+      data.branchId = callerBranchId;
     }
 
     const passwordHash = await bcrypt.hash(data.password, 10);

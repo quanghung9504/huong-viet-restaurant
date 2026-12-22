@@ -157,8 +157,14 @@ describe('RBAC & Security Authorization Verification', () => {
   });
 
   it('6. Chống IDOR: Khách hàng A không thể hủy đặt bàn thuộc quyền sở hữu của Khách hàng B', async () => {
-    // Make a reservation belonging to customer B with dynamic future timestamp
-    const dynamicFutureTime = new Date(Date.now() + 86400000 * (20 + Math.random() * 300)).toISOString();
+    // Make a reservation belonging to customer B with dynamic future open-hour timestamp (ICT)
+    const futureDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(Date.now() + 86400000 * (20 + Math.floor(Math.random() * 250))));
+    const dynamicFutureTime = new Date(`${futureDate}T18:00:00+07:00`).toISOString();
     const createRes = await request(app)
       .post('/api/v1/reservations')
       .set('Authorization', `Bearer ${customerBToken}`)

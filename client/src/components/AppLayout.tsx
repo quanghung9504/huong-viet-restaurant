@@ -230,14 +230,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
       {/* 3. MAIN WORKSPACE */}
       <div className="flex-1 flex flex-col min-w-0 bg-[#F7F7F7]">
-        {/* TOP HEADER (Cao 60px, nền trắng #FFFFFF, viền #E5E5E5, không gradient, không blur) */}
-        <header className="sticky top-0 z-20 bg-white border-b border-[#E5E5E5] px-5 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-1 max-w-2xl">
+        {/* TOP HEADER (Cao 56-64px, tối ưu không gian cho điện thoại) */}
+        <header className="sticky top-0 z-20 bg-white border-b border-[#E5E5E5] px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-2xl">
             {/* Mobile Hamburger Button */}
             <button
               onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-[4px] text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E5E5]"
+              className="lg:hidden p-2 rounded-[4px] text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E5E5] shrink-0"
               title="Mở menu"
+              aria-label="Mở menu"
             >
               <MenuIcon className="w-5 h-5" />
             </button>
@@ -251,12 +252,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             {/* Global Search Bar (Trigger) */}
             <button
               onClick={() => setSearchModalOpen(true)}
-              className="w-full max-w-md h-10 flex items-center justify-between px-3.5 rounded-[4px] bg-[#F7F7F7] hover:bg-white border border-[#E5E5E5] text-[#777777] text-xs transition-colors"
+              className="w-full max-w-md h-9 sm:h-10 flex items-center justify-between px-2.5 sm:px-3.5 rounded-[4px] bg-[#F7F7F7] hover:bg-white border border-[#E5E5E5] text-[#777777] text-xs transition-colors min-w-0"
             >
               <div className="flex items-center gap-2 truncate">
-                <Search className="w-4 h-4 text-[#777777]" />
+                <Search className="w-4 h-4 text-[#777777] shrink-0" />
                 <span className="truncate">
-                  Tìm kiếm dữ liệu...
+                  Tìm kiếm...
                 </span>
               </div>
               <kbd className="hidden md:inline-flex items-center px-2 py-0.5 text-[11px] font-mono text-[#777777] bg-white border border-[#E5E5E5] rounded-[3px]">
@@ -266,20 +267,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           </div>
 
           {/* Right Header: Notification & User Account */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Notifications button */}
             <div className="relative">
               <button
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className="w-10 h-10 flex items-center justify-center rounded-[4px] text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E5E5] transition-colors relative"
+                className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-[4px] text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E5E5] transition-colors relative"
                 title="Thông báo hệ thống"
               >
                 <Bell className="w-[18px] h-[18px] text-[#292929]" />
-                <span className="w-2 h-2 rounded-full bg-[#C73535] absolute top-2 right-2" />
+                <span className="w-2 h-2 rounded-full bg-[#C73535] absolute top-1.5 right-1.5 sm:top-2 sm:right-2" />
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-1.5 w-80 bg-white rounded-[4px] border border-[#E5E5E5] p-3.5 z-50 text-xs shadow-sm">
+                <div className="absolute right-0 mt-1.5 w-[calc(100vw-1.5rem)] max-w-80 bg-white rounded-[4px] border border-[#E5E5E5] p-3.5 z-50 text-xs shadow-sm">
                   <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-2 mb-2 font-semibold text-[#292929]">
                     <span>Thông Báo Vận Hành</span>
                     <button
@@ -301,7 +302,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
             {/* User status badge / account display */}
             {isAuthenticated && user ? (
-              <div className="flex items-center gap-2.5 pl-3 border-l border-[#E5E5E5]">
+              <div className="flex items-center gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-[#E5E5E5]">
                 <div className="text-right hidden sm:block">
                   <span className="text-sm font-medium text-[#292929] block leading-tight">
                     {user.fullName || user.email}
@@ -315,21 +316,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
                 </div>
                 <button
                   onClick={handleLogout}
-                  className="p-2 rounded-[4px] text-[#777777] hover:text-[#C73535] hover:bg-[#F7F7F7] transition-colors"
+                  className="p-1.5 sm:p-2 rounded-[4px] text-[#777777] hover:text-[#C73535] hover:bg-[#F7F7F7] transition-colors"
                   title="Đăng xuất"
                 >
                   <LogOut className="w-[18px] h-[18px]" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] text-xs bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]">
                   <User className="w-4 h-4" />
                   <span>Chưa đăng nhập</span>
                 </span>
                 <Link
                   to="/login"
-                  className="h-10 inline-flex items-center px-4 rounded-[4px] bg-[#8F2635] hover:bg-[#781f2c] text-white text-sm font-medium transition-colors"
+                  className="h-9 sm:h-10 inline-flex items-center px-3 sm:px-4 rounded-[4px] bg-[#8F2635] hover:bg-[#781f2c] text-white text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
                 >
                   Đăng nhập
                 </Link>
@@ -338,17 +339,65 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           </div>
         </header>
 
-        {/* MAIN BODY CONTENT (Nền #F7F7F7, chứa các trang nghiệp vụ) */}
-        <main className="flex-1 p-5 sm:p-6 lg:p-7 w-full mx-auto max-w-[1760px]">
+        {/* MAIN BODY CONTENT (Nền #F7F7F7, tối ưu padding mobile + chừa khoảng cho bottom bar) */}
+        <main className="flex-1 p-2.5 sm:p-5 lg:p-7 pb-20 lg:pb-7 w-full mx-auto max-w-[1760px] overflow-x-hidden">
           {children}
         </main>
 
         {/* MINIMAL ENTERPRISE FOOTER */}
-        <footer className="h-10 bg-white border-t border-[#E5E5E5] px-5 sm:px-6 flex items-center justify-between text-xs text-[#777777] flex-shrink-0">
+        <footer className="min-h-10 py-2 bg-white border-t border-[#E5E5E5] px-3 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] sm:text-xs text-[#777777] flex-shrink-0 mb-14 lg:mb-0">
           <span>© 2026 Hương Việt — Hệ thống Quản lý Doanh nghiệp</span>
           <span>Phiên bản v2.0 Enterprise</span>
         </footer>
       </div>
+
+      {/* MOBILE BOTTOM NAVIGATION BAR (< lg) */}
+      <nav
+        aria-label="Điều hướng nhanh trên điện thoại"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white/95 backdrop-blur border-t border-[#E5E5E5] flex items-center justify-around px-1 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]"
+      >
+        {(() => {
+          const allFlatItems = userNavCategories.flatMap((c) => c.items);
+          const mobileItems = allFlatItems.slice(0, 4);
+          return (
+            <>
+              {mobileItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.to.split('?')[0], item.exact);
+                const shortLabel =
+                  item.label.length > 14
+                    ? item.label
+                        .replace('Đặt bàn trực tuyến', 'Đặt bàn')
+                        .replace('Thực đơn & Giá', 'Thực đơn')
+                        .replace('Gọi món tại bàn', 'Gọi món')
+                        .replace('Tra cứu đặt bàn', 'Tra cứu')
+                        .replace('Cổng thông tin thành viên', 'Tài khoản')
+                    : item.label;
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`flex flex-col items-center justify-center flex-1 h-full px-1 text-[10px] font-medium transition-colors ${
+                      active ? 'text-[#8F2635] font-semibold' : 'text-[#777777] hover:text-[#292929]'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 mb-0.5 ${active ? 'text-[#8F2635]' : 'text-[#777777]'}`} />
+                    <span className="truncate max-w-full">{shortLabel}</span>
+                  </Link>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="flex flex-col items-center justify-center flex-1 h-full px-1 text-[10px] font-medium text-[#777777] hover:text-[#292929]"
+              >
+                <MenuIcon className="w-4 h-4 mb-0.5 text-[#777777]" />
+                <span>Thêm</span>
+              </button>
+            </>
+          );
+        })()}
+      </nav>
 
       {/* GLOBAL SEARCH MODAL */}
       <GlobalSearchModal

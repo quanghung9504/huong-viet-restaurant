@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   CreditCard,
@@ -38,6 +38,11 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef(`pay-${tableCode}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+
+  useEffect(() => {
+    idempotencyKeyRef.current = `pay-${tableCode}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }, [tableCode]);
 
   // Tải dữ liệu phiên bàn và tính toán bill
   const loadBill = async () => {
@@ -125,7 +130,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
         return;
       }
 
-      const idempotencyKey = `pay-${session.id}-${Date.now()}`;
+      const idempotencyKey = idempotencyKeyRef.current;
       const invoice = await api.processPayment({
         sessionId: session.id,
         paymentMethod,
@@ -473,7 +478,13 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
             <button
               type="button"
               onClick={handleExecutePayment}
-              disabled={loading || processing || !bill || (paymentMethod === 'CASH' && isCashInsufficient)}
+              disabled={
+                loading ||
+                processing ||
+                !bill ||
+                orderedItems.filter((i: any) => i.status !== 'CANCELLED').length === 0 ||
+                (paymentMethod === 'CASH' && isCashInsufficient)
+              }
               className="h-10 px-5 bg-[#27834A] hover:bg-[#206c3d] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShieldCheck className="w-4 h-4" />

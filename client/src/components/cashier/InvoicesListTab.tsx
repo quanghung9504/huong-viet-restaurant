@@ -240,11 +240,11 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                       {Number(inv.subtotal || 0).toLocaleString('vi-VN')} đ
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-xs text-[#777777]">
-                      +{Number((inv.taxAmount || 0) + (inv.serviceFeeAmount || 0)).toLocaleString('vi-VN')} đ
+                      +{(Number(inv.taxAmount || 0) + Number(inv.serviceFeeAmount || 0)).toLocaleString('vi-VN')} đ
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-xs text-[#27834A]">
-                      {Number((inv.discountAmount || 0) + (inv.depositDeducted || 0)) > 0
-                        ? `-${Number((inv.discountAmount || 0) + (inv.depositDeducted || 0)).toLocaleString('vi-VN')} đ`
+                      {Number(inv.discountAmount || 0) + Number(inv.depositDeducted || 0) > 0
+                        ? `-${(Number(inv.discountAmount || 0) + Number(inv.depositDeducted || 0)).toLocaleString('vi-VN')} đ`
                         : '—'}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-[#8F2635]">

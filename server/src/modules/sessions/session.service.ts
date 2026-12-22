@@ -536,6 +536,17 @@ export class SessionService {
         throw new BadRequestError('Phiên phục vụ tại bàn này đã thanh toán và đóng');
       }
 
+      // Kiểm tra phiên phải có ít nhất 1 món hợp lệ chưa hủy mới được yêu cầu thanh toán
+      const activeItemsCount = await prisma.orderItem.count({
+        where: {
+          order: { sessionId },
+          status: { not: 'CANCELLED' },
+        },
+      });
+      if (activeItemsCount === 0) {
+        throw new BadRequestError('Không thể yêu cầu thanh toán cho phiên bàn chưa gọi món nào');
+      }
+
       // Cập nhật trạng thái session sang PAYMENT_PENDING
       const updated = await prisma.serviceSession.update({
         where: { id: sessionId },
@@ -596,7 +607,7 @@ export class SessionService {
     };
   }
 
-  async callStaff(tableCode: string, reason?: string) {
+  async callStaff(tableCode: string, reason?: string, branchId?: string) {
     if (!tableCode || typeof tableCode !== 'string') {
       throw new BadRequestError('Mã bàn không hợp lệ');
     }
@@ -604,7 +615,10 @@ export class SessionService {
     let tblCode = '';
     let tblBranchId: string | null = null;
     const dbTbl = await prisma.restaurantTable.findFirst({
-      where: { code: { equals: tableCode, mode: 'insensitive' } },
+      where: {
+        code: { equals: tableCode, mode: 'insensitive' },
+        ...(branchId ? { branchId } : {}),
+      },
     });
 
     if (dbTbl) {
@@ -614,7 +628,11 @@ export class SessionService {
       if (isPersistentDatabaseRequired()) {
         throw new NotFoundError('Bàn không tồn tại');
       }
-      const memTbl = inMemoryDB.tables.find((t) => t.code.toUpperCase() === tableCode.toUpperCase());
+      const memTbl = inMemoryDB.tables.find(
+        (t) =>
+          t.code.toUpperCase() === tableCode.toUpperCase() &&
+          (!branchId || t.branchId === branchId)
+      );
       if (!memTbl) throw new NotFoundError('Bàn không tồn tại');
       tblCode = memTbl.code;
       tblBranchId = memTbl.branchId || null;

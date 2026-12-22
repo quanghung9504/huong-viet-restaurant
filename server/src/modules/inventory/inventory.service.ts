@@ -9,6 +9,17 @@ import {
   assertBranchNotFrozen,
 } from './inventory-lock.helper.js';
 import { realtimeEvents } from '../../realtime/socket.js';
+import { recordAuditLog } from '../../lib/audit.js';
+
+function computeExpiryStatus(expiryDate?: Date | string | null): 'OK' | 'NEAR_EXPIRY' | 'EXPIRED' {
+  if (!expiryDate) return 'OK';
+  const expMs = new Date(expiryDate).getTime();
+  if (Number.isNaN(expMs)) return 'OK';
+  const now = Date.now();
+  if (expMs < now) return 'EXPIRED';
+  if (expMs <= now + 7 * 24 * 60 * 60 * 1000) return 'NEAR_EXPIRY';
+  return 'OK';
+}
 
 export class InventoryService {
   async getIngredients(branchId?: string) {
@@ -32,19 +43,24 @@ export class InventoryService {
             const stock = bi ? bi.currentStock : new Prisma.Decimal(0);
             const alert = bi ? bi.minStockAlert : ing.minStockAlert;
             const avgCost = bi && Number(bi.averageCost) > 0 ? bi.averageCost : ing.costPrice;
+            const effectiveExpiry = bi?.expiryDate || ing.expiryDate || null;
             return {
               ...ing,
               currentStock: stock,
               minStockAlert: alert,
               costPrice: avgCost,
+              expiryDate: effectiveExpiry,
               isLowStock: Number(stock) <= Number(alert),
+              expiryStatus: computeExpiryStatus(effectiveExpiry),
             };
           });
         }
 
         return list.map((ing) => ({
           ...ing,
+          expiryDate: ing.expiryDate || null,
           isLowStock: Number(ing.currentStock) <= Number(ing.minStockAlert),
+          expiryStatus: computeExpiryStatus(ing.expiryDate),
         }));
       }
     } catch (err: any) {
@@ -57,7 +73,9 @@ export class InventoryService {
 
     return inMemoryDB.ingredients.map((ing) => ({
       ...ing,
+      expiryDate: (ing as any).expiryDate || null,
       isLowStock: Number(ing.currentStock) <= Number(ing.minStockAlert),
+      expiryStatus: computeExpiryStatus((ing as any).expiryDate),
     }));
   }
 
@@ -95,6 +113,7 @@ export class InventoryService {
     unitPrice?: number | string | Prisma.Decimal;
     reason?: string;
     createdById?: string;
+    expiryDate?: string | Date;
   }) {
     // DEF-INV-02: Tính toán bằng Prisma.Decimal thuần túy, chặn NaN/0/âm kho cho mọi loại biến động (kể cả ADJUSTMENT)
     let inputDec: Prisma.Decimal;
@@ -138,6 +157,11 @@ export class InventoryService {
           const freshIng = await tx.ingredient.findUnique({ where: { id: data.ingredientId } });
           if (!freshIng) throw new NotFoundError('Không tìm thấy nguyên liệu trong kho');
 
+          const parsedExpiry = data.expiryDate ? new Date(data.expiryDate) : undefined;
+          if (parsedExpiry && Number.isNaN(parsedExpiry.getTime())) {
+            throw new BadRequestError('Hạn sử dụng nguyên liệu không hợp lệ');
+          }
+
           if (targetBranchId) {
             const existingBI = await tx.branchInventory.findUnique({
               where: {
@@ -147,6 +171,17 @@ export class InventoryService {
                 },
               },
             });
+
+            const effectiveExpiry = existingBI?.expiryDate || freshIng.expiryDate;
+            if (
+              data.type === 'EXPORT_RECIPE' &&
+              effectiveExpiry &&
+              new Date(effectiveExpiry).getTime() < Date.now()
+            ) {
+              throw new BadRequestError(
+                `Nguyên liệu "${freshIng.name}" đã hết hạn sử dụng, chỉ được xuất hủy (EXPORT_SPOILAGE), không thể xuất chế biến`
+              );
+            }
 
             const balanceBefore = existingBI
               ? new Prisma.Decimal(existingBI.currentStock.toString())
@@ -174,12 +209,14 @@ export class InventoryService {
               },
               update: {
                 currentStock: newBalance,
+                ...(parsedExpiry !== undefined && { expiryDate: parsedExpiry }),
               },
               create: {
                 branchId: targetBranchId,
                 ingredientId: data.ingredientId,
                 currentStock: newBalance,
                 averageCost: unitCost,
+                ...(parsedExpiry !== undefined && { expiryDate: parsedExpiry }),
               },
             });
 
@@ -203,6 +240,16 @@ export class InventoryService {
           }
 
           // Fallback legacy nếu không có branchId
+          if (
+            data.type === 'EXPORT_RECIPE' &&
+            freshIng.expiryDate &&
+            new Date(freshIng.expiryDate).getTime() < Date.now()
+          ) {
+            throw new BadRequestError(
+              `Nguyên liệu "${freshIng.name}" đã hết hạn sử dụng, chỉ được xuất hủy (EXPORT_SPOILAGE), không thể xuất chế biến`
+            );
+          }
+
           const legacyBefore = new Prisma.Decimal(freshIng.currentStock.toString());
           const newBalance = legacyBefore.plus(deltaDec);
           if (newBalance.isNegative()) {
@@ -213,7 +260,10 @@ export class InventoryService {
 
           await tx.ingredient.update({
             where: { id: data.ingredientId },
-            data: { currentStock: newBalance },
+            data: {
+              currentStock: newBalance,
+              ...(parsedExpiry !== undefined && { expiryDate: parsedExpiry }),
+            },
           });
 
           return await tx.inventoryMovement.create({
@@ -249,6 +299,20 @@ export class InventoryService {
           // Non-blocking realtime notification
         }
       }
+
+      await recordAuditLog({
+        userId: data.createdById,
+        action: `INVENTORY_${data.type}`,
+        entity: 'InventoryMovement',
+        entityId: movement.id,
+        newValues: {
+          branchId: targetBranchId || null,
+          ingredientId: data.ingredientId,
+          type: data.type,
+          quantity: deltaDec.toString(),
+          balanceAfter: movement.balanceAfter?.toString(),
+        },
+      });
 
       return movement;
     } catch (err: any) {

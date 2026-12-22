@@ -85,20 +85,31 @@ export class ShiftsService {
     branchId?: string;
     employeeProfileId?: string;
   }) {
+    const { startDate, endDate, branchId, employeeProfileId } = query;
+    const parsedStart = startDate ? new Date(startDate) : undefined;
+    const parsedEnd = endDate ? new Date(endDate) : undefined;
+    if (parsedStart && Number.isNaN(parsedStart.getTime())) {
+      throw new BadRequestError('Ngày bắt đầu lọc ca làm việc không hợp lệ');
+    }
+    if (parsedEnd && Number.isNaN(parsedEnd.getTime())) {
+      throw new BadRequestError('Ngày kết thúc lọc ca làm việc không hợp lệ');
+    }
+    if (parsedStart && parsedEnd && parsedStart > parsedEnd) {
+      throw new BadRequestError('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
+    }
+
     if (await isDatabaseOnline()) {
       try {
-        const { startDate, endDate, branchId, employeeProfileId } = query;
         const shifts = await prisma.shift.findMany({
           where: {
             ...(branchId && { employee: { branchId } }),
             ...(employeeProfileId && { employeeProfileId }),
-            ...(startDate &&
-              endDate && {
-                date: {
-                  gte: new Date(startDate),
-                  lte: new Date(endDate),
-                },
-              }),
+            ...((parsedStart || parsedEnd) && {
+              date: {
+                ...(parsedStart ? { gte: parsedStart } : {}),
+                ...(parsedEnd ? { lte: parsedEnd } : {}),
+              },
+            }),
           },
           include: {
             employee: {

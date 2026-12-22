@@ -1,9 +1,10 @@
 import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { realtimeEvents } from '../../realtime/socket.js';
-import { NotFoundError, ForbiddenError } from '../../lib/errors.js';
+import { BadRequestError, NotFoundError, ForbiddenError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { assertStaffBranchAccess } from '../../lib/branchScope.js';
+import { recordAuditLog } from '../../lib/audit.js';
 import { TokenPayload } from '../../lib/jwt.js';
 
 export class TablesService {
@@ -53,9 +54,9 @@ export class TablesService {
       if (isPersistentDatabaseRequired() || tables.length > 0) {
         return tables.map((t) => {
           let effectiveStatus = t.status as string;
-          if (t.status === 'MAINTENANCE') effectiveStatus = 'MAINTENANCE';
+          if (t.serviceSessions.length > 0) effectiveStatus = 'OCCUPIED';
+          else if (t.status === 'MAINTENANCE') effectiveStatus = 'MAINTENANCE';
           else if (t.status === 'CLEANING') effectiveStatus = 'CLEANING';
-          else if (t.serviceSessions.length > 0) effectiveStatus = 'OCCUPIED';
           else if (t.status === 'OCCUPIED') effectiveStatus = 'OCCUPIED';
           else if (t.reservations.length > 0) effectiveStatus = 'RESERVED';
 
@@ -177,29 +178,74 @@ export class TablesService {
   }
 
   async updateTableStatus(tableId: string, status: any, authUser?: TokenPayload) {
-    try {
-      const existing = await prisma.restaurantTable.findUnique({
-        where: { id: tableId },
-        select: { id: true, branchId: true },
-      });
-      if (!existing) throw new NotFoundError('Không tìm thấy bàn yêu cầu');
-      if (authUser) {
-        assertStaffBranchAccess(
-          authUser,
-          existing.branchId,
-          'Bạn không có quyền cập nhật trạng thái bàn của chi nhánh khác'
-        );
-      }
+    const ALLOWED_STATUSES = ['AVAILABLE', 'OCCUPIED', 'RESERVED', 'CLEANING', 'MAINTENANCE'];
+    if (!ALLOWED_STATUSES.includes(status)) {
+      throw new BadRequestError('Trạng thái bàn không hợp lệ');
+    }
 
-      const updated = await prisma.restaurantTable.update({
-        where: { id: tableId },
-        data: { status },
-        include: { area: true },
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        const lockedTables: Array<{ id: string; branchId: string; status: string; code: string }> = await tx.$queryRaw`
+          SELECT id, "branchId", status, code
+          FROM "RestaurantTable"
+          WHERE id = ${tableId}
+          FOR UPDATE
+        `;
+        if (!lockedTables || lockedTables.length === 0) {
+          throw new NotFoundError('Không tìm thấy bàn yêu cầu');
+        }
+        const existing = lockedTables[0];
+
+        if (authUser) {
+          assertStaffBranchAccess(
+            authUser,
+            existing.branchId,
+            'Bạn không có quyền cập nhật trạng thái bàn của chi nhánh khác'
+          );
+        }
+
+        if (status !== 'OCCUPIED') {
+          const activeSession = await tx.serviceSession.findFirst({
+            where: { tableId, status: { in: ['OPEN', 'PAYMENT_PENDING'] } },
+            select: { id: true, status: true },
+          });
+          if (activeSession) {
+            throw new BadRequestError(
+              `Không thể chuyển bàn ${existing.code} sang ${status} khi phiên phục vụ vẫn đang hoạt động (${activeSession.status})`
+            );
+          }
+        }
+
+        if (existing.status === 'MAINTENANCE' && status === 'OCCUPIED') {
+          throw new BadRequestError('Bàn đang bảo trì, vui lòng chuyển sang Sẵn sàng (AVAILABLE) trước khi mở phục vụ');
+        }
+        if (existing.status === 'OCCUPIED' && status === 'MAINTENANCE') {
+          throw new BadRequestError('Không thể chuyển bàn đang có khách phục vụ trực tiếp sang Bảo trì');
+        }
+
+        const resTable = await tx.restaurantTable.update({
+          where: { id: tableId },
+          data: { status },
+          include: { area: true },
+        });
+
+        await recordAuditLog({
+          userId: authUser?.userId,
+          userEmail: authUser?.email,
+          action: 'UPDATE_TABLE_STATUS',
+          entity: 'RestaurantTable',
+          entityId: tableId,
+          oldValues: { status: existing.status, code: existing.code },
+          newValues: { status, branchId: existing.branchId },
+        });
+
+        return resTable;
       });
+
       realtimeEvents.notifyTableStatusChanged(updated);
       return updated;
     } catch (err: any) {
-      if (err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
+      if (err instanceof NotFoundError || err instanceof ForbiddenError || err instanceof BadRequestError) throw err;
       if (isPersistentDatabaseRequired()) {
         if (err?.code === 'P2025') throw new NotFoundError('Không tìm thấy bàn yêu cầu');
         logger.error('Prisma updateTableStatus failed in persistent DB mode: ' + err.message);

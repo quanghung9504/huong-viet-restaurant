@@ -10,6 +10,10 @@ async function main() {
   // Đồng bộ các cột & index bổ sung (an toàn chạy lại nhiều lần / idempotent)
   const syncStatements = [
     'ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "mergedTableIds" TEXT',
+    'ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "idempotencyKey" TEXT',
+    'CREATE UNIQUE INDEX IF NOT EXISTS "Reservation_idempotencyKey_key" ON "Reservation"("idempotencyKey")',
+    'ALTER TABLE "Ingredient" ADD COLUMN IF NOT EXISTS "expiryDate" TIMESTAMP(3)',
+    'ALTER TABLE "BranchInventory" ADD COLUMN IF NOT EXISTS "expiryDate" TIMESTAMP(3)',
     'CREATE UNIQUE INDEX IF NOT EXISTS "InventoryMovement_referenceType_referenceId_ingredientId_key" ON "InventoryMovement"("referenceType", "referenceId", "ingredientId")',
     'CREATE INDEX IF NOT EXISTS "PurchaseOrderReceipt_idempotencyKey_idx" ON "PurchaseOrderReceipt"("idempotencyKey")',
     'CREATE UNIQUE INDEX IF NOT EXISTS "StocktakeSession_createIdempotencyKey_key" ON "StocktakeSession"("createIdempotencyKey")',

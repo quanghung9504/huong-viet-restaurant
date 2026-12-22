@@ -375,10 +375,22 @@ export const api = {
     request<any>('/promotions/validate', { method: 'POST', body: JSON.stringify({ code, orderValue }) }),
 
   // Reports & AI Forecast
-  getDashboardSummary: () => request<any>('/reports/summary'),
-  exportReportCsv: async (): Promise<Blob> => {
+  getDashboardSummary: (params?: { branchId?: string; startDate?: string; endDate?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branchId) qs.set('branchId', params.branchId);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const q = qs.toString();
+    return request<any>(`/reports/summary${q ? `?${q}` : ''}`);
+  },
+  exportReportCsv: async (params?: { branchId?: string; startDate?: string; endDate?: string }): Promise<Blob> => {
     const token = getToken();
-    const res = await fetch(`${API_BASE}/reports/export-csv`, {
+    const qs = new URLSearchParams();
+    if (params?.branchId) qs.set('branchId', params.branchId);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const q = qs.toString();
+    const res = await fetch(`${API_BASE}/reports/export-csv${q ? `?${q}` : ''}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!res.ok) {

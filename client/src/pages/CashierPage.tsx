@@ -715,7 +715,7 @@ export const CashierPage: React.FC = () => {
               Chọn bàn đang phục vụ hoặc bàn gửi yêu cầu thanh toán để mở phiếu tính tiền:
             </p>
 
-            <div className="grid grid-cols-4 gap-2 max-h-60 overflow-y-auto p-1">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-60 overflow-y-auto p-1">
               {tables
                 .filter((t) => t.status === 'OCCUPIED' || (t.serviceSessions && t.serviceSessions.length > 0))
                 .map((tbl) => (

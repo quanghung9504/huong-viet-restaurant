@@ -161,7 +161,7 @@ export const HomeHeroSlideshow: React.FC = () => {
 
   return (
     <div
-      className="relative w-full h-[520px] sm:h-[600px] lg:h-[680px] overflow-hidden bg-stone-950 text-white select-none group"
+      className="relative w-full h-[430px] sm:h-[580px] lg:h-[680px] overflow-hidden bg-stone-950 text-white select-none group rounded-lg sm:rounded-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       role="region"
@@ -200,40 +200,40 @@ export const HomeHeroSlideshow: React.FC = () => {
       })}
 
       {/* OVERLAY CONTENT CHÍNH GIỮA */}
-      <div className="relative z-20 max-w-5xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex flex-col justify-center items-center text-center">
+      <div className="relative z-20 max-w-5xl mx-auto h-full px-10 sm:px-12 lg:px-8 flex flex-col justify-center items-center text-center">
         {/* Badge nhận diện chủ đề ảnh hiện tại */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-black/40 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-semibold tracking-wide mb-4 backdrop-blur-md animate-in fade-in shadow-lg">
-          <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+        <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full bg-black/40 border border-amber-500/40 text-amber-300 text-[11px] sm:text-sm font-semibold tracking-wide mb-3 sm:mb-4 backdrop-blur-md animate-in fade-in shadow-lg">
+          <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 animate-pulse shrink-0" />
           <span>{currentSlide.badge}</span>
         </div>
 
         {/* Tiêu đề thương hiệu Hương Việt */}
-        <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold font-display tracking-tight text-white mb-4 leading-tight drop-shadow-md">
+        <h1 className="text-2xl sm:text-5xl lg:text-6xl font-extrabold font-display tracking-tight text-white mb-2.5 sm:mb-4 leading-tight drop-shadow-md">
           HƯƠNG VIỆT — ẨM THỰC TINH HOA
         </h1>
 
         {/* Thông điệp ý nghĩa & Trích dẫn */}
-        <p className="font-sans italic text-lg sm:text-2xl text-amber-200 mb-3 drop-shadow">
+        <p className="font-sans italic text-sm sm:text-2xl text-amber-200 mb-2 sm:mb-3 drop-shadow">
           “Trọn vị ẩm thực Việt, đậm tình sum họp.”
         </p>
 
         {/* Mô tả chi tiết chủ đề đang trình chiếu */}
-        <p className="max-w-2xl text-xs sm:text-base text-stone-200 mb-8 font-light leading-relaxed drop-shadow-sm px-2">
+        <p className="max-w-2xl text-xs sm:text-base text-stone-200 mb-5 sm:mb-8 font-light leading-relaxed drop-shadow-sm px-1">
           {currentSlide.subtitle}
         </p>
 
         {/* Nút Kêu gọi Hành động (CTA) */}
-        <div className="flex flex-wrap items-center justify-center gap-3.5 sm:gap-5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 sm:gap-5 w-full max-w-xs sm:max-w-none">
           <Link
             to="/reservation"
-            className="px-6 sm:px-8 py-3 sm:py-3.5 rounded-xl bg-gradient-to-r from-[#a3481e] via-[#c2410c] to-amber-600 hover:from-[#8a3311] hover:to-amber-500 text-white font-bold text-sm sm:text-base shadow-xl shadow-orange-950/50 hover:scale-105 transition-all flex items-center gap-2 border border-white/20"
+            className="px-5 sm:px-8 py-2.5 sm:py-3.5 rounded-xl bg-gradient-to-r from-[#a3481e] via-[#c2410c] to-amber-600 hover:from-[#8a3311] hover:to-amber-500 text-white font-bold text-sm sm:text-base shadow-xl shadow-orange-950/50 hover:scale-105 transition-all flex items-center justify-center gap-2 border border-white/20"
           >
             <CalendarCheck className="w-4 h-4 sm:w-5 sm:h-5" />
             <span>Đặt Bàn Ngay</span>
           </Link>
           <Link
             to="/menu"
-            className="px-6 sm:px-8 py-3 sm:py-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm sm:text-base border border-white/30 backdrop-blur-md hover:scale-105 transition-all flex items-center gap-2 shadow-lg"
+            className="px-5 sm:px-8 py-2.5 sm:py-3.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm sm:text-base border border-white/30 backdrop-blur-md hover:scale-105 transition-all flex items-center justify-center gap-2 shadow-lg"
           >
             <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
             <span>Khám Phá Thực Đơn</span>
@@ -244,20 +244,20 @@ export const HomeHeroSlideshow: React.FC = () => {
       {/* CONTROLS: PREV & NEXT BUTTONS */}
       <button
         onClick={prevSlide}
-        className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/40 hover:bg-[#a3481e] text-white flex items-center justify-center border border-white/20 backdrop-blur-md transition-all shadow-xl hover:scale-110 active:scale-95"
+        className="absolute left-2 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-8 h-8 sm:w-12 sm:h-12 rounded-full bg-black/40 hover:bg-[#a3481e] text-white flex items-center justify-center border border-white/20 backdrop-blur-md transition-all shadow-xl hover:scale-110 active:scale-95"
         title="Ảnh trước (Mũi tên trái)"
         aria-label="Ảnh trước"
       >
-        <ChevronLeft className="w-6 h-6" />
+        <ChevronLeft className="w-4 h-4 sm:w-6 sm:h-6" />
       </button>
 
       <button
         onClick={nextSlide}
-        className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/40 hover:bg-[#a3481e] text-white flex items-center justify-center border border-white/20 backdrop-blur-md transition-all shadow-xl hover:scale-110 active:scale-95"
+        className="absolute right-2 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-8 h-8 sm:w-12 sm:h-12 rounded-full bg-black/40 hover:bg-[#a3481e] text-white flex items-center justify-center border border-white/20 backdrop-blur-md transition-all shadow-xl hover:scale-110 active:scale-95"
         title="Ảnh tiếp theo (Mũi tên phải)"
         aria-label="Ảnh tiếp theo"
       >
-        <ChevronRight className="w-6 h-6" />
+        <ChevronRight className="w-4 h-4 sm:w-6 sm:h-6" />
       </button>
 
     </div>

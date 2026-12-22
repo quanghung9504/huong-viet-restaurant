@@ -741,18 +741,18 @@ export const MenuPage: React.FC = () => {
           </div>
         </div>
 
-        {/* 2-COLUMN MAIN LAYOUT: CATEGORIES ON LEFT, DISHES ON RIGHT */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* 2-COLUMN MAIN LAYOUT: CATEGORIES ON LEFT/TOP-SCROLL ON MOBILE, DISHES ON RIGHT */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
           {/* ======================================================== */}
-          {/* KHU VỰC A: DANH MỤC MÓN ĂN (CỘT TRÁI)                    */}
+          {/* KHU VỰC A: DANH MỤC MÓN ĂN (CUỘN NGANG TRÊN MOBILE)      */}
           {/* ======================================================== */}
-          <div className="lg:col-span-3 bg-white rounded p-4 border border-[#E5E5E5] sticky top-20 shadow-none">
-            <div className="flex items-center gap-2 pb-3 mb-2 border-b border-[#E5E5E5] text-xs font-semibold uppercase tracking-wider text-[#777777]">
+          <div className="lg:col-span-3 bg-white rounded p-3 sm:p-4 border border-[#E5E5E5] lg:sticky lg:top-20 shadow-none">
+            <div className="flex items-center gap-2 pb-2 lg:pb-3 mb-2 border-b border-[#E5E5E5] text-xs font-semibold uppercase tracking-wider text-[#777777]">
               <Filter className="w-3.5 h-3.5 text-[#8F2635]" />
               <span>Danh Mục Món Ăn</span>
             </div>
 
-            <nav className="space-y-1">
+            <nav className="flex lg:flex-col gap-1.5 lg:gap-1 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 scrollbar-none">
               {displayCategories.map((cat) => {
                 const isActive = selectedCategory === cat.id;
                 const count = cat.id === 'all'
@@ -763,15 +763,15 @@ export const MenuPage: React.FC = () => {
                   <button
                     key={cat.id}
                     onClick={() => setSelectedCategory(cat.id)}
-                    className={`w-full text-left px-3 py-2 rounded text-xs font-medium transition-colors flex items-center justify-between group ${
+                    className={`shrink-0 lg:w-full text-left px-3 py-2 rounded text-xs font-medium transition-colors flex items-center justify-between gap-2 group ${
                       isActive
-                        ? 'bg-[#8F2635]/10 text-[#8F2635] font-semibold border-l-2 border-[#8F2635] pl-2.5'
-                        : 'text-[#292929] hover:bg-[#F7F7F7]'
+                        ? 'bg-[#8F2635]/10 text-[#8F2635] font-semibold border border-[#8F2635]/30 lg:border-0 lg:border-l-2 lg:border-[#8F2635] lg:pl-2.5'
+                        : 'text-[#292929] bg-[#F7F7F7] lg:bg-transparent hover:bg-[#F7F7F7]'
                     }`}
                   >
                     <span className="truncate">{cat.name}</span>
                     <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                      isActive ? 'bg-[#8F2635] text-white' : 'bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]'
+                      isActive ? 'bg-[#8F2635] text-white' : 'bg-[#FFFFFF] lg:bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]'
                     }`}>
                       {count}
                     </span>
@@ -784,7 +784,7 @@ export const MenuPage: React.FC = () => {
           {/* ======================================================== */}
           {/* KHU VỰC B: THỰC ĐƠN ĐA DẠNG (CỘT CHÍNH RỘNG RÃI)         */}
           {/* ======================================================== */}
-          <div className="lg:col-span-9 bg-white rounded p-5 border border-[#E5E5E5] shadow-none">
+          <div className="lg:col-span-9 bg-white rounded p-3.5 sm:p-5 border border-[#E5E5E5] shadow-none">
             <div className="pb-3 mb-4 border-b border-[#E5E5E5] flex items-center justify-between">
               <div>
                 <span className="text-xs font-medium text-[#8F2635] uppercase tracking-wider block mb-0.5">
@@ -830,8 +830,8 @@ export const MenuPage: React.FC = () => {
                     key={dish.code || dish.id}
                     className="flex items-start gap-3 p-3 rounded border border-[#E5E5E5] hover:bg-[#F7F7F7]/60 transition-colors group shadow-none"
                   >
-                    {/* Ảnh vuông bên trái (96x96px) */}
-                    <div className="w-24 h-24 rounded overflow-hidden shrink-0 bg-[#F7F7F7] border border-[#E5E5E5]">
+                    {/* Ảnh vuông bên trái (76px mobile, 96px desktop) */}
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded overflow-hidden shrink-0 bg-[#F7F7F7] border border-[#E5E5E5]">
                       <img
                         src={dish.imageUrl || FALLBACK_DISH_IMG}
                         alt={dish.name}

@@ -69,8 +69,9 @@ export class SessionController {
   async callStaff(req: Request, res: Response, next: NextFunction) {
     try {
       const { tableCode } = req.params;
-      const { reason } = req.body;
-      const result = await sessionService.callStaff(tableCode, reason);
+      const { reason, branchId } = req.body || {};
+      const resolvedBranchId = (branchId || req.query.branchId) as string | undefined;
+      const result = await sessionService.callStaff(tableCode, reason, resolvedBranchId);
       res.json({ success: true, message: result.message });
     } catch (error) {
       next(error);

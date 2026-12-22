@@ -2,6 +2,8 @@ import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { NotFoundError, BadRequestError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
+import { recordAuditLog } from '../../lib/audit.js';
+import { TokenPayload } from '../../lib/jwt.js';
 
 export class PromotionsService {
   async getActiveVouchers(includeInactive = false) {
@@ -22,18 +24,21 @@ export class PromotionsService {
     return includeInactive ? inMemoryDB.vouchers : inMemoryDB.vouchers.filter((v) => v.isActive);
   }
 
-  async createVoucher(input: {
-    code?: string;
-    description?: string;
-    discountPercent?: number | null;
-    discountAmount?: number | null;
-    maxDiscount?: number | null;
-    minOrderValue?: number;
-    maxUsage?: number;
-    startDate?: string;
-    endDate?: string;
-    isActive?: boolean;
-  }) {
+  async createVoucher(
+    input: {
+      code?: string;
+      description?: string;
+      discountPercent?: number | null;
+      discountAmount?: number | null;
+      maxDiscount?: number | null;
+      minOrderValue?: number;
+      maxUsage?: number;
+      startDate?: string;
+      endDate?: string;
+      isActive?: boolean;
+    },
+    actor?: TokenPayload
+  ) {
     const code = String(input.code || '').trim().toUpperCase();
     const description = String(input.description || '').trim();
     if (!code) throw new BadRequestError('Vui lòng nhập mã voucher');
@@ -85,7 +90,7 @@ export class PromotionsService {
       throw new BadRequestError(`Mã voucher "${code}" đã tồn tại`);
     }
 
-    return prisma.voucher.create({
+    const created = await prisma.voucher.create({
       data: {
         code,
         description,
@@ -99,6 +104,17 @@ export class PromotionsService {
         isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
       },
     });
+
+    await recordAuditLog({
+      userId: actor?.userId,
+      userEmail: actor?.email,
+      action: 'CREATE_VOUCHER',
+      entity: 'Voucher',
+      entityId: created.id,
+      newValues: { code: created.code, discountPercent: created.discountPercent, discountAmount: created.discountAmount },
+    });
+
+    return created;
   }
 
   async updateVoucher(
@@ -113,7 +129,8 @@ export class PromotionsService {
       startDate?: string;
       endDate?: string;
       isActive?: boolean;
-    }
+    },
+    actor?: TokenPayload
   ) {
     const existing = await prisma.voucher.findUnique({ where: { id } });
     if (!existing) throw new NotFoundError('Không tìm thấy voucher');
@@ -159,13 +176,37 @@ export class PromotionsService {
           : null;
     }
 
-    return prisma.voucher.update({ where: { id }, data });
+    const updated = await prisma.voucher.update({ where: { id }, data });
+    await recordAuditLog({
+      userId: actor?.userId,
+      userEmail: actor?.email,
+      action: 'UPDATE_VOUCHER',
+      entity: 'Voucher',
+      entityId: id,
+      oldValues: { isActive: existing.isActive, maxUsage: existing.maxUsage },
+      newValues: data,
+    });
+    return updated;
   }
 
   async validateVoucher(code: string, orderValue: number) {
+    if (!code || typeof code !== 'string' || !code.trim()) {
+      throw new BadRequestError('Vui lòng nhập mã ưu đãi');
+    }
     const list = await this.getActiveVouchers();
-    const v = list.find((item: any) => item.code.toUpperCase() === code.trim().toUpperCase());
+    const v: any = list.find((item: any) => item.code.toUpperCase() === code.trim().toUpperCase());
     if (!v) throw new NotFoundError('Mã ưu đãi không tồn tại hoặc đã hết hạn');
+
+    const now = new Date();
+    if (v.startDate && new Date(v.startDate) > now) {
+      throw new BadRequestError('Mã ưu đãi chưa đến thời gian áp dụng');
+    }
+    if (v.endDate && new Date(v.endDate) < now) {
+      throw new BadRequestError('Mã ưu đãi đã hết hạn sử dụng');
+    }
+    if (typeof v.usedCount === 'number' && typeof v.maxUsage === 'number' && v.usedCount >= v.maxUsage) {
+      throw new BadRequestError('Mã ưu đãi đã hết lượt sử dụng');
+    }
 
     if (orderValue < Number(v.minOrderValue)) {
       throw new BadRequestError(

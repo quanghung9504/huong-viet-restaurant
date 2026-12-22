@@ -1,6 +1,14 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { tablesController } from './tables.controller.js';
 import { authenticate, optionalAuthenticate, requirePermissions } from '../../middleware/authMiddleware.js';
+import { validateBody } from '../../middleware/validate.js';
+
+const updateTableStatusSchema = z.object({
+  status: z.enum(['AVAILABLE', 'OCCUPIED', 'RESERVED', 'CLEANING', 'MAINTENANCE'], {
+    errorMap: () => ({ message: 'Trạng thái bàn không hợp lệ' }),
+  }),
+});
 
 const router = Router();
 
@@ -21,6 +29,7 @@ router.patch(
   '/:id/status',
   authenticate,
   requirePermissions('tables.update_status'),
+  validateBody(updateTableStatusSchema),
   tablesController.updateStatus
 );
 

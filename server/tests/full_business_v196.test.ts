@@ -47,11 +47,16 @@ describe('V1.9.6 — Full Business Flow, Table Management, Customer Ordering & R
   // =========================================================================
   describe('1. Quản lý Bàn & Sức chứa theo ngày và lượt đặt trước', () => {
     it('Tính toán sức chứa trả về dayStats, timeSlot, và lý do đề xuất', async () => {
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      const tomorrow = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(Date.now() + 86400000));
       const res = await tableCapacityEngine.checkCapacity({
         branchId: 'branch-001',
         guestCount: 4,
-        reservationTime: `${tomorrow}T18:30:00.000Z`,
+        reservationTime: `${tomorrow}T18:30:00+07:00`,
         durationMinutes: 90,
       });
 
@@ -71,11 +76,16 @@ describe('V1.9.6 — Full Business Flow, Table Management, Customer Ordering & R
     });
 
     it('Đoàn đông người tự động đề xuất phương án ghép bàn liền kề đúng sơ đồ', async () => {
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+      const tomorrow = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(Date.now() + 86400000));
       const res = await tableCapacityEngine.checkCapacity({
         branchId: 'branch-001',
         guestCount: 14,
-        reservationTime: `${tomorrow}T19:00:00.000Z`,
+        reservationTime: `${tomorrow}T19:00:00+07:00`,
       });
 
       expect(res.isValid).toBe(true);

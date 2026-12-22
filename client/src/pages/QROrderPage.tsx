@@ -324,6 +324,7 @@ export const QROrderPage: React.FC = () => {
     socket.on('table:payment_requested', handlePaymentRequested);
     socket.on('payment:confirmed', handlePaymentConfirmed);
     socket.on('kitchen:item_updated', handleKitchenItemUpdated);
+    socket.on('table:order_updated', handleKitchenItemUpdated);
 
     return () => {
       if (selectedTableCode) {
@@ -333,6 +334,7 @@ export const QROrderPage: React.FC = () => {
       socket.off('table:payment_requested', handlePaymentRequested);
       socket.off('payment:confirmed', handlePaymentConfirmed);
       socket.off('kitchen:item_updated', handleKitchenItemUpdated);
+      socket.off('table:order_updated', handleKitchenItemUpdated);
     };
   }, [selectedTableCode, user?.id]);
 
@@ -567,13 +569,21 @@ export const QROrderPage: React.FC = () => {
       redirectToLogin();
       return;
     }
-    if (session?.status === 'PAYMENT_PENDING') {
-      showToast('Bàn đang chờ thu ngân thanh toán, không thể gọi thêm món.', 'error');
+    if ((item as any).status && (item as any).status !== 'AVAILABLE') {
+      showToast(`Món "${item.name}" hiện tạm hết hoặc ngừng phục vụ.`, 'error');
+      return;
+    }
+    if (session?.status === 'PAYMENT_PENDING' || session?.status === 'CLOSED') {
+      showToast('Bàn đang chờ thu ngân thanh toán hoặc đã đóng, không thể gọi thêm món.', 'error');
       return;
     }
     setCart((prev) => {
       const existing = prev.find((c) => c.menuItem.id === item.id);
       if (existing) {
+        if (existing.quantity >= 100) {
+          showToast('Mỗi món chỉ đặt tối đa 100 phần trong một lượt.', 'error');
+          return prev;
+        }
         return prev.map((c) =>
           c.menuItem.id === item.id ? { ...c, quantity: c.quantity + 1 } : c
         );
@@ -588,7 +598,7 @@ export const QROrderPage: React.FC = () => {
       prev
         .map((c) => {
           if (c.menuItem.id === itemId) {
-            const newQty = c.quantity + delta;
+            const newQty = Math.min(100, c.quantity + delta);
             return newQty > 0 ? { ...c, quantity: newQty } : null;
           }
           return c;
@@ -1492,8 +1502,13 @@ export const QROrderPage: React.FC = () => {
                 </button>
                 <button
                   onClick={handleRequestPayment}
-                  disabled={loading || session?.status === 'PAYMENT_PENDING'}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all ${
+                  disabled={
+                    loading ||
+                    session?.status === 'PAYMENT_PENDING' ||
+                    session?.status === 'CLOSED' ||
+                    orderedItems.filter((it: any) => it.status !== 'CANCELLED').length === 0
+                  }
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                     session?.status === 'PAYMENT_PENDING'
                       ? 'bg-amber-600 text-white cursor-not-allowed opacity-90'
                       : 'bg-[#8F2635] hover:bg-[#781f2c] text-white'
@@ -1620,7 +1635,7 @@ export const QROrderPage: React.FC = () => {
                   {filteredMenuItems.map((item) => (
                     <div
                       key={item.id}
-                      className="bg-white rounded p-4 border border-stone-200 shadow-2xs flex gap-4 items-center justify-between hover:shadow-md transition-all"
+                      className="bg-white rounded p-3 sm:p-4 border border-stone-200 shadow-2xs flex gap-3 sm:gap-4 items-center justify-between hover:shadow-md transition-all"
                     >
                       <img
                         src={
@@ -1628,10 +1643,10 @@ export const QROrderPage: React.FC = () => {
                           'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=300&q=80'
                         }
                         alt={item.name}
-                        className="w-20 h-20 rounded-2xl object-cover shrink-0"
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shrink-0"
                       />
                       <div className="flex-1 min-w-0">
-                        <span className="font-bold text-sm text-stone-900 truncate block">
+                        <span className="font-bold text-sm text-stone-900 line-clamp-2 sm:truncate block">
                           {item.name}
                         </span>
                         <span className="text-xs text-stone-500 block truncate mb-1">
@@ -1644,11 +1659,19 @@ export const QROrderPage: React.FC = () => {
 
                       <button
                         onClick={() => addToCart(item)}
-                        disabled={session?.status === 'PAYMENT_PENDING'}
-                        className="px-3.5 py-2 rounded-xl bg-[#8F2635] hover:bg-[#781f2c] disabled:opacity-50 text-white text-xs font-bold transition-all shadow-2xs flex items-center gap-1 shrink-0"
+                        disabled={
+                          session?.status === 'PAYMENT_PENDING' ||
+                          session?.status === 'CLOSED' ||
+                          ((item as any).status && (item as any).status !== 'AVAILABLE')
+                        }
+                        className="px-3.5 py-2 rounded-xl bg-[#8F2635] hover:bg-[#781f2c] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-2xs flex items-center gap-1 shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Thêm</span>
+                        <span>
+                          {(item as any).status && (item as any).status !== 'AVAILABLE'
+                            ? 'Tạm hết'
+                            : 'Thêm'}
+                        </span>
                       </button>
                     </div>
                   ))}
@@ -1695,13 +1718,13 @@ export const QROrderPage: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-2 sm:gap-4 flex-wrap sm:flex-nowrap justify-between sm:justify-end w-full sm:w-auto">
                         <input
                           type="text"
                           value={c.notes}
                           onChange={(e) => updateCartNotes(c.menuItem.id, e.target.value)}
                           placeholder="Ghi chú (ít cay, không hành...)"
-                          className="px-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none"
+                          className="flex-1 sm:flex-none min-w-0 px-2.5 py-1.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none"
                         />
 
                         <div className="flex items-center gap-1.5 bg-white border border-stone-200 rounded-xl p-1">
@@ -1789,17 +1812,25 @@ export const QROrderPage: React.FC = () => {
 
                       <span
                         className={`px-2.5 py-1 rounded-xl text-[10px] font-bold ${
-                          item.status === 'READY'
+                          item.status === 'SERVED'
                             ? 'bg-emerald-100 text-emerald-800'
+                            : item.status === 'READY'
+                            ? 'bg-teal-100 text-teal-800'
                             : item.status === 'COOKING'
                             ? 'bg-amber-100 text-amber-800 animate-pulse'
+                            : item.status === 'CANCELLED'
+                            ? 'bg-rose-100 text-rose-800'
                             : 'bg-stone-200 text-stone-800'
                         }`}
                       >
-                        {item.status === 'READY'
+                        {item.status === 'SERVED'
+                          ? 'Đã phục vụ'
+                          : item.status === 'READY'
                           ? 'Đã xong - Mang ra bàn'
                           : item.status === 'COOKING'
                           ? 'Đang chế biến'
+                          : item.status === 'CANCELLED'
+                          ? 'Đã hủy'
                           : 'Đã nhận đơn'}
                       </span>
                     </div>
@@ -1811,6 +1842,7 @@ export const QROrderPage: React.FC = () => {
                       <span className="text-xs text-stone-500 block">Tạm tính toàn bàn:</span>
                       <strong className="text-lg font-bold text-[#8F2635]">
                         {orderedItems
+                          .filter((itm: any) => itm.status !== 'CANCELLED')
                           .reduce(
                             (sum: number, itm: any) =>
                               sum + Number(itm.itemPrice || itm.menuItem?.basePrice || 0) * itm.quantity,
@@ -1823,8 +1855,13 @@ export const QROrderPage: React.FC = () => {
 
                     <button
                       onClick={handleRequestPayment}
-                      disabled={loading || session?.status === 'PAYMENT_PENDING'}
-                      className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all ${
+                      disabled={
+                        loading ||
+                        session?.status === 'PAYMENT_PENDING' ||
+                        session?.status === 'CLOSED' ||
+                        orderedItems.filter((it: any) => it.status !== 'CANCELLED').length === 0
+                      }
+                      className={`px-5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                         session?.status === 'PAYMENT_PENDING'
                           ? 'bg-amber-600 text-white cursor-not-allowed opacity-90'
                           : 'bg-[#8F2635] hover:bg-[#781f2c] text-white'

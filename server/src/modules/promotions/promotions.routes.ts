@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { promotionsController } from './promotions.controller.js';
-import { authenticate, requireRoles } from '../../middleware/authMiddleware.js';
+import { authenticate, optionalAuthenticate, requireRoles } from '../../middleware/authMiddleware.js';
 import { UserRole } from '@prisma/client';
 
 const router = Router();
 
-router.get('/', promotionsController.getActiveVouchers);
+router.get('/', optionalAuthenticate, promotionsController.getActiveVouchers);
 router.post('/validate', promotionsController.validateVoucher);
 router.post(
   '/',

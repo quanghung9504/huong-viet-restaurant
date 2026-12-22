@@ -126,7 +126,7 @@ export const CustomerPortalPage: React.FC = () => {
             Chờ xếp bàn
           </span>
         );
-      case 'SEATED':
+      case 'CHECKED_IN':
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-[#8F2635]/10 text-[#8F2635] border border-[#8F2635]/30">
             Đang dùng bữa

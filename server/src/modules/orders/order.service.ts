@@ -116,23 +116,43 @@ export class OrderService {
         }
       }
 
-      // Lookup menu items for snapshot
+      // Lookup menu items for snapshot (bao gồm trạng thái danh mục & biến thể món)
       const itemIds = data.items.map((i) => i.menuItemId);
       const menuItems = await prisma.menuItem.findMany({
         where: { id: { in: itemIds } },
+        include: {
+          category: { select: { id: true, name: true, isActive: true } },
+          variants: true,
+        },
       });
 
       let totalEst = new Prisma.Decimal(0);
       const orderItemsData = data.items.map((item) => {
         const found = menuItems.find((m) => m.id === item.menuItemId);
         if (!found) throw new NotFoundError(`Không tìm thấy món với mã ${item.menuItemId}`);
+        if (found.category && found.category.isActive === false) {
+          throw new BadRequestError(
+            `Danh mục "${found.category.name}" hiện đang tạm ngưng phục vụ`
+          );
+        }
         // DEF-OPS-03: Không cho phép gọi món đã hết hàng hoặc ngừng phục vụ
         if (found.status !== 'AVAILABLE') {
           throw new BadRequestError(
             `Món "${found.name}" hiện không thể đặt (Trạng thái: ${found.status})`
           );
         }
-        const price = new Prisma.Decimal(found.basePrice.toString());
+        let price = new Prisma.Decimal(found.basePrice.toString());
+        if (item.variantName && Array.isArray(found.variants)) {
+          const matchedVariant = found.variants.find(
+            (v) => v.name.trim().toLowerCase() === item.variantName!.trim().toLowerCase()
+          );
+          if (matchedVariant) {
+            price = Prisma.Decimal.max(
+              new Prisma.Decimal(0),
+              price.plus(new Prisma.Decimal(matchedVariant.priceAdjustment.toString()))
+            );
+          }
+        }
         totalEst = totalEst.plus(price.mul(item.quantity));
         return {
           menuItemId: item.menuItemId,
@@ -223,6 +243,9 @@ export class OrderService {
     const items = data.items.map((item, idx) => {
       const found = inMemoryDB.menuItems.find((m) => m.id === item.menuItemId);
       if (!found) throw new NotFoundError('Món không tồn tại');
+      if ((found as any).status && (found as any).status !== 'AVAILABLE') {
+        throw new BadRequestError(`Món "${found.name}" hiện không thể đặt`);
+      }
       totalEst += found.basePrice * item.quantity;
       return {
         id: `ord-item-${Date.now()}-${idx}`,
@@ -375,8 +398,12 @@ export class OrderService {
     cancelReason?: string,
     authUser?: TokenPayload
   ) {
+    if (!['COOKING', 'READY', 'SERVED', 'CANCELLED'].includes(status)) {
+      throw new BadRequestError(`Trạng thái món ăn "${status}" không hợp lệ`);
+    }
+
     const VALID_TRANSITIONS: Record<string, string[]> = {
-      PENDING: ['COOKING', 'READY', 'SERVED', 'CANCELLED'],
+      PENDING: ['COOKING', 'READY', 'CANCELLED'],
       COOKING: ['READY', 'SERVED', 'CANCELLED'],
       READY: ['SERVED', 'CANCELLED'],
       SERVED: ['CANCELLED'],
@@ -445,10 +472,10 @@ export class OrderService {
         }
       }
 
-      // 4. Kiểm tra State Machine: Chuyển đổi trạng thái có hợp lệ hay không
+      // 4. Kiểm tra State Machine: Chuyển đổi trạng thái có hợp lệ hay không (cho phép retry cùng trạng thái cho KDS idempotency)
       if (currentItem.status !== status) {
-        const allowed = VALID_TRANSITIONS[currentItem.status] || [];
-        if (!allowed.includes(status)) {
+        const allowedPre = VALID_TRANSITIONS[currentItem.status] || [];
+        if (!allowedPre.includes(status)) {
           throw new BadRequestError(
             `Chuyển đổi trạng thái không hợp lệ: Không thể chuyển món từ "${currentItem.status}" sang "${status}"`
           );
@@ -459,7 +486,7 @@ export class OrderService {
       // DEF-INV-01: Mọi trạng thái COOKING, READY, SERVED đều phải bảo đảm BOM đã được trừ đúng 1 lần (kể cả PENDING -> READY -> SERVED)
       const shouldDeductBOM = ['COOKING', 'READY', 'SERVED'].includes(status);
 
-      // 2. Thực thi Atomic Transaction: Khóa tuần tự Advisory -> Freeze -> OrderItem -> BranchInventory ASC, Trừ kho theo BOM bằng Prisma.Decimal
+      // 2. Thực thi Atomic Transaction: Khóa tuần tự Advisory -> Freeze -> ServiceSession -> OrderItem -> BranchInventory ASC, Trừ kho theo BOM bằng Prisma.Decimal
       const updated = await prisma.$transaction(async (tx) => {
         const branchId = currentItem.order.session.branchId;
 
@@ -468,13 +495,28 @@ export class OrderService {
           await acquireBranchAdvisoryLock(tx, branchId);
         }
 
+        // Khóa phiên phục vụ & kiểm tra hóa đơn đã thanh toán
+        const lockedSessionRows: Array<{ id: string; status: string }> = await tx.$queryRaw`
+          SELECT id, status FROM "ServiceSession" WHERE id = ${currentItem.order.sessionId} FOR UPDATE;
+        `;
+        if (!lockedSessionRows[0] || lockedSessionRows[0].status === 'CLOSED') {
+          throw new BadRequestError('Không thể thay đổi trạng thái món ăn trong phiên phục vụ đã đóng');
+        }
+        const paidInv = await tx.invoice.findUnique({
+          where: { sessionId: currentItem.order.sessionId },
+          select: { status: true },
+        });
+        if (paidInv?.status === 'PAID') {
+          throw new BadRequestError('Không thể chỉnh sửa đơn hàng của hóa đơn đã thanh toán');
+        }
+
         // 2. Khóa hàng OrderItem (FOR UPDATE) và đọc trạng thái tươi mới nhất bên trong transaction
         const lockedItemRows: Array<{ id: string; status: string }> = await tx.$queryRaw`
           SELECT id, status FROM "OrderItem" WHERE id = ${itemId} FOR UPDATE;
         `;
         const freshStatus = lockedItemRows[0]?.status || currentItem.status;
 
-        // Kiểm tra lại State Machine trên trạng thái đã khóa (chống race condition)
+        // Kiểm tra lại State Machine trên trạng thái đã khóa (chống race condition, vẫn cho phép idempotent retry cùng trạng thái)
         if (freshStatus !== status) {
           const allowed = VALID_TRANSITIONS[freshStatus] || [];
           if (!allowed.includes(status)) {
@@ -548,6 +590,13 @@ export class OrderService {
                 bStock && new Prisma.Decimal(bStock.averageCost.toString()).gt(0)
                   ? bStock.averageCost
                   : recipe.ingredient.costPrice;
+
+              const effectiveExpiry = bStock?.expiryDate || recipe.ingredient.expiryDate;
+              if (effectiveExpiry && new Date(effectiveExpiry).getTime() < now.getTime()) {
+                throw new BadRequestError(
+                  `Nguyên liệu "${recipe.ingredient.name}" đã hết hạn sử dụng, không thể xuất kho để chế biến`
+                );
+              }
 
               // Ngăn chặn tồn kho âm bằng Prisma.Decimal (chính xác tuyệt đối)
               if (currentStockDec.lt(neededQty)) {
@@ -677,6 +726,10 @@ export class OrderService {
     for (const ord of inMemoryDB.orders) {
       const itm: any = ord.items?.find((i: any) => i.id === itemId);
       if (itm) {
+        const memSession = inMemoryDB.sessions.find((s) => s.id === ord.sessionId);
+        if (memSession && memSession.status === 'CLOSED') {
+          throw new BadRequestError('Không thể thay đổi trạng thái món ăn trong phiên phục vụ đã đóng');
+        }
         // Kiểm tra phân quyền vai trò in-memory
         if (authUser) {
           const role = authUser.role;

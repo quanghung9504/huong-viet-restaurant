@@ -103,18 +103,53 @@ export class TableCapacityEngine {
       throw new BadRequestError('Thời gian đặt bàn không hợp lệ');
     }
 
+    if (resTime.getTime() < Date.now() - 5 * 60000) {
+      throw new BadRequestError('Không thể tra cứu bàn cho thời điểm trong quá khứ');
+    }
+
     const reqStartMs = resTime.getTime();
     const reqEndMs = reqStartMs + durationMinutes * 60 * 1000;
-    const startTimeStr = resTime.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    const endTimeStr = new Date(reqEndMs).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    const startTimeStr = resTime.toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour12: false,
+    });
+    const endTimeStr = new Date(reqEndMs).toLocaleTimeString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour12: false,
+    });
     const timeSlotFormatted = `${startTimeStr} - ${endTimeStr} (${durationMinutes} phút)`;
-    const dateFormatted = resTime.toISOString().split('T')[0];
+    const dateFormatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(resTime);
 
-    // Khung thời gian trọn ngày của ngày đặt bàn (00:00:00 -> 23:59:59)
-    const dayStart = new Date(resTime);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(resTime);
-    dayEnd.setHours(23, 59, 59, 999);
+    // Khung thời gian trọn ngày theo Asia/Ho_Chi_Minh (00:00:00+07:00 -> 23:59:59.999+07:00)
+    const dayStart = new Date(`${dateFormatted}T00:00:00.000+07:00`);
+    const dayEnd = new Date(`${dateFormatted}T23:59:59.999+07:00`);
+
+    // Tự động chuyển các lượt đặt quá hạn 15 phút sang NO_SHOW trước khi tính chỗ trống
+    try {
+      const expireCutoff = new Date(Date.now() - 15 * 60 * 1000);
+      await prisma.reservation.updateMany({
+        where: {
+          branchId,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          reservationTime: { lt: expireCutoff },
+        },
+        data: {
+          status: 'NO_SHOW',
+          cancellationReason: 'Tự động hết hạn do quá giờ hẹn 15 phút khách chưa đến',
+        },
+      });
+    } catch {
+      // Ignore in non-persistent fallback
+    }
 
     // 1. Lấy tất cả các bàn đang hoạt động trong chi nhánh
     let allTables: any[] = [];
@@ -166,13 +201,15 @@ export class TableCapacityEngine {
           status: { in: ['CONFIRMED', 'CHECKED_IN', 'PENDING'] },
           reservationTime: {
             lt: new Date(reqEndMs + bufferMs),
-            gt: new Date(reqStartMs - bufferMs - durationMinutes * 60 * 1000),
+            gt: new Date(reqStartMs - 6 * 3600 * 1000),
           },
         },
         select: {
           id: true,
           tableId: true,
           mergedTableIds: true,
+          reservationTime: true,
+          durationMinutes: true,
         },
       });
     } catch (err) {

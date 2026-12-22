@@ -222,6 +222,10 @@ export const realtimeEvents = {
   notifyKitchenNewItems(orderData: any, branchId?: string) {
     if (branchId) {
       io?.to(`room_kitchen_${branchId}`).emit('kitchen:new_item', orderData);
+      io?.to(`room_waiter_${branchId}`).emit('kitchen:new_item', orderData);
+    }
+    if (orderData?.tableCode) {
+      io?.to(`room_table_${orderData.tableCode}`).emit('table:order_updated', orderData);
     }
     io?.to('room_kitchen').emit('kitchen:new_item', orderData);
   },
@@ -229,6 +233,10 @@ export const realtimeEvents = {
     if (branchId) {
       io?.to(`room_kitchen_${branchId}`).emit('kitchen:item_updated', itemData);
       io?.to(`room_waiter_${branchId}`).emit('waiter:item_updated', itemData);
+    }
+    const tableCode = itemData?.order?.session?.table?.code || itemData?.tableCode;
+    if (tableCode) {
+      io?.to(`room_table_${tableCode}`).emit('table:order_updated', itemData);
     }
     io?.to('room_kitchen').emit('kitchen:item_updated', itemData);
     io?.to('room_waiter').emit('waiter:item_updated', itemData);

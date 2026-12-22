@@ -169,6 +169,8 @@ export interface Ingredient {
   minStockAlert: number;
   costPrice: number;
   isLowStock?: boolean;
+  expiryDate?: string | null;
+  expiryStatus?: 'OK' | 'NEAR_EXPIRY' | 'EXPIRED';
 }
 
 export interface InventoryMovement {

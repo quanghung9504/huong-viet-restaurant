@@ -69,13 +69,16 @@ export class StocktakeService {
 
     const where: Prisma.StocktakeSessionWhereInput = {};
 
-    // Branch isolation: Nếu không phải SUPER_ADMIN thì chỉ xem được chi nhánh của mình
+    // Branch isolation: Nếu không phải SUPER_ADMIN thì chỉ xem được chi nhánh của mình (Fail-Closed)
     if (user.role === 'SUPER_ADMIN') {
       if (params.branchId) {
         where.branchId = params.branchId;
       }
     } else {
-      where.branchId = user.branchId || 'NONE';
+      if (!user.branchId) {
+        throw new ForbiddenError('Tài khoản nhân viên chưa được gán chi nhánh quản lý');
+      }
+      where.branchId = user.branchId;
     }
 
     if (params.status) {

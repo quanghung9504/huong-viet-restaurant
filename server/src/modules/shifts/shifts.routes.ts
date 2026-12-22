@@ -14,7 +14,14 @@ router.use(authenticate);
 // Xem danh sách ca làm việc (SuperAdmin, Manager, hoặc nhân viên xem lịch ca)
 router.get(
   '/',
-  requireAnyPermission('users.read', 'reports.read'),
+  requireAnyPermission(
+    'users.read',
+    'reports.read',
+    'tables.read',
+    'kitchen.read',
+    'inventory.read',
+    'invoices.read'
+  ),
   requireBranchScope(),
   shiftsController.getShifts
 );

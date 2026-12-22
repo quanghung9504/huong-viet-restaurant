@@ -84,9 +84,9 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] py-12 px-4 sm:px-6 lg:px-8 flex items-center justify-center">
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] py-4 sm:py-12 px-2 sm:px-6 lg:px-8 flex items-center justify-center">
       <div className="max-w-4xl w-full">
-        <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] p-6 sm:p-8 shadow-none grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] p-4 sm:p-8 shadow-none grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
           {/* Left Column: Form */}
           <div>
             <div className="flex items-center gap-3 mb-6">

@@ -30,15 +30,33 @@ import { useAuth } from '../context/AuthContext';
 export const AdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState<any | null>(null);
+  const [branches, setBranches] = useState<any[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (user?.role === 'SUPER_ADMIN') {
+      api.getBranches().then((b) => setBranches(b || [])).catch(() => {});
+    }
+  }, [user?.role]);
+
   const loadSummary = () => {
+    if (startDate && endDate && startDate > endDate) {
+      setError('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
+      return;
+    }
     setLoading(true);
     setError(null);
     api
-      .getDashboardSummary()
+      .getDashboardSummary({
+        branchId: user?.role === 'SUPER_ADMIN' && selectedBranchId ? selectedBranchId : undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      })
       .then((res) => setData(res))
       .catch((err: any) => {
         console.error(err);
@@ -49,12 +67,16 @@ export const AdminDashboardPage: React.FC = () => {
 
   useEffect(() => {
     loadSummary();
-  }, []);
+  }, [selectedBranchId, startDate, endDate]);
 
   const handleExportCSV = async () => {
     try {
       setExportError(null);
-      const blob = await api.exportReportCsv();
+      const blob = await api.exportReportCsv({
+        branchId: user?.role === 'SUPER_ADMIN' && selectedBranchId ? selectedBranchId : undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -128,8 +150,34 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Action Controls */}
+        {/* Action Controls & Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {user?.role === 'SUPER_ADMIN' && (
+            <select
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              className="h-10 px-3 bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] rounded text-xs font-medium focus:outline-none focus:border-[#8F2635]"
+            >
+              <option value="">Toàn chuỗi chi nhánh</option>
+              {branches.map((b: any) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          )}
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            title="Từ ngày"
+            className="h-10 px-2.5 bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] rounded text-xs focus:outline-none focus:border-[#8F2635]"
+          />
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            title="Đến ngày"
+            className="h-10 px-2.5 bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] rounded text-xs focus:outline-none focus:border-[#8F2635]"
+          />
           {user?.role === 'SUPER_ADMIN' && (
             <Link
               to="/super-admin"
@@ -168,9 +216,11 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="text-2xl font-bold font-mono text-[#8F2635]">
             {Number(summary.totalRevenue).toLocaleString('vi-VN')} đ
           </div>
-          <div className="text-xs text-[#27834A] font-semibold mt-1.5 flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>+14.2% so với tuần trước</span>
+          <div className="text-xs text-[#777777] font-medium mt-1.5 flex items-center gap-1">
+            <span>Doanh thu thuần hóa đơn PAID</span>
+            {(summary.refundedCount || 0) > 0 && (
+              <span className="text-[#C73535]">• Hoàn tiền: {summary.refundedCount} đơn</span>
+            )}
           </div>
         </div>
 

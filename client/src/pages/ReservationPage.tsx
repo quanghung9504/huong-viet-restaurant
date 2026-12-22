@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   CalendarCheck,
@@ -28,6 +28,33 @@ import { Branch, Table } from '../types';
 import { getTableImage } from './QROrderPage';
 import { CULINARY_50_DISHES } from './MenuPage';
 
+const getIctTodayString = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+const getIctNowMinutes = () => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const h = Number(parts.find((p) => p.type === 'hour')?.value || '0');
+  const m = Number(parts.find((p) => p.type === 'minute')?.value || '0');
+  return h * 60 + m;
+};
+
+const parseHHMMToMinutes = (hhmm?: string | null, fallback = 0) => {
+  if (!hhmm || !hhmm.includes(':')) return fallback;
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return fallback;
+  return h * 60 + m;
+};
+
 export const ReservationPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -37,7 +64,13 @@ export const ReservationPage: React.FC = () => {
   const [branchAreas, setBranchAreas] = useState<Array<{ id: string; name: string }>>([]);
   const [selectedBranchId, setSelectedBranchId] = useState(searchParams.get('branchId') || '');
   const [date, setDate] = useState(
-    searchParams.get('date') || new Date(Date.now() + 86400000).toISOString().split('T')[0]
+    searchParams.get('date') ||
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(Date.now() + 86400000))
   );
   const [time, setTime] = useState(searchParams.get('time') || '18:30');
   const [guestCount, setGuestCount] = useState(Number(searchParams.get('guests')) || 4);
@@ -46,6 +79,11 @@ export const ReservationPage: React.FC = () => {
   const [guestName, setGuestName] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
+  const idempotencyKeyRef = useRef(`res-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+
+  useEffect(() => {
+    idempotencyKeyRef.current = `res-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  }, [selectedBranchId, date, time, guestCount, guestPhone]);
   const dishCodeParam = searchParams.get('dishCode');
   const dishNameParam = searchParams.get('dishName');
 
@@ -170,10 +208,33 @@ export const ReservationPage: React.FC = () => {
       });
   }, [selectedBranchId, date, time, guestCount, selectedAreaId]);
 
-  const timeSlots = [
-    '11:00', '11:30', '12:00', '12:30', '13:00',
-    '17:30', '18:00', '18:30', '19:00', '19:30', '20:00',
-  ];
+  const selectedBranch: any = useMemo(
+    () => branches.find((b) => b.id === selectedBranchId) || null,
+    [branches, selectedBranchId]
+  );
+
+  const timeSlots = useMemo(() => {
+    const openMin = parseHHMMToMinutes(selectedBranch?.openTime, 10 * 60);
+    const closeMin = parseHHMMToMinutes(selectedBranch?.closeTime, 22 * 60);
+    const lastSlot = Math.max(openMin, closeMin - 60);
+    const defaultSlots = [
+      '10:30', '11:00', '11:30', '12:00', '12:30', '13:00',
+      '17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00',
+    ];
+    return defaultSlots.filter((s) => {
+      const m = parseHHMMToMinutes(s, 0);
+      return m >= openMin && m <= lastSlot;
+    });
+  }, [selectedBranch]);
+
+  const todayIct = getIctTodayString();
+  const nowIctMin = getIctNowMinutes();
+
+  const isSlotDisabled = (slot: string) => {
+    if (date < todayIct) return true;
+    if (date === todayIct && parseHHMMToMinutes(slot, 0) <= nowIctMin) return true;
+    return false;
+  };
 
   const requiresDeposit = guestCount >= 6;
   const depositAmount = requiresDeposit ? 200000 : 0;
@@ -182,12 +243,22 @@ export const ReservationPage: React.FC = () => {
     e.preventDefault();
     setErrorMsg('');
 
-    if (!guestName.trim()) {
-      setErrorMsg('Vui lòng nhập họ và tên của bạn');
+    const trimmedName = guestName.trim();
+    const trimmedPhone = guestPhone.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setErrorMsg('Họ và tên phải có độ dài từ 2 đến 100 ký tự');
       return;
     }
-    if (!guestPhone.trim() || !/^(0|\+84)[3|5|7|8|9][0-9]{8}$/.test(guestPhone)) {
+    if (!trimmedPhone || !/^(0|\+84)[35789][0-9]{8}$/.test(trimmedPhone)) {
       setErrorMsg('Vui lòng nhập số điện thoại Việt Nam hợp lệ (10 chữ số)');
+      return;
+    }
+    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 100) {
+      setErrorMsg('Số lượng khách phải từ 1 đến 100 người');
+      return;
+    }
+    if (isSlotDisabled(time)) {
+      setErrorMsg('Khung giờ hoặc ngày đặt bàn đã qua. Vui lòng chọn thời gian trong tương lai.');
       return;
     }
 
@@ -214,14 +285,15 @@ export const ReservationPage: React.FC = () => {
 
     const payload: any = {
       branchId: selectedBranchId,
-      guestName,
-      guestPhone,
+      guestName: trimmedName,
+      guestPhone: trimmedPhone,
       guestEmail: guestEmail.trim() || undefined,
       guestCount,
       reservationTime: reservationTimeIso,
       durationMinutes: 90,
       specialRequests: finalRequests || undefined,
       depositAmount,
+      idempotencyKey: idempotencyKeyRef.current,
     };
 
     if (selectedMergedOption) {
@@ -250,24 +322,24 @@ export const ReservationPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F7F7F7] py-4 sm:py-12 px-1 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <div className="text-center mb-10">
-          <span className="text-xs font-extrabold text-[#8F2635] uppercase tracking-widest block mb-2">
+        <div className="text-center mb-6 sm:mb-10">
+          <span className="text-xs font-extrabold text-[#8F2635] uppercase tracking-widest block mb-1.5 sm:mb-2">
             Hương Việt • Ẩm Thực Tinh Hoa
           </span>
-          <h1 className="text-3xl sm:text-5xl font-bold font-sans text-stone-900 mb-4">
+          <h1 className="text-2xl sm:text-5xl font-bold font-sans text-stone-900 mb-2.5 sm:mb-4">
             Giữ Chỗ Bàn Tiệc Trực Tuyến
           </h1>
-          <p className="text-sm sm:text-base text-stone-600 max-w-2xl mx-auto">
+          <p className="text-xs sm:text-base text-stone-600 max-w-2xl mx-auto">
             Hệ thống phân bổ bàn thông minh tự động kiểm tra sức chứa, đề xuất bàn đơn hoặc tổ hợp ghép bàn liền kề tối ưu cho từng đoàn khách.
           </p>
         </div>
 
         {/* Confirmation Modal / Success Screen */}
         {confirmedReservation ? (
-          <div className="bg-white rounded p-8 sm:p-10 shadow-xl border border-emerald-100 text-center animate-in fade-in duration-300">
+          <div className="bg-white rounded p-5 sm:p-10 shadow-xl border border-emerald-100 text-center animate-in fade-in duration-300">
             <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-6">
               <CheckCircle2 className="w-10 h-10" />
             </div>
@@ -361,7 +433,7 @@ export const ReservationPage: React.FC = () => {
           </div>
         ) : (
           /* Booking Form */
-          <div className="bg-white rounded p-6 sm:p-10 shadow-lg border border-stone-200/80">
+          <div className="bg-white rounded p-4 sm:p-10 shadow-lg border border-stone-200/80">
             {errorMsg && (
               <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-rose-500" />
@@ -432,7 +504,7 @@ export const ReservationPage: React.FC = () => {
                     <input
                       type="date"
                       value={date}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={todayIct}
                       onChange={(e) => setDate(e.target.value)}
                       className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
                     />
@@ -444,20 +516,24 @@ export const ReservationPage: React.FC = () => {
                     Khung Giờ Phục Vụ
                   </label>
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {timeSlots.map((slot) => (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setTime(slot)}
-                        className={`py-2.5 px-2 rounded-xl text-xs font-semibold border transition-all ${
-                          time === slot
-                            ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-sm'
-                            : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
-                        }`}
-                      >
-                        {slot}
-                      </button>
-                    ))}
+                    {timeSlots.map((slot) => {
+                      const disabled = isSlotDisabled(slot);
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => setTime(slot)}
+                          className={`py-2.5 px-2 rounded-xl text-xs font-semibold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                            time === slot
+                              ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-sm'
+                              : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
+                          }`}
+                        >
+                          {slot}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

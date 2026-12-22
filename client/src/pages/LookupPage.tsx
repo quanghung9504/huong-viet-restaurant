@@ -78,6 +78,10 @@ export const LookupPage: React.FC = () => {
         return <span className="px-2 py-0.5 bg-[#8F2635]/10 text-[#8F2635] border border-[#8F2635]/30 text-[10px] font-medium rounded">Đã Vào Bàn</span>;
       case 'PENDING':
         return <span className="px-2 py-0.5 bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30 text-[10px] font-medium rounded">Chờ Xác Nhận</span>;
+      case 'COMPLETED':
+        return <span className="px-2 py-0.5 bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5] text-[10px] font-medium rounded">Đã Hoàn Tất</span>;
+      case 'NO_SHOW':
+        return <span className="px-2 py-0.5 bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30 text-[10px] font-medium rounded">Quá Hạn / Không Đến</span>;
       case 'CANCELLED':
         return <span className="px-2 py-0.5 bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30 text-[10px] font-medium rounded">Đã Hủy</span>;
       default:
@@ -161,7 +165,14 @@ export const LookupPage: React.FC = () => {
               <div>
                 <span className="text-[#777777] block text-[11px]">Thời gian hẹn</span>
                 <strong className="text-[#292929]">
-                  {new Date(reservation.reservationTime).toLocaleString('vi-VN')}
+                  {new Date(reservation.reservationTime).toLocaleString('vi-VN', {
+                    timeZone: 'Asia/Ho_Chi_Minh',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
                 </strong>
               </div>
               <div>
@@ -170,7 +181,7 @@ export const LookupPage: React.FC = () => {
               </div>
             </div>
 
-            {reservation.status === 'CONFIRMED' && (
+            {(reservation.status === 'CONFIRMED' || reservation.status === 'PENDING') && (
               <div className="pt-3 border-t border-[#E5E5E5] text-right">
                 <button
                   type="button"
