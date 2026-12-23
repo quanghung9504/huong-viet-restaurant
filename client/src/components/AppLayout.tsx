@@ -201,8 +201,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   return (
     <div className="min-h-screen bg-[#F7F7F7] flex text-[#292929] font-sans text-sm">
-      {/* 1. DESKTOP PERMANENT SIDEBAR (Co giãn tỷ lệ rem ~284–320px, nền #263B35) */}
-      <aside className="hidden lg:block w-[17.75rem] border-r border-[#E5E5E5] bg-[#263B35] flex-shrink-0 h-screen sticky top-0 z-30">
+      {/* 1. DESKTOP FIXED SIDEBAR (Cố định toàn chiều cao màn hình cho mọi trang) */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-[17.75rem] border-r border-[#E5E5E5] bg-[#263B35] z-40">
         {sidebarContent}
       </aside>
 
@@ -229,9 +229,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       )}
 
       {/* 3. MAIN WORKSPACE */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[#F7F7F7]">
-        {/* TOP HEADER (Cao 56-64px, tối ưu không gian cho điện thoại) */}
-        <header className="sticky top-0 z-20 bg-white border-b border-[#E5E5E5] px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="flex-1 flex flex-col min-w-0 bg-[#F7F7F7] lg:pl-[17.75rem]">
+        {/* TOP HEADER (Cố định sticky top-0 cho mọi màn hình) */}
+        <header className="sticky top-0 z-30 bg-white border-b border-[#E5E5E5] px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-2xl">
             {/* Mobile Hamburger Button */}
             <button
@@ -339,8 +339,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           </div>
         </header>
 
-        {/* MAIN BODY CONTENT (Nền #F7F7F7, tối ưu padding mobile + chừa khoảng cho bottom bar) */}
-        <main className="flex-1 p-2.5 sm:p-5 lg:p-7 pb-20 lg:pb-7 w-full mx-auto max-w-[1760px] overflow-x-hidden">
+        {/* MAIN BODY CONTENT (Nền #F7F7F7, dùng overflow-x: clip để giữ sticky hoạt động) */}
+        <main className="flex-1 p-2.5 sm:p-5 lg:p-7 pb-20 lg:pb-7 w-full mx-auto max-w-[1760px] [overflow-x:clip]">
           {children}
         </main>
 
