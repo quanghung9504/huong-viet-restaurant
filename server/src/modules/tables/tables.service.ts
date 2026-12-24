@@ -117,52 +117,87 @@ export class TablesService {
     }
 
     try {
-      const tables = await prisma.restaurantTable.findMany({
-        where: branchId ? { branchId, isActive: true } : { isActive: true },
-        include: {
-          area: true,
-          serviceSessions: {
-            where: { status: { in: ['OPEN', 'PAYMENT_PENDING'] } },
-            include: {
-              orders: {
-                select: {
-                  id: true,
-                  orderNumber: true,
-                  status: true,
-                  totalEstimatedAmount: true,
-                  createdAt: true,
-                  orderItems: {
-                    select: {
-                      id: true,
-                      itemName: true,
-                      quantity: true,
-                      itemPrice: true,
-                      status: true,
+      const upcomingCutoff = new Date(Date.now() - 15 * 60 * 1000);
+      const [tables, mergedReservations] = await Promise.all([
+        prisma.restaurantTable.findMany({
+          where: branchId ? { branchId, isActive: true } : { isActive: true },
+          include: {
+            area: true,
+            serviceSessions: {
+              where: { status: { in: ['OPEN', 'PAYMENT_PENDING'] } },
+              include: {
+                orders: {
+                  select: {
+                    id: true,
+                    orderNumber: true,
+                    status: true,
+                    totalEstimatedAmount: true,
+                    createdAt: true,
+                    orderItems: {
+                      select: {
+                        id: true,
+                        itemName: true,
+                        quantity: true,
+                        itemPrice: true,
+                        status: true,
+                      },
                     },
                   },
+                  orderBy: { createdAt: 'desc' },
                 },
-                orderBy: { createdAt: 'desc' },
-              },
-              invoice: {
-                select: {
-                  id: true,
-                  invoiceNumber: true,
-                  finalAmount: true,
-                  status: true,
+                invoice: {
+                  select: {
+                    id: true,
+                    invoiceNumber: true,
+                    finalAmount: true,
+                    status: true,
+                  },
                 },
               },
+              take: 1,
             },
-            take: 1,
+            reservations: {
+              where: {
+                status: { in: ['CONFIRMED', 'PENDING'] },
+                reservationTime: { gte: upcomingCutoff },
+              },
+              orderBy: { reservationTime: 'asc' },
+              take: 5,
+            },
           },
-          reservations: {
-            where: { status: { in: ['CONFIRMED', 'PENDING'] } },
-            orderBy: { reservationTime: 'asc' },
-            take: 1,
+          orderBy: { code: 'asc' },
+        }),
+        prisma.reservation.findMany({
+          where: {
+            ...(branchId ? { branchId } : {}),
+            status: { in: ['CONFIRMED', 'PENDING'] },
+            reservationTime: { gte: upcomingCutoff },
+            mergedTableIds: { not: null },
           },
-        },
-        orderBy: { code: 'asc' },
-      });
-      if (isPersistentDatabaseRequired() || tables.length > 0) return tables;
+          orderBy: { reservationTime: 'asc' },
+        }),
+      ]);
+
+      if (isPersistentDatabaseRequired() || tables.length > 0) {
+        if (mergedReservations.length === 0) return tables;
+        return tables.map((tbl) => {
+          const existingIds = new Set(tbl.reservations.map((r) => r.id));
+          const extraMerged = mergedReservations.filter((mr) => {
+            if (existingIds.has(mr.id) || !mr.mergedTableIds) return false;
+            try {
+              const ids: string[] = JSON.parse(mr.mergedTableIds);
+              return Array.isArray(ids) && ids.includes(tbl.id);
+            } catch {
+              return false;
+            }
+          });
+          if (extraMerged.length === 0) return tbl;
+          const combined = [...tbl.reservations, ...extraMerged].sort(
+            (a, b) => new Date(a.reservationTime).getTime() - new Date(b.reservationTime).getTime()
+          );
+          return { ...tbl, reservations: combined };
+        });
+      }
     } catch (err: any) {
       if (isPersistentDatabaseRequired()) {
         logger.error('Prisma getTables failed in persistent DB mode: ' + err.message);

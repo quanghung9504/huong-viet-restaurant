@@ -27,7 +27,12 @@ export const HomePage: React.FC = () => {
   const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string }>>([]);
   const [quickBranch, setQuickBranch] = useState('');
   const [quickDate, setQuickDate] = useState(
-    new Date(Date.now() + 86400000).toISOString().split('T')[0]
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(Date.now() + 86400000))
   );
   const [quickTime, setQuickTime] = useState('18:30');
   const [quickGuests, setQuickGuests] = useState('4');
@@ -455,7 +460,12 @@ export const HomePage: React.FC = () => {
                 <input
                   type="date"
                   value={quickDate}
-                  min={new Date().toISOString().split('T')[0]}
+                  min={new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Asia/Ho_Chi_Minh',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                  }).format(new Date())}
                   onChange={(e) => setQuickDate(e.target.value)}
                   className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
@@ -463,22 +473,16 @@ export const HomePage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
-                  Khung Giờ
+                  Giờ Đến (08:00–22:30)
                 </label>
-                <select
+                <input
+                  type="time"
                   value={quickTime}
+                  min="08:00"
+                  max="22:30"
                   onChange={(e) => setQuickTime(e.target.value)}
                   className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                >
-                  <option value="11:30">11:30 (Trưa)</option>
-                  <option value="12:00">12:00 (Trưa)</option>
-                  <option value="12:30">12:30 (Trưa)</option>
-                  <option value="18:00">18:00 (Tối)</option>
-                  <option value="18:30">18:30 (Tối)</option>
-                  <option value="19:00">19:00 (Tối)</option>
-                  <option value="19:30">19:30 (Tối)</option>
-                  <option value="20:00">20:00 (Tối)</option>
-                </select>
+                />
               </div>
 
               <div>

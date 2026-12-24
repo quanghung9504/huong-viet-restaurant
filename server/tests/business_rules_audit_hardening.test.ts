@@ -353,6 +353,28 @@ describe('HƯƠNG VIỆT — Business Rules Audit & Hardening Regression Suite (
       const after = await prisma.reservation.findUnique({ where: { id: staleRes.id } });
       expect(after?.status).toBe('NO_SHOW');
     });
+
+    it('B6. Chỉ cho phép check-in khi cận giờ hẹn (<= 60 phút trước giờ đặt), từ chối nếu đặt quá xa (> 60 phút)', async () => {
+      const farTime = new Date(Date.now() + 3 * 3600 * 1000);
+      const farRes = await prisma.reservation.create({
+        data: {
+          reservationCode: `RES-EARLY-${runId}`,
+          branchId: branchQ1Id,
+          tableId: normalTable.id,
+          guestName: 'Khách Đến Quá Sớm',
+          guestPhone: '0909112233',
+          guestCount: 2,
+          reservationTime: farTime,
+          durationMinutes: 90,
+          status: 'CONFIRMED',
+        },
+      });
+      cleanupReservationIds.push(farRes.id);
+
+      await expect(
+        reservationService.checkInReservation(farRes.id, cleanupUserIds[0])
+      ).rejects.toThrow(/cận giờ|60 phút/i);
+    });
   });
 
   // =========================================================================

@@ -73,6 +73,7 @@ export const ReservationPage: React.FC = () => {
       }).format(new Date(Date.now() + 86400000))
   );
   const [time, setTime] = useState(searchParams.get('time') || '18:30');
+  const [durationMinutes, setDurationMinutes] = useState<number>(90);
   const [guestCount, setGuestCount] = useState(Number(searchParams.get('guests')) || 4);
   const [selectedAreaId, setSelectedAreaId] = useState<string>('all');
 
@@ -183,6 +184,7 @@ export const ReservationPage: React.FC = () => {
       guestCount,
       reservationTime: reservationTimeIso,
       areaId: selectedAreaId !== 'all' ? selectedAreaId : undefined,
+      durationMinutes,
     })
       .then((res: any) => {
         const data = res?.data || res;
@@ -206,32 +208,42 @@ export const ReservationPage: React.FC = () => {
       .finally(() => {
         setCheckingCapacity(false);
       });
-  }, [selectedBranchId, date, time, guestCount, selectedAreaId]);
+  }, [selectedBranchId, date, time, guestCount, selectedAreaId, durationMinutes]);
 
   const selectedBranch: any = useMemo(
     () => branches.find((b) => b.id === selectedBranchId) || null,
     [branches, selectedBranchId]
   );
 
+  const openTimeStr = selectedBranch?.openTime || '08:00';
+  const closeTimeStr = selectedBranch?.closeTime || '22:30';
+
   const timeSlots = useMemo(() => {
-    const openMin = parseHHMMToMinutes(selectedBranch?.openTime, 10 * 60);
-    const closeMin = parseHHMMToMinutes(selectedBranch?.closeTime, 22 * 60);
-    const lastSlot = Math.max(openMin, closeMin - 60);
+    const openMin = parseHHMMToMinutes(openTimeStr, 8 * 60);
+    const closeMin = parseHHMMToMinutes(closeTimeStr, 22 * 60 + 30);
     const defaultSlots = [
-      '10:30', '11:00', '11:30', '12:00', '12:30', '13:00',
-      '17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00',
+      '08:30', '09:30', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00',
+      '14:00', '16:00', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '21:00',
     ];
     return defaultSlots.filter((s) => {
       const m = parseHHMMToMinutes(s, 0);
-      return m >= openMin && m <= lastSlot;
+      return m >= openMin && m <= closeMin;
     });
-  }, [selectedBranch]);
+  }, [openTimeStr, closeTimeStr]);
 
   const todayIct = getIctTodayString();
   const nowIctMin = getIctNowMinutes();
 
+  const isOutOfOperatingHours = (slot: string) => {
+    const openMin = parseHHMMToMinutes(openTimeStr, 8 * 60);
+    const closeMin = parseHHMMToMinutes(closeTimeStr, 22 * 60 + 30);
+    const m = parseHHMMToMinutes(slot, -1);
+    return m < openMin || m > closeMin;
+  };
+
   const isSlotDisabled = (slot: string) => {
     if (date < todayIct) return true;
+    if (isOutOfOperatingHours(slot)) return true;
     if (date === todayIct && parseHHMMToMinutes(slot, 0) <= nowIctMin) return true;
     return false;
   };
@@ -257,7 +269,15 @@ export const ReservationPage: React.FC = () => {
       setErrorMsg('Số lượng khách phải từ 1 đến 100 người');
       return;
     }
-    if (isSlotDisabled(time)) {
+    if (!/^\d{2}:\d{2}$/.test(time)) {
+      setErrorMsg('Vui lòng nhập giờ đặt bàn hợp lệ (định dạng HH:mm)');
+      return;
+    }
+    if (isOutOfOperatingHours(time)) {
+      setErrorMsg(`Giờ đặt bàn (${time}) nằm ngoài giờ hoạt động của chi nhánh (${openTimeStr} - ${closeTimeStr})`);
+      return;
+    }
+    if (date < todayIct || (date === todayIct && parseHHMMToMinutes(time, 0) <= nowIctMin)) {
       setErrorMsg('Khung giờ hoặc ngày đặt bàn đã qua. Vui lòng chọn thời gian trong tương lai.');
       return;
     }
@@ -290,7 +310,7 @@ export const ReservationPage: React.FC = () => {
       guestEmail: guestEmail.trim() || undefined,
       guestCount,
       reservationTime: reservationTimeIso,
-      durationMinutes: 90,
+      durationMinutes,
       specialRequests: finalRequests || undefined,
       depositAmount,
       idempotencyKey: idempotencyKeyRef.current,
@@ -511,29 +531,72 @@ export const ReservationPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-stone-700 mb-2">
-                    Khung Giờ Phục Vụ
-                  </label>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                    {timeSlots.map((slot) => {
-                      const disabled = isSlotDisabled(slot);
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => setTime(slot)}
-                          className={`py-2.5 px-2 rounded-xl text-xs font-semibold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
-                            time === slot
-                              ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-sm'
-                              : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      );
-                    })}
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                        Nhập Giờ Đến Tùy Chọn (Mở cửa {openTimeStr} – {closeTimeStr})
+                      </label>
+                      <input
+                        type="time"
+                        value={time}
+                        min={openTimeStr}
+                        max={closeTimeStr}
+                        onChange={(e) => setTime(e.target.value)}
+                        className={`w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635] ${
+                          isOutOfOperatingHours(time) ? 'border-rose-400 bg-rose-50' : 'border-stone-300'
+                        }`}
+                      />
+                      {isOutOfOperatingHours(time) && (
+                        <p className="text-[11px] text-rose-600 mt-1 font-medium">
+                          Giờ chọn ({time}) nằm ngoài giờ hoạt động ({openTimeStr} – {closeTimeStr}).
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+                        Thời Lượng Dùng Bàn Dự Kiến
+                      </label>
+                      <select
+                        value={durationMinutes}
+                        onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                        className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
+                      >
+                        <option value={60}>60 phút (1 giờ)</option>
+                        <option value={90}>90 phút (1.5 giờ — Tiêu chuẩn)</option>
+                        <option value={120}>120 phút (2 giờ)</option>
+                        <option value={150}>150 phút (2.5 giờ)</option>
+                        <option value={180}>180 phút (3 giờ)</option>
+                        <option value={240}>240 phút (4 giờ — Tiệc đoàn)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-stone-500 mb-1.5">
+                      Hoặc chọn nhanh khung giờ phổ biến:
+                    </label>
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      {timeSlots.map((slot) => {
+                        const disabled = isSlotDisabled(slot);
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => setTime(slot)}
+                            className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                              time === slot
+                                ? 'bg-[#8F2635] text-white border-[#8F2635] shadow-sm'
+                                : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-amber-300'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

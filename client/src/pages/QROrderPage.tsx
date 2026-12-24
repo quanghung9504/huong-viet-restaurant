@@ -65,7 +65,13 @@ export const getTableEffectiveStatus = (
     return 'OCCUPIED';
   }
   if (tbl.status === 'OCCUPIED') return 'OCCUPIED';
-  if (tbl.reservations && tbl.reservations.length > 0) return 'RESERVED';
+  const nowMs = Date.now();
+  const hasNearReservation = (tbl.reservations || []).some((r: any) => {
+    if (!r?.reservationTime) return true;
+    const diffMs = new Date(r.reservationTime).getTime() - nowMs;
+    return diffMs >= -15 * 60 * 1000 && diffMs <= 90 * 60 * 1000;
+  });
+  if (hasNearReservation) return 'RESERVED';
   return tbl.status || 'AVAILABLE';
 };
 

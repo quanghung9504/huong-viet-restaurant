@@ -615,18 +615,28 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
                       {/* 8. Thao Tác (Actions) */}
                       <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
-                          {/* Check-in Button */}
-                          {(isConfirmed || isPending) && (
-                            <button
-                              onClick={() => handleCheckIn(res)}
-                              disabled={actionLoading}
-                              className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
-                              title="Nhận bàn đón khách vào chỗ"
-                            >
-                              <UserCheck className="w-3.5 h-3.5" />
-                              <span>Nhận bàn</span>
-                            </button>
-                          )}
+                          {/* Check-in Button (Chỉ cho check-in trong vòng 60 phút trước giờ hẹn và chưa quá 15 phút) */}
+                          {(isConfirmed || isPending) && (() => {
+                            const diffMs = new Date(res.reservationTime).getTime() - Date.now();
+                            const canCheckInNow = diffMs <= 60 * 60 * 1000 && diffMs >= -15 * 60 * 1000;
+                            const waitTitle =
+                              diffMs > 60 * 60 * 1000
+                                ? 'Chưa đến cận giờ (chỉ cho phép nhận bàn trong vòng 60 phút trước giờ hẹn)'
+                                : diffMs < -15 * 60 * 1000
+                                ? 'Đặt bàn đã quá hạn 15 phút'
+                                : 'Nhận bàn đón khách vào chỗ';
+                            return (
+                              <button
+                                onClick={() => handleCheckIn(res)}
+                                disabled={actionLoading || !canCheckInNow}
+                                className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#78202C] disabled:bg-stone-300 disabled:text-stone-600 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
+                                title={waitTitle}
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>{diffMs > 60 * 60 * 1000 ? 'Chờ cận giờ' : 'Nhận bàn'}</span>
+                              </button>
+                            );
+                          })()}
 
                           {/* Confirm Button for PENDING */}
                           {isPending && (

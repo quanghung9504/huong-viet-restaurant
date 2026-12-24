@@ -593,6 +593,38 @@ export const ReceptionPage: React.FC = () => {
     }
   };
 
+  const getCheckInWindowState = (reservationTime?: string | Date | null) => {
+    if (!reservationTime) return { canCheckIn: true, isTooEarly: false, isExpired: false, message: '' };
+    const diffMs = new Date(reservationTime).getTime() - Date.now();
+    if (diffMs > 60 * 60 * 1000) {
+      const minsLeft = Math.ceil(diffMs / 60000);
+      const hrs = Math.floor(minsLeft / 60);
+      const mins = minsLeft % 60;
+      const formattedTime = new Date(reservationTime).toLocaleString('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+      });
+      return {
+        canCheckIn: false,
+        isTooEarly: true,
+        isExpired: false,
+        message: `Chưa đến cận giờ hẹn (${formattedTime}). Chỉ nhận bàn trước tối đa 60 phút (còn ${hrs > 0 ? `${hrs}g ` : ''}${mins}p).`,
+      };
+    }
+    if (diffMs < -15 * 60 * 1000) {
+      return {
+        canCheckIn: false,
+        isTooEarly: false,
+        isExpired: true,
+        message: 'Đặt bàn đã quá hạn giữ bàn 15 phút.',
+      };
+    }
+    return { canCheckIn: true, isTooEarly: false, isExpired: false, message: '' };
+  };
+
   const handleCheckInAction = async () => {
     if (!isAuthenticated) {
       showToast('Vui lòng đăng nhập với tài khoản Lễ tân / Quản lý để thực hiện check-in bàn.');
@@ -604,6 +636,11 @@ export const ReceptionPage: React.FC = () => {
         (r: any) => r.status === 'CONFIRMED' || r.status === 'PENDING'
       );
       if (pendingRes?.id) {
+        const win = getCheckInWindowState(pendingRes.reservationTime);
+        if (!win.canCheckIn) {
+          showToast(win.message);
+          return;
+        }
         await api.checkInReservation(pendingRes.id);
         showToast(`Đã check-in đặt bàn ${pendingRes.reservationCode || ''} tại bàn ${currentTable.code} thành công.`);
       } else if (currentTable.dbId) {
@@ -1672,55 +1709,133 @@ export const ReceptionPage: React.FC = () => {
 
           {/* Upcoming Reservation Schedule Section */}
           <div className="pt-3 border-t border-stone-100 space-y-2">
-            <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-stone-500" />
-              <span>Lịch hẹn / Đặt bàn</span>
-            </span>
-
-            <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 text-center text-xs space-y-2">
-              <p className="text-stone-500">
-                {currentTable.reservations?.length > 0
-                  ? `Có 1 lịch đặt bàn (${currentTable.reservations[0].guestName} - ${currentTable.reservations[0].guestCount} khách)`
-                  : 'Không có lịch hẹn'}
-              </p>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-stone-500" />
+                <span>Lịch hẹn / Đặt bàn ({currentTable.reservations?.length || 0})</span>
+              </span>
               <Link
                 to={`/reservation?table=${currentTable.code}`}
-                className="w-full py-1.5 block bg-white hover:bg-stone-100 text-stone-800 font-bold rounded-xl border border-stone-200 transition-colors shadow-2xs"
+                className="text-[11px] font-semibold text-[#8F2635] hover:underline"
               >
-                Xem thông tin đặt bàn
+                + Đặt lịch mới
               </Link>
             </div>
+
+            {currentTable.reservations && currentTable.reservations.length > 0 ? (
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-0.5">
+                {currentTable.reservations.map((res: any) => {
+                  const win = getCheckInWindowState(res.reservationTime);
+                  return (
+                    <div
+                      key={res.id}
+                      className="p-3 rounded-2xl bg-blue-50/50 border border-blue-200/80 text-xs space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-[#8F2635]">
+                          {res.reservationCode || 'Đặt trước'}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            win.canCheckIn
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : win.isExpired
+                              ? 'bg-rose-100 text-rose-700'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}
+                        >
+                          {win.canCheckIn ? 'Sẵn sàng check-in' : win.isExpired ? 'Quá hạn 15p' : 'Chưa tới giờ'}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-stone-900">
+                        {res.guestName} • {res.guestCount} khách
+                      </div>
+                      {res.guestPhone && (
+                        <div className="text-[11px] text-stone-600 font-mono">
+                          SĐT: {res.guestPhone}
+                        </div>
+                      )}
+                      <div className="text-[11px] text-stone-700 flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-[#8F2635]" />
+                        <span>
+                          {new Date(res.reservationTime).toLocaleString('vi-VN', {
+                            timeZone: 'Asia/Ho_Chi_Minh',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                          })}{' '}
+                          ({res.durationMinutes || 90}p)
+                        </span>
+                      </div>
+                      {Number(res.depositAmount) > 0 && (
+                        <div className="text-[11px] text-emerald-700 font-semibold">
+                          Cọc: {Number(res.depositAmount).toLocaleString('vi-VN')}đ ({res.depositPaid ? 'Đã cọc' : 'Chờ cọc'})
+                        </div>
+                      )}
+                      {res.specialRequests && (
+                        <div className="text-[11px] text-stone-600 bg-white/80 px-2 py-1 rounded border border-blue-100">
+                          Ghi chú: {res.specialRequests}
+                        </div>
+                      )}
+                      {!win.canCheckIn && (
+                        <div className="text-[10px] text-amber-700 font-medium pt-0.5">
+                          ⏳ {win.message}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 text-center text-xs">
+                <p className="text-stone-500">Không có lịch hẹn</p>
+              </div>
+            )}
           </div>
 
           {/* Action Buttons (3 Bottom Buttons) */}
-          <div className="pt-2 grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setShowTableDetailModal(true)}
-              className="py-2.5 px-2 bg-[#8F2635] hover:bg-[#78202C] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Chi tiết bàn</span>
-            </button>
+          {(() => {
+            const nextPendingRes = currentTable.reservations?.find(
+              (r: any) => r.status === 'CONFIRMED' || r.status === 'PENDING'
+            );
+            const checkInWin = nextPendingRes
+              ? getCheckInWindowState(nextPendingRes.reservationTime)
+              : { canCheckIn: true, message: '' };
+            return (
+              <div className="pt-2 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTableDetailModal(true)}
+                  className="py-2.5 px-2 bg-[#8F2635] hover:bg-[#78202C] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Chi tiết bàn</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleCreateOrderAction}
-              className="py-2.5 px-2 bg-white hover:bg-stone-50 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold shadow-2xs transition-all flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <FilePlus className="w-3.5 h-3.5 text-stone-500" />
-              <span>Tạo đơn</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleCreateOrderAction}
+                  className="py-2.5 px-2 bg-white hover:bg-stone-50 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold shadow-2xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <FilePlus className="w-3.5 h-3.5 text-stone-500" />
+                  <span>Tạo đơn</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleCheckInAction}
-              className="py-2.5 px-2 bg-[#0f766e] hover:bg-[#115e59] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <UserCheck className="w-3.5 h-3.5" />
-              <span>Nhận bàn</span>
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={handleCheckInAction}
+                  disabled={Boolean(nextPendingRes && !checkInWin.canCheckIn)}
+                  title={nextPendingRes && !checkInWin.canCheckIn ? checkInWin.message : 'Nhận bàn đón khách'}
+                  className="py-2.5 px-2 bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Nhận bàn</span>
+                </button>
+              </div>
+            );
+          })()}
         </div>
       ) : (
           <div className="lg:col-span-4 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-8 text-center text-stone-500 flex flex-col items-center justify-center min-h-[300px]">
@@ -1813,47 +1928,77 @@ export const ReceptionPage: React.FC = () => {
               </div>
 
               {/* Thông tin đặt bàn sắp tới */}
-              <div className="border border-[#E5E5E5] rounded p-3.5 space-y-2">
-                <div className="font-semibold text-[#292929] flex items-center gap-1.5">
-                  <CalendarCheck className="w-4 h-4 text-[#8F2635]" />
-                  <span>Thông tin đặt bàn</span>
+              <div className="border border-[#E5E5E5] rounded p-3.5 space-y-2.5">
+                <div className="font-semibold text-[#292929] flex items-center justify-between">
+                  <span className="flex items-center gap-1.5">
+                    <CalendarCheck className="w-4 h-4 text-[#8F2635]" />
+                    <span>Thông tin đặt bàn ({currentTable.reservations?.length || 0})</span>
+                  </span>
                 </div>
-                {upcomingRes ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <span className="text-[#777777]">Khách hàng: </span>
-                      <span className="font-semibold text-[#292929]">{upcomingRes.guestName}</span>
-                    </div>
-                    <div>
-                      <span className="text-[#777777]">Số điện thoại: </span>
-                      <span className="font-semibold text-[#292929]">{upcomingRes.guestPhone || '—'}</span>
-                    </div>
-                    <div>
-                      <span className="text-[#777777]">Giờ hẹn: </span>
-                      <span className="font-semibold text-[#292929]">
-                        {upcomingRes.reservationTime
-                          ? new Date(upcomingRes.reservationTime).toLocaleString('vi-VN', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              day: '2-digit',
-                              month: '2-digit',
-                              year: 'numeric',
-                            })
-                          : '—'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[#777777]">Số lượng: </span>
-                      <span className="font-semibold text-[#292929]">{upcomingRes.guestCount} khách</span>
-                    </div>
-                    {((upcomingRes as any).notes || (upcomingRes as any).specialRequests) && (
-                      <div className="sm:col-span-2">
-                        <span className="text-[#777777]">Yêu cầu: </span>
-                        <span className="text-[#292929]">
-                          {(upcomingRes as any).notes || (upcomingRes as any).specialRequests}
-                        </span>
-                      </div>
-                    )}
+                {currentTable.reservations && currentTable.reservations.length > 0 ? (
+                  <div className="space-y-2.5 max-h-52 overflow-y-auto">
+                    {currentTable.reservations.map((res: any) => {
+                      const win = getCheckInWindowState(res.reservationTime);
+                      return (
+                        <div key={res.id} className="p-2.5 rounded bg-[#F7F7F7] border border-[#E5E5E5] grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                          <div className="sm:col-span-2 flex items-center justify-between border-b border-[#E5E5E5] pb-1.5 mb-0.5">
+                            <span className="font-mono font-bold text-[#8F2635]">
+                              {res.reservationCode || 'Đặt trước'}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#292929]">
+                              {res.status} {win.canCheckIn ? '• Sẵn sàng nhận bàn' : win.isExpired ? '• Quá hạn 15p' : '• Chưa tới giờ'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#777777]">Khách hàng: </span>
+                            <span className="font-semibold text-[#292929]">{res.guestName}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#777777]">Số điện thoại: </span>
+                            <span className="font-semibold text-[#292929]">{res.guestPhone || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-[#777777]">Giờ hẹn: </span>
+                            <span className="font-semibold text-[#292929]">
+                              {res.reservationTime
+                                ? new Date(res.reservationTime).toLocaleString('vi-VN', {
+                                    timeZone: 'Asia/Ho_Chi_Minh',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    year: 'numeric',
+                                  })
+                                : '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#777777]">Số lượng & Thời lượng: </span>
+                            <span className="font-semibold text-[#292929]">
+                              {res.guestCount} khách ({res.durationMinutes || 90} phút)
+                            </span>
+                          </div>
+                          {Number(res.depositAmount) > 0 && (
+                            <div className="sm:col-span-2 text-emerald-700 font-semibold">
+                              Đặt cọc: {Number(res.depositAmount).toLocaleString('vi-VN')}đ ({res.depositPaid ? 'Đã thanh toán' : 'Chưa thanh toán'})
+                            </div>
+                          )}
+                          {(res.notes || res.specialRequests) && (
+                            <div className="sm:col-span-2">
+                              <span className="text-[#777777]">Yêu cầu: </span>
+                              <span className="text-[#292929]">
+                                {res.notes || res.specialRequests}
+                              </span>
+                            </div>
+                          )}
+                          {!win.canCheckIn && (
+                            <div className="sm:col-span-2 text-[11px] text-amber-700 font-medium">
+                              ⏳ {win.message}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <p className="text-xs text-[#777777]">Bàn hiện không có lịch đặt trước.</p>
@@ -1950,16 +2095,25 @@ export const ReceptionPage: React.FC = () => {
             {/* Footer */}
             <div className="px-5 py-3 border-t border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowTableDetailModal(false);
-                    handleCheckInAction();
-                  }}
-                  className="px-3.5 py-2 bg-[#0f766e] hover:bg-[#115e59] text-white rounded text-xs font-semibold cursor-pointer"
-                >
-                  Nhận bàn cho khách
-                </button>
+                {(() => {
+                  const modalWin = upcomingRes
+                    ? getCheckInWindowState(upcomingRes.reservationTime)
+                    : { canCheckIn: true, message: '' };
+                  return (
+                    <button
+                      type="button"
+                      disabled={Boolean(upcomingRes && !modalWin.canCheckIn)}
+                      title={upcomingRes && !modalWin.canCheckIn ? modalWin.message : 'Nhận bàn cho khách'}
+                      onClick={() => {
+                        setShowTableDetailModal(false);
+                        handleCheckInAction();
+                      }}
+                      className="px-3.5 py-2 bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded text-xs font-semibold cursor-pointer"
+                    >
+                      Nhận bàn cho khách
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() => {

@@ -714,10 +714,29 @@ export class ReservationService {
           );
         }
 
+        // Chưa đến cận giờ nhận bàn (chỉ cho phép check-in trong vòng 60 phút trước giờ hẹn)
+        const resTimeMs = new Date(res.reservationTime).getTime();
+        if (
+          (res.status === 'CONFIRMED' || res.status === 'PENDING') &&
+          resTimeMs - Date.now() > 60 * 60 * 1000
+        ) {
+          const formattedIct = new Intl.DateTimeFormat('vi-VN', {
+            timeZone: 'Asia/Ho_Chi_Minh',
+            hour: '2-digit',
+            minute: '2-digit',
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+          }).format(new Date(res.reservationTime));
+          throw new BadRequestError(
+            `Chưa đến cận giờ nhận bàn. Chỉ được phép check-in trong vòng 60 phút trước giờ hẹn (${formattedIct})`
+          );
+        }
+
         // Tự động hết hạn nếu đã quá 15 phút kể từ giờ đặt (return cleanly để lưu trạng thái NO_SHOW thay vì rollback)
         if (
           (res.status === 'CONFIRMED' || res.status === 'PENDING') &&
-          Date.now() - new Date(res.reservationTime).getTime() > 15 * 60 * 1000
+          Date.now() - resTimeMs > 15 * 60 * 1000
         ) {
           await tx.reservation.update({
             where: { id: reservationId },
@@ -793,6 +812,12 @@ export class ReservationService {
     // In-memory checkin
     const memRes = inMemoryDB.reservations.find((r) => r.id === reservationId);
     if (!memRes) throw new NotFoundError('Không tìm thấy lượt đặt bàn');
+    if (
+      (memRes.status === 'CONFIRMED' || memRes.status === 'PENDING') &&
+      new Date(memRes.reservationTime).getTime() - Date.now() > 60 * 60 * 1000
+    ) {
+      throw new BadRequestError('Chưa đến cận giờ nhận bàn. Chỉ được phép check-in trong vòng 60 phút trước giờ hẹn');
+    }
     if (!memRes.tableId) throw new BadRequestError('Chưa gán bàn');
 
     memRes.status = 'CHECKED_IN';

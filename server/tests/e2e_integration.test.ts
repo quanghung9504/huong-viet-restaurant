@@ -54,7 +54,11 @@ describe('End-to-End Lifecycle & Data Integrity Verification (Giai đoạn 3)', 
     expect(reservation.status).toBe('CONFIRMED');
     expect(reservation.tableId).toBeDefined();
 
-    // 2.2 Lễ tân Check-in khách vào bàn (Atomic Transaction: Reservation + Table + ServiceSession)
+    // 2.2 Đến cận giờ hẹn (trong vòng 60 phút trước giờ đặt): Lễ tân Check-in khách vào bàn
+    await prisma.reservation.update({
+      where: { id: reservation.id },
+      data: { reservationTime: new Date(Date.now() + 20 * 60 * 1000) },
+    });
     const checkInResult = await reservationService.checkInReservation(reservation.id, managerUser.id);
     expect(checkInResult).toBeDefined();
     expect(checkInResult.reservation.status).toBe('CHECKED_IN');
