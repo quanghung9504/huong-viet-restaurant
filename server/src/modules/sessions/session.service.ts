@@ -80,34 +80,8 @@ export class SessionService {
         },
       });
 
-      // Nếu bàn chưa có phiên đang mở
+      // Nếu bàn chưa có phiên đang mở: Tuyệt đối KHÔNG tự tạo phiên hay chuyển OCCUPIED khi chỉ xem (GET)
       if (!session) {
-        // Chỉ nhân viên mới được phép tự động mở phiên thử nghiệm nếu không có reservation
-        if (isStaff) {
-          session = await prisma.serviceSession.create({
-            data: {
-              branchId: table.branchId,
-              tableId: table.id,
-              openedById: user?.userId || (await prisma.user.findFirst({ where: { role: 'WAITER' } }))?.id || '',
-              guestCount: 2,
-              status: 'OPEN',
-            },
-            include: {
-              table: true,
-              reservation: true,
-              orders: { include: { orderItems: true } },
-              invoice: true,
-            },
-          });
-          await prisma.restaurantTable.update({
-            where: { id: table.id },
-            data: { status: 'OCCUPIED' },
-          });
-          realtimeEvents.notifyTableStatusChanged({ id: table.id, code: table.code, status: 'OCCUPIED' });
-          return session;
-        }
-
-        // Với khách hàng: Trả về null khi bàn chưa mở phiên
         return null;
       }
 
@@ -158,25 +132,7 @@ export class SessionService {
     );
 
     if (!session) {
-      if (isStaff) {
-        session = {
-          id: `ses-${Date.now()}`,
-          branchId: tbl.branchId,
-          tableId: tbl.id,
-          reservationId: null,
-          openedById: user?.userId || 'usr-wai',
-          sessionToken: `token-${tbl.code}-${Date.now()}`,
-          status: 'OPEN',
-          guestCount: 2,
-          openedAt: new Date().toISOString(),
-          closedAt: null,
-        };
-        inMemoryDB.sessions.push(session);
-        tbl.status = 'OCCUPIED';
-        realtimeEvents.notifyTableStatusChanged({ id: tbl.id, code: tbl.code, status: 'OCCUPIED' });
-      } else {
-        return null;
-      }
+      return null;
     }
 
     // Kiểm tra quyền sở hữu in-memory

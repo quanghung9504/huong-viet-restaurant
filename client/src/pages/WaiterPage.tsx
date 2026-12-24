@@ -301,10 +301,34 @@ export const WaiterPage: React.FC = () => {
           </div>
 
           {!session ? (
-            <div className="p-6 text-center text-sm text-[#777777] space-y-1.5">
+            <div className="p-6 text-center text-sm text-[#777777] space-y-2.5">
               <AlertTriangle className="w-7 h-7 text-[#D69A24] mx-auto mb-1" />
               <p className="font-semibold text-[#292929]">Bàn chưa có phiên phục vụ</p>
-              <p className="text-xs">Khách cần quét mã QR hoặc Lễ tân xác nhận nhận bàn để mở phiên gọi món.</p>
+              <p className="text-xs">Khách cần quét mã QR, Lễ tân nhận bàn đặt trước, hoặc bấm mở bàn nếu là khách vãng lai ngồi vào bàn.</p>
+              {selectedTableCode && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    try {
+                      setLoading(true);
+                      await api.requestWalkIn({
+                        tableCode: selectedTableCode,
+                        guestCount: 2,
+                        branchId,
+                      });
+                      await loadData(selectedTableCode);
+                    } catch (err: any) {
+                      setWaiterAlerts((prev) => [`Lỗi mở bàn: ${err.message || 'Không thể mở bàn'}`, ...prev.slice(0, 4)]);
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                  className="px-3.5 py-2 bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-50 text-white rounded text-xs font-semibold cursor-pointer"
+                >
+                  Mở bàn phục vụ ngay (Walk-in)
+                </button>
+              )}
             </div>
           ) : (
             <form onSubmit={handleAddOrder} className="space-y-3.5 text-sm">

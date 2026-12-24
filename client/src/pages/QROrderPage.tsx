@@ -1474,12 +1474,18 @@ export const QROrderPage: React.FC = () => {
                     <span className="font-bold text-base">Bàn {selectedTableCode}</span>
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        session?.status === 'PAYMENT_PENDING'
+                        !session
+                          ? 'bg-stone-700/60 text-stone-200 border-stone-600'
+                          : session?.status === 'PAYMENT_PENDING'
                           ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
                           : 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
                       }`}
                     >
-                      {session?.status === 'PAYMENT_PENDING' ? 'Đang chờ thu ngân xác nhận' : 'Đang phục vụ'}
+                      {!session
+                        ? 'Chưa mở phiên'
+                        : session?.status === 'PAYMENT_PENDING'
+                        ? 'Đang chờ thu ngân xác nhận'
+                        : 'Đang phục vụ'}
                     </span>
                   </div>
                   <span className="text-xs text-stone-400">
@@ -1573,6 +1579,46 @@ export const QROrderPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* No Active Session Banner */}
+          {!session && !loading && selectedTableCode && (
+            <div className="p-4 rounded bg-stone-50 border border-stone-200 text-stone-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
+              <div>
+                <strong className="block font-bold text-stone-900">
+                  Bàn {selectedTableCode} hiện chưa mở phiên phục vụ
+                </strong>
+                <span className="text-stone-500 text-[11px]">
+                  {isStaff
+                    ? 'Nhân viên chỉ mở phiên khi có khách thực sự ngồi vào bàn.'
+                    : 'Quý khách vui lòng bấm nhận bàn hoặc liên hệ lễ tân để mở phiên gọi món.'}
+                </span>
+              </div>
+              {isStaff && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      setLoading(true);
+                      await api.requestWalkIn({
+                        tableCode: selectedTableCode,
+                        guestCount: 2,
+                        branchId: searchParams.get('branchId') || user?.branchId || undefined,
+                      });
+                      await loadTableOrderData(selectedTableCode);
+                      showToast(`Đã mở phiên phục vụ cho bàn ${selectedTableCode}`);
+                    } catch (err: any) {
+                      showToast(err.message || 'Không thể mở phiên phục vụ cho bàn này', 'error');
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
+                >
+                  Mở bàn phục vụ ngay
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Pending Payment Notice Banner */}
           {session?.status === 'PAYMENT_PENDING' && (
