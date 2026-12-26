@@ -31,7 +31,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'VNPAY' | 'CREDIT_CARD'>('CASH');
-  const [vnpayBankCode, setVnpayBankCode] = useState<'NCB' | 'VNPAYQR' | ''>('NCB');
+  const [vnpayBankCode, setVnpayBankCode] = useState<'NCB' | 'VNBANK' | ''>('NCB');
 
   // Xử lý tiền khách đưa (Cash calculator)
   const [customerCash, setCustomerCash] = useState<number>(0);
@@ -410,15 +410,15 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                       {[
                         {
                           value: 'NCB' as const,
-                          label: 'Thẻ ngân hàng NCB',
+                          label: 'Thẻ ngân hàng NCB (Test: 9704198526191432198)',
                         },
                         {
-                          value: 'VNPAYQR' as const,
-                          label: 'Mã quét VNPAY QR',
+                          value: 'VNBANK' as const,
+                          label: 'Thẻ ATM / Tài khoản ngân hàng nội địa',
                         },
                         {
                           value: '' as const,
-                          label: 'Chọn phương thức tại cổng VNPay',
+                          label: 'Chọn phương thức tại cổng VNPay (QR / Thẻ)',
                         },
                       ].map((opt) => (
                         <label
