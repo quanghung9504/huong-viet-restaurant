@@ -1,6 +1,7 @@
 import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { BadRequestError } from '../../lib/errors.js';
+import { getReservationPolicy } from './reservationPolicy.js';
 
 export interface MergedClusterRule {
   areaName: string;
@@ -61,6 +62,8 @@ export interface CapacityCheckResponse {
   message: string;
   depositRequired: boolean;
   depositAmount: number;
+  depositHoldMinutes?: number;
+  depositRequiredGuest?: number;
   dayStats?: {
     date: string;
     totalTables: number;
@@ -86,9 +89,10 @@ export class TableCapacityEngine {
     durationMinutes?: number;
     areaId?: string;
   }): Promise<CapacityCheckResponse> {
+    const policy = await getReservationPolicy();
     const { branchId, guestCount, areaId } = params;
-    const durationMinutes = params.durationMinutes || 90;
-    const bufferMinutes = 15;
+    const durationMinutes = params.durationMinutes || policy.tableHoldMinutes;
+    const bufferMinutes = policy.bufferTimeMinutes;
     const bufferMs = bufferMinutes * 60 * 1000;
 
     if (!guestCount || guestCount <= 0 || !Number.isInteger(guestCount)) {
@@ -361,8 +365,8 @@ export class TableCapacityEngine {
       message = `Hiện tại nhà hàng chưa có bàn phù hợp cho ${guestCount} khách vào khung giờ ${startTimeStr} ngày ${dateFormatted}. Vui lòng chọn khung giờ khác, khu vực khác hoặc liên hệ nhà hàng để được hỗ trợ.`;
     }
 
-    const depositRequired = guestCount >= 6;
-    const depositAmount = depositRequired ? 200000 : 0;
+    const depositRequired = guestCount >= policy.depositRequiredGuest;
+    const depositAmount = depositRequired ? policy.defaultDepositAmount : 0;
 
     return {
       isValid: planType !== 'C',
@@ -373,6 +377,8 @@ export class TableCapacityEngine {
       message,
       depositRequired,
       depositAmount,
+      depositHoldMinutes: policy.depositHoldMinutes,
+      depositRequiredGuest: policy.depositRequiredGuest,
       dayStats: {
         date: dateFormatted,
         totalTables: allTables.length,

@@ -15,6 +15,7 @@ import {
   Calendar,
   ShieldCheck,
   Users,
+  FileText,
 } from 'lucide-react';
 
 export interface NavItemConfig {
@@ -59,9 +60,9 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     items: [
       {
         to: '/customer',
-        label: 'Cổng thông tin thành viên',
+        label: 'Cổng thành viên',
         icon: User,
-        badge: 'Ưu đãi & Điểm',
+        badge: 'Điểm',
         allowedRoles: ['CUSTOMER'],
       },
     ],
@@ -197,6 +198,13 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
     items: [
       {
+        to: '/operations',
+        label: 'Dashboard vận hành tổng hợp',
+        icon: LayoutDashboard,
+        badge: 'Live',
+        allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
+      },
+      {
         to: '/admin',
         label: 'Tổng quan chi nhánh',
         icon: LayoutDashboard,
@@ -208,6 +216,12 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
         to: '/admin/forecast',
         label: 'Dự báo',
         icon: Sparkles,
+        allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
+      },
+      {
+        to: '/audit-logs',
+        label: 'Nhật ký hoạt động',
+        icon: FileText,
         allowedRoles: ['MANAGER', 'ADMIN', 'RESTAURANT_MANAGER'],
       },
     ],
@@ -308,6 +322,19 @@ export const ALL_NAVIGATION_CATEGORIES: NavCategoryConfig[] = [
     title: 'Cấu Hình & Vận Hành',
     allowedRoles: ['SUPER_ADMIN'],
     items: [
+      {
+        to: '/operations',
+        label: 'Dashboard vận hành tổng hợp',
+        icon: LayoutDashboard,
+        badge: 'Live',
+        allowedRoles: ['SUPER_ADMIN'],
+      },
+      {
+        to: '/audit-logs',
+        label: 'Nhật ký hoạt động',
+        icon: FileText,
+        allowedRoles: ['SUPER_ADMIN'],
+      },
       {
         to: '/admin/menu',
         label: 'Quản lý thực đơn',

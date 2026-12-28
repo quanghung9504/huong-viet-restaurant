@@ -66,6 +66,10 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     const authUser: TokenPayload | undefined = socket.data.user;
     logger.info(`🔌 Socket kết nối: ${socket.id} (User: ${authUser?.email || 'Khách vãng lai'}, Role: ${authUser?.role || 'ANONYMOUS'})`);
 
+    if (authUser?.userId) {
+      socket.join(`room_user_${authUser.userId}`);
+    }
+
     // Secure join room with Branch Scope Authorization
     socket.on('join:room', (roomName: string) => {
       // Check base room role restrictions (e.g. room_kitchen, room_kitchen_branch-001)
@@ -107,6 +111,18 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
           socket.emit('error:unauthorized_room', {
             room: roomName,
             message: 'Bạn không có quyền truy cập kênh dữ liệu của chi nhánh khác',
+          });
+          return;
+        }
+      }
+
+      // Check private user notification room (room_user_xxx)
+      if (roomName.startsWith('room_user_')) {
+        const targetUserId = roomName.replace('room_user_', '');
+        if (!authUser || authUser.userId !== targetUserId) {
+          socket.emit('error:unauthorized_room', {
+            room: roomName,
+            message: 'Không có quyền truy cập kênh thông báo cá nhân của người khác',
           });
           return;
         }
@@ -251,8 +267,40 @@ export const realtimeEvents = {
     }
     io?.to('room_reception').emit('reservation:created', reservationData);
   },
+  notifyReservationUpdated(reservationData: any) {
+    if (reservationData?.branchId) {
+      io?.to(`room_reception_${reservationData.branchId}`).emit('reservation:updated', reservationData);
+      io?.to(`room_admin_${reservationData.branchId}`).emit('reservation:updated', reservationData);
+    }
+    io?.to('room_reception').emit('reservation:updated', reservationData);
+    if (reservationData?.userId) {
+      io?.to(`room_customer_${reservationData.userId}`).emit('reservation:updated', reservationData);
+    }
+  },
   notifyTableStatusChanged(tableData: any) {
+    if (tableData?.branchId) {
+      io?.to(`room_reception_${tableData.branchId}`).emit('table:status_changed', tableData);
+      io?.to(`room_waiter_${tableData.branchId}`).emit('table:status_changed', tableData);
+      io?.to(`room_cashier_${tableData.branchId}`).emit('table:status_changed', tableData);
+      io?.to(`room_admin_${tableData.branchId}`).emit('table:status_changed', tableData);
+    }
     io?.emit('table:status_changed', tableData);
+  },
+  notifySessionTransferred(data: {
+    sessionId: string;
+    branchId: string;
+    fromTableId: string;
+    fromTableCode: string;
+    toTableId: string;
+    toTableCode: string;
+    transferredAt: string;
+  }) {
+    io?.to(`room_reception_${data.branchId}`).emit('session:table_transferred', data);
+    io?.to(`room_waiter_${data.branchId}`).emit('session:table_transferred', data);
+    io?.to(`room_cashier_${data.branchId}`).emit('session:table_transferred', data);
+    io?.to(`room_admin_${data.branchId}`).emit('session:table_transferred', data);
+    io?.to(`room_table_${data.fromTableCode}`).emit('session:table_transferred', data);
+    io?.to(`room_table_${data.toTableCode}`).emit('session:table_transferred', data);
   },
   notifyTableLayoutUpdated(tablesData: any) {
     io?.emit('table:layout_updated', tablesData);
@@ -355,5 +403,8 @@ export const realtimeEvents = {
       io?.to(`room_waiter_${data.branchId}`).emit('notification:call_staff', payload);
     }
     io?.to('room_waiter').emit('notification:call_staff', payload);
+  },
+  notifyUserNotification(userId: string, notification: any) {
+    io?.to(`room_user_${userId}`).emit('notification:new', notification);
   },
 };

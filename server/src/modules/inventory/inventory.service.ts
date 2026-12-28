@@ -10,6 +10,7 @@ import {
 } from './inventory-lock.helper.js';
 import { realtimeEvents } from '../../realtime/socket.js';
 import { recordAuditLog } from '../../lib/audit.js';
+import { notificationService } from '../notifications/notification.service.js';
 
 function computeExpiryStatus(expiryDate?: Date | string | null): 'OK' | 'NEAR_EXPIRY' | 'EXPIRED' {
   if (!expiryDate) return 'OK';
@@ -103,6 +104,62 @@ export class InventoryService {
       ...m,
       ingredient: inMemoryDB.ingredients.find((i) => i.id === m.ingredientId),
     }));
+  }
+
+  async checkAndNotifyLowOrExpiringStock(branchId: string, ingredientId: string) {
+    try {
+      const bi = await prisma.branchInventory.findUnique({
+        where: { branchId_ingredientId: { branchId, ingredientId } },
+        include: { ingredient: true },
+      });
+      if (!bi || !bi.ingredient) return;
+
+      const stock = Number(bi.currentStock);
+      const minThreshold = Number(bi.minStockAlert || bi.ingredient.minStockAlert);
+      const expiryStatus = computeExpiryStatus(bi.expiryDate || bi.ingredient.expiryDate);
+
+      if (stock <= 0) {
+        await notificationService.dispatch({
+          branchId,
+          roles: ['INVENTORY_MANAGER', 'MANAGER', 'SUPER_ADMIN'],
+          type: 'INVENTORY',
+          title: `Hết nguyên liệu: ${bi.ingredient.name}`,
+          message: `Nguyên liệu ${bi.ingredient.name} tại chi nhánh đã hết hàng (0 ${bi.ingredient.unit}). Vui lòng tạo phiếu nhập kho gấp.`,
+          link: `/inventory?tab=alerts`,
+          dedupKey: `inv-oos:${branchId}:${ingredientId}`,
+        });
+      } else if (stock <= minThreshold) {
+        await notificationService.dispatch({
+          branchId,
+          roles: ['INVENTORY_MANAGER', 'MANAGER', 'SUPER_ADMIN'],
+          type: 'INVENTORY',
+          title: `Nguyên liệu sắp hết: ${bi.ingredient.name}`,
+          message: `${bi.ingredient.name} chỉ còn ${stock} ${bi.ingredient.unit} (ngưỡng tối thiểu ${minThreshold} ${bi.ingredient.unit}).`,
+          link: `/inventory?tab=alerts`,
+          dedupKey: `inv-low:${branchId}:${ingredientId}`,
+        });
+      }
+
+      if (expiryStatus === 'EXPIRED' || expiryStatus === 'NEAR_EXPIRY') {
+        await notificationService.dispatch({
+          branchId,
+          roles: ['INVENTORY_MANAGER', 'MANAGER'],
+          type: 'INVENTORY',
+          title:
+            expiryStatus === 'EXPIRED'
+              ? `Nguyên liệu đã hết hạn: ${bi.ingredient.name}`
+              : `Nguyên liệu sắp hết hạn: ${bi.ingredient.name}`,
+          message:
+            expiryStatus === 'EXPIRED'
+              ? `${bi.ingredient.name} đã quá hạn sử dụng, cần xuất hủy ngay.`
+              : `${bi.ingredient.name} sắp hết hạn trong vòng 7 ngày tới, cần ưu tiên kiểm tra.`,
+          link: `/inventory?tab=alerts`,
+          dedupKey: `inv-exp:${branchId}:${ingredientId}:${expiryStatus}`,
+        });
+      }
+    } catch {
+      // Non-blocking alert helper
+    }
   }
 
   async addStockMovement(data: {
@@ -313,6 +370,10 @@ export class InventoryService {
           balanceAfter: movement.balanceAfter?.toString(),
         },
       });
+
+      if (targetBranchId) {
+        void this.checkAndNotifyLowOrExpiringStock(targetBranchId, data.ingredientId);
+      }
 
       return movement;
     } catch (err: any) {

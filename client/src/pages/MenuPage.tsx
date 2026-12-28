@@ -733,7 +733,7 @@ export const MenuPage: React.FC = () => {
             {/* Direct Link to Reservation */}
             <Link
               to="/reservation"
-              className="px-4 py-2 rounded bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs shadow-none transition-colors flex items-center gap-1.5 whitespace-nowrap"
+              className="px-4 py-2 rounded bg-[#8F2635] hover:bg-[#70202D] text-white font-medium text-xs shadow-none transition-colors flex items-center gap-1.5 whitespace-nowrap"
             >
               <CalendarCheck className="w-3.5 h-3.5" />
               <span>Đặt bàn trực tuyến</span>
@@ -766,12 +766,12 @@ export const MenuPage: React.FC = () => {
                     className={`shrink-0 lg:w-full text-left px-3 py-2 rounded text-xs font-medium transition-colors flex items-center justify-between gap-2 group ${
                       isActive
                         ? 'bg-[#8F2635]/10 text-[#8F2635] font-semibold border border-[#8F2635]/30 lg:border-0 lg:border-l-2 lg:border-[#8F2635] lg:pl-2.5'
-                        : 'text-[#292929] bg-[#F7F7F7] lg:bg-transparent hover:bg-[#F7F7F7]'
+                        : 'text-[#292929] bg-[#F5F5F5] lg:bg-transparent hover:bg-[#F5F5F5]'
                     }`}
                   >
                     <span className="truncate">{cat.name}</span>
                     <span className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                      isActive ? 'bg-[#8F2635] text-white' : 'bg-[#FFFFFF] lg:bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]'
+                      isActive ? 'bg-[#8F2635] text-white' : 'bg-[#FFFFFF] lg:bg-[#F5F5F5] text-[#777777] border border-[#E5E5E5]'
                     }`}>
                       {count}
                     </span>
@@ -795,7 +795,7 @@ export const MenuPage: React.FC = () => {
                 </h2>
               </div>
 
-              <span className="text-xs text-[#777777] bg-[#F7F7F7] border border-[#E5E5E5] px-2.5 py-0.5 rounded font-mono">
+              <span className="text-xs text-[#777777] bg-[#F5F5F5] border border-[#E5E5E5] px-2.5 py-0.5 rounded font-mono">
                 Hiển thị {filteredDishes.length} món
               </span>
             </div>
@@ -807,12 +807,12 @@ export const MenuPage: React.FC = () => {
               </div>
             ) : errorMsg ? (
               <div className="py-12 text-center text-[#777777] flex flex-col items-center justify-center">
-                <AlertCircle className="w-8 h-8 text-[#C73535] mb-2" />
-                <p className="text-xs text-[#C73535] font-medium mb-3">{errorMsg}</p>
+                <AlertCircle className="w-8 h-8 text-[#B91C1C] mb-2" />
+                <p className="text-xs text-[#B91C1C] font-medium mb-3">{errorMsg}</p>
                 <button
                   type="button"
                   onClick={fetchDishes}
-                  className="px-3.5 py-1.5 rounded bg-[#8F2635] text-white text-xs font-medium hover:bg-[#781f2c] transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-none"
+                  className="px-3.5 py-1.5 rounded bg-[#8F2635] text-white text-xs font-medium hover:bg-[#70202D] transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-none"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Thử lại</span>
@@ -820,7 +820,7 @@ export const MenuPage: React.FC = () => {
               </div>
             ) : filteredDishes.length === 0 ? (
               <div className="py-12 text-center text-[#777777]">
-                <UtensilsCrossed className="w-8 h-8 mx-auto text-[#CCCCCC] mb-2" />
+                <UtensilsCrossed className="w-8 h-8 mx-auto text-[#D4D4D4] mb-2" />
                 <p className="text-xs">Không tìm thấy món ăn nào trong danh mục này.</p>
               </div>
             ) : (
@@ -828,10 +828,10 @@ export const MenuPage: React.FC = () => {
                 {filteredDishes.map((dish) => (
                   <div
                     key={dish.code || dish.id}
-                    className="flex items-start gap-3 p-3 rounded border border-[#E5E5E5] hover:bg-[#F7F7F7]/60 transition-colors group shadow-none"
+                    className="flex items-start gap-3 p-3 rounded border border-[#E5E5E5] hover:bg-[#F5F5F5]/60 transition-colors group shadow-none"
                   >
                     {/* Ảnh vuông bên trái (76px mobile, 96px desktop) */}
-                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded overflow-hidden shrink-0 bg-[#F7F7F7] border border-[#E5E5E5]">
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded overflow-hidden shrink-0 bg-[#F5F5F5] border border-[#E5E5E5]">
                       <img
                         src={dish.imageUrl || FALLBACK_DISH_IMG}
                         alt={dish.name}

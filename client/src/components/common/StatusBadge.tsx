@@ -28,9 +28,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
         };
       case 'OCCUPIED':
         return {
-          label: 'Đang dùng bữa',
-          dot: 'bg-amber-500',
-          style: 'bg-amber-50 text-amber-900 border-amber-300',
+          label: 'Đang sử dụng',
+          dot: 'bg-red-500',
+          style: 'bg-red-50 text-red-800 border-red-200',
         };
       case 'RESERVED':
         return {
@@ -120,8 +120,41 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
       case 'REFUNDED':
         return {
           label: 'Đã hoàn tiền',
-          dot: 'bg-purple-500',
+          dot: 'bg-purple-600',
           style: 'bg-purple-50 text-purple-800 border-purple-200',
+        };
+      case 'FAILED':
+        return {
+          label: 'Thất bại',
+          dot: 'bg-red-600',
+          style: 'bg-red-50 text-red-800 border-red-200',
+        };
+      case 'ACTIVE':
+        return {
+          label: 'Hoạt động',
+          dot: 'bg-emerald-600',
+          style: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        };
+      case 'LOCKED':
+      case 'INACTIVE':
+        return {
+          label: 'Ngừng hoạt động',
+          dot: 'bg-stone-500',
+          style: 'bg-stone-100 text-stone-700 border-stone-300',
+        };
+      case 'LOW_STOCK':
+      case 'NEAR_EXPIRY':
+        return {
+          label: status === 'LOW_STOCK' ? 'Sắp hết hàng' : 'Sắp hết hạn',
+          dot: 'bg-amber-600',
+          style: 'bg-amber-50 text-amber-800 border-amber-200',
+        };
+      case 'OUT_OF_STOCK':
+      case 'EXPIRED':
+        return {
+          label: status === 'OUT_OF_STOCK' ? 'Hết hàng' : 'Đã hết hạn',
+          dot: 'bg-red-600',
+          style: 'bg-red-50 text-red-800 border-red-200',
         };
 
       default:

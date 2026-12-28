@@ -209,12 +209,12 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
   const getStatusBadge = (status: string) => {
     const styles: Record<string, string> = {
       DRAFT: 'bg-[#777777]/10 text-[#777777] border-[#777777]/30',
-      COUNTING: 'bg-[#D69A24]/10 text-[#D69A24] border-[#D69A24]/30',
+      COUNTING: 'bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30',
       SUBMITTED: 'bg-[#2563eb]/10 text-[#2563eb] border-[#2563eb]/30',
       APPROVED: 'bg-[#8F2635]/10 text-[#8F2635] border-[#8F2635]/30',
-      POSTED: 'bg-[#27834A]/10 text-[#27834A] border-[#27834A]/30',
-      FINALIZED: 'bg-[#27834A]/10 text-[#27834A] border-[#27834A]/30',
-      REJECTED: 'bg-[#C73535]/10 text-[#C73535] border-[#C73535]/30',
+      POSTED: 'bg-[#1E6F43]/10 text-[#1E6F43] border-[#1E6F43]/30',
+      FINALIZED: 'bg-[#1E6F43]/10 text-[#1E6F43] border-[#1E6F43]/30',
+      REJECTED: 'bg-[#B91C1C]/10 text-[#B91C1C] border-[#B91C1C]/30',
       CANCELLED: 'bg-[#777777]/10 text-[#777777] border-[#777777]/30',
     };
     return (
@@ -298,7 +298,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
             className={`px-3 py-1.5 rounded text-xs font-semibold border cursor-pointer ${
               mode === 'sessions'
                 ? 'bg-[#8F2635] text-[#FFFFFF] border-[#8F2635]'
-                : 'bg-[#FFFFFF] text-[#292929] border-[#E5E5E5] hover:bg-[#F7F7F7]'
+                : 'bg-[#FFFFFF] text-[#292929] border-[#E5E5E5] hover:bg-[#F5F5F5]'
             }`}
           >
             Phiên kiểm kê ({sessions.length})
@@ -309,7 +309,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
             className={`px-3 py-1.5 rounded text-xs font-semibold border cursor-pointer ${
               mode === 'single'
                 ? 'bg-[#8F2635] text-[#FFFFFF] border-[#8F2635]'
-                : 'bg-[#FFFFFF] text-[#292929] border-[#E5E5E5] hover:bg-[#F7F7F7]'
+                : 'bg-[#FFFFFF] text-[#292929] border-[#E5E5E5] hover:bg-[#F5F5F5]'
             }`}
           >
             Điều chỉnh lẻ
@@ -321,13 +321,13 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
       {mode === 'sessions' && (
         <div className="space-y-4">
           {sessionError && (
-            <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center gap-2">
+            <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{sessionError}</span>
             </div>
           )}
           {sessionSuccess && (
-            <div className="p-3 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded text-xs flex items-center gap-2">
+            <div className="p-3 bg-[#1E6F43]/10 border border-[#1E6F43]/30 text-[#1E6F43] rounded text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{sessionSuccess}</span>
             </div>
@@ -340,13 +340,13 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
               value={newNotes}
               onChange={(e) => setNewNotes(e.target.value)}
               placeholder="Ghi chú phiên kiểm kê (VD: Kiểm kê cuối ngày)..."
-              className="flex-1 h-8 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs text-[#292929] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635]"
+              className="flex-1 h-8 px-3 bg-[#F5F5F5] border border-[#E5E5E5] rounded text-xs text-[#292929] focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635]"
             />
             <button
               type="button"
               disabled={working || !branchId}
               onClick={handleCreateSession}
-              className="h-8 px-3.5 bg-[#8F2635] hover:bg-[#781f2c] text-[#FFFFFF] rounded text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="btn-rms-primary h-9 px-4 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tạo phiên kiểm kê mới</span>
@@ -355,7 +355,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
               type="button"
               disabled={loadingSessions}
               onClick={loadSessions}
-              className="h-8 px-3 bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+              className="btn-rms-secondary h-9 px-3.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingSessions ? 'animate-spin' : ''}`} />
               <span>Làm mới</span>
@@ -364,12 +364,12 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
 
           {/* Sessions Table */}
           <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#F7F7F7] border-b border-[#E5E5E5] text-xs font-semibold text-[#777777]">
+            <div className="px-4 py-2.5 bg-[#F5F5F5] border-b border-[#E5E5E5] text-xs font-semibold text-[#777777]">
               DANH SÁCH PHIÊN KIỂM KÊ — {branchName}
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[#F7F7F7] text-[#777777] border-b border-[#E5E5E5]">
+              <table className="w-full text-left text-xs border-collapse hv-table">
+                <thead className="hv-table-head">
                   <tr>
                     <th className="py-2 px-3">Mã phiên</th>
                     <th className="py-2 px-3">Trạng thái</th>
@@ -391,7 +391,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                     sessions.map((s) => (
                       <tr
                         key={s.id}
-                        className={`hover:bg-[#F7F7F7] ${selectedSession?.id === s.id ? 'bg-[#8F2635]/5' : ''}`}
+                        className={`hover:bg-[#F5F5F5] ${selectedSession?.id === s.id ? 'bg-[#8F2635]/5' : ''}`}
                       >
                         <td className="py-2.5 px-3 font-mono font-bold text-[#292929]">{s.sessionNumber}</td>
                         <td className="py-2.5 px-3">{getStatusBadge(s.status)}</td>
@@ -431,7 +431,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                     </span>
                     {getStatusBadge(selectedSession.status)}
                     {['COUNTING', 'SUBMITTED', 'APPROVED'].includes(selectedSession.status) && (
-                      <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30 font-semibold">
+                      <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30 font-semibold">
                         <Lock className="w-3 h-3" />
                         Đang tạm khóa kho kiểm kê
                       </span>
@@ -455,7 +455,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                       type="button"
                       disabled={working}
                       onClick={() => handleStatusAction('START_COUNTING')}
-                      className="px-3 py-1.5 bg-[#D69A24] hover:bg-[#b8831b] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      className="px-3 py-1.5 bg-[#D97706] hover:bg-[#D97706] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>Bắt đầu kiểm đếm</span>
@@ -468,17 +468,17 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                         type="button"
                         disabled={working}
                         onClick={handleFillSnapshotCounts}
-                        className="px-3 py-1.5 bg-[#F7F7F7] border border-[#E5E5E5] hover:bg-[#E5E5E5]/70 text-[#292929] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 bg-[#F5F5F5] border border-[#E5E5E5] hover:bg-[#E5E5E5]/70 text-[#292929] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         title="Điền toàn bộ cột kiểm đếm bằng số Tồn snapshot để chỉ sửa các dòng có chênh lệch"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-[#27834A]" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#1E6F43]" />
                         <span>Điền khớp tồn</span>
                       </button>
                       <button
                         type="button"
                         disabled={working}
                         onClick={handleSaveCounts}
-                        className="px-3 py-1.5 bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#F5F5F5] text-[#292929] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <Save className="w-3.5 h-3.5" />
                         <span>Lưu số đếm</span>
@@ -506,7 +506,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                             : 'Phê duyệt phiên kiểm kê'
                         }
                         onClick={() => handleStatusAction('APPROVE')}
-                        className="px-3 py-1.5 bg-[#27834A] hover:bg-[#206c3d] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1.5 bg-[#1E6F43] hover:bg-[#175734] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
                         <span>Phê duyệt</span>
@@ -515,7 +515,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                         type="button"
                         disabled={working}
                         onClick={() => setShowRejectBox((v) => !v)}
-                        className="px-3 py-1.5 bg-[#C73535]/10 hover:bg-[#C73535] text-[#C73535] hover:text-[#FFFFFF] border border-[#C73535]/30 rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                        className="px-3 py-1.5 bg-[#B91C1C]/10 hover:bg-[#B91C1C] text-[#B91C1C] hover:text-[#FFFFFF] border border-[#B91C1C]/30 rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                       >
                         <XCircle className="w-3.5 h-3.5" />
                         <span>Từ chối</span>
@@ -528,7 +528,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                       type="button"
                       disabled={working}
                       onClick={() => handleStatusAction('REOPEN')}
-                      className="px-3 py-1.5 bg-[#D69A24] hover:bg-[#b8831b] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-1.5 bg-[#D97706] hover:bg-[#D97706] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Mở lại kiểm đếm</span>
@@ -545,7 +545,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                           : 'Ghi sổ điều chỉnh vào BranchInventory'
                       }
                       onClick={() => handleStatusAction('POST')}
-                      className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#781f2c] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Ghi sổ vào kho</span>
@@ -557,7 +557,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                       type="button"
                       disabled={working}
                       onClick={() => handleStatusAction('CANCEL')}
-                      className="px-2.5 py-1.5 text-xs font-semibold text-[#C73535] hover:underline cursor-pointer"
+                      className="px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] hover:underline cursor-pointer"
                     >
                       Hủy phiên
                     </button>
@@ -566,7 +566,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
               </div>
 
               {showRejectBox && (
-                <div className="p-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                <div className="p-3 bg-[#F5F5F5] border border-[#E5E5E5] rounded flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
                   <input
                     type="text"
                     value={rejectReason}
@@ -578,7 +578,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                     type="button"
                     disabled={working || !rejectReason.trim()}
                     onClick={() => handleStatusAction('REJECT')}
-                    className="h-8 px-3 bg-[#C73535] text-[#FFFFFF] rounded text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    className="h-8 px-3 bg-[#B91C1C] text-[#FFFFFF] rounded text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
                     Xác nhận từ chối
                   </button>
@@ -586,9 +586,9 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
               )}
 
               {/* Items table */}
-              <div className="overflow-x-auto border border-[#E5E5E5] rounded">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-[#F7F7F7] text-[#777777] border-b border-[#E5E5E5]">
+              <div className="overflow-x-auto border border-[#E5E5E5] rounded-lg">
+                <table className="w-full text-left text-xs border-collapse hv-table">
+                  <thead className="hv-table-head hv-table-sticky">
                     <tr>
                       <th className="py-2 px-3">Mã NL</th>
                       <th className="py-2 px-3">Nguyên liệu</th>
@@ -604,7 +604,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                       const actVal = Number(countInputs[it.ingredientId] ?? it.actualQty ?? 0);
                       const diff = Number((actVal - sysQty).toFixed(4));
                       return (
-                        <tr key={it.id} className="hover:bg-[#F7F7F7]">
+                        <tr key={it.id} className="hover:bg-[#F5F5F5]">
                           <td className="py-2 px-3 font-mono">{it.ingredient?.code || '—'}</td>
                           <td className="py-2 px-3 font-medium text-[#292929]">
                             {it.ingredient?.name || it.ingredientId} ({it.unit})
@@ -628,7 +628,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
                           </td>
                           <td
                             className={`py-2 px-3 text-right font-mono font-bold ${
-                              diff > 0 ? 'text-[#27834A]' : diff < 0 ? 'text-[#C73535]' : 'text-[#777777]'
+                              diff > 0 ? 'text-[#1E6F43]' : diff < 0 ? 'text-[#B91C1C]' : 'text-[#777777]'
                             }`}
                           >
                             {diff > 0 ? `+${diff}` : diff} {it.unit}
@@ -648,13 +648,13 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
       {mode === 'single' && (
         <div className="bg-[#FFFFFF] p-4 rounded border border-[#E5E5E5] space-y-4">
           {formError && (
-            <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center gap-2">
+            <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{formError}</span>
             </div>
           )}
           {formSuccess && (
-            <div className="p-3 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded text-xs flex items-center gap-2">
+            <div className="p-3 bg-[#1E6F43]/10 border border-[#1E6F43]/30 text-[#1E6F43] rounded text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{formSuccess}</span>
             </div>
@@ -666,7 +666,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
               <select
                 value={selectedIng?.id || ''}
                 onChange={(e) => setSelectedIngId(e.target.value)}
-                className="w-full h-8 px-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded"
+                className="w-full h-8 px-2 bg-[#F5F5F5] border border-[#E5E5E5] rounded"
               >
                 {ingredients.map((i) => (
                   <option key={i.id} value={i.id}>
@@ -700,7 +700,7 @@ export const StockAuditTab: React.FC<StockAuditTabProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || loading || !canAdjust}
-              className="h-8 px-4 bg-[#8F2635] hover:bg-[#781f2c] text-[#FFFFFF] rounded font-semibold cursor-pointer disabled:opacity-50"
+              className="h-8 px-4 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded font-semibold cursor-pointer disabled:opacity-50"
             >
               {isSubmitting ? 'Đang lưu...' : `Ghi cân chỉnh (${difference >= 0 ? `+${difference}` : difference})`}
             </button>

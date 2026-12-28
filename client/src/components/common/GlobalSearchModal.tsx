@@ -362,7 +362,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({ isOpen, on
               để chọn
             </span>
           </div>
-          <span>Được bảo vệ bởi RBAC Hương Việt</span>
+          <span>Hương Việt – Ẩm thực Tinh hoa</span>
         </div>
       </div>
     </div>

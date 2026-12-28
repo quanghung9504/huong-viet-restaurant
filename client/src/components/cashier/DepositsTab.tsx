@@ -77,7 +77,7 @@ export const DepositsTab: React.FC<DepositsTabProps> = ({
             placeholder="Tìm theo mã hóa đơn, tên bàn..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635]"
           />
         </div>
         <span className="text-xs text-[#777777]">
@@ -86,10 +86,10 @@ export const DepositsTab: React.FC<DepositsTabProps> = ({
       </div>
 
       {/* 3. Bảng đối chiếu tiền cọc */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-2xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-[13px] border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Mã hóa đơn</th>
                 <th className="py-2.5 px-3">Bàn ăn</th>
@@ -112,7 +112,7 @@ export const DepositsTab: React.FC<DepositsTabProps> = ({
                 </tr>
               ) : (
                 filteredInvoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-[#F7F7F7] transition-colors">
+                  <tr key={inv.id} className="hover:bg-[#F5F5F5] transition-colors">
                     <td className="py-2.5 px-3 font-mono font-bold text-[#8F2635]">
                       {inv.invoiceNumber}
                     </td>
@@ -132,7 +132,7 @@ export const DepositsTab: React.FC<DepositsTabProps> = ({
                       {Number(inv.finalAmount || 0).toLocaleString('vi-VN')} đ
                     </td>
                     <td className="py-2.5 px-3 text-center">
-                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30">
                         Đã đối chiếu vào HĐ
                       </span>
                     </td>
@@ -140,7 +140,7 @@ export const DepositsTab: React.FC<DepositsTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onSelectInvoice(inv)}
-                        className="px-2.5 py-1 text-xs border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#8F2635] rounded font-semibold transition-colors cursor-pointer"
+                        className="px-2.5 py-1 text-xs border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#8F2635] rounded font-semibold transition-colors cursor-pointer"
                       >
                         Xem HĐ
                       </button>

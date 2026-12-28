@@ -156,6 +156,35 @@ export class ReservationController {
       next(error);
     }
   }
+
+  async confirmDeposit(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { mode, paymentReference, reason } = req.body || {};
+      const result = await reservationService.confirmDeposit(
+        id,
+        {
+          mode: mode === 'EXCEPTION' ? 'EXCEPTION' : 'PAID',
+          paymentReference,
+          reason,
+        },
+        req.user!
+      );
+      res.json({
+        success: true,
+        message:
+          mode === 'EXCEPTION'
+            ? 'Đã duyệt ngoại lệ không cần cọc trước và xác nhận đặt bàn'
+            : result.alreadyConfirmed
+            ? 'Tiền cọc đặt bàn đã được xác nhận trước đó'
+            : 'Đã xác nhận thanh toán tiền cọc và chuyển đặt bàn sang Đã xác nhận',
+        data: result.reservation,
+        alreadyConfirmed: result.alreadyConfirmed || false,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const reservationController = new ReservationController();

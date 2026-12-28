@@ -4,11 +4,13 @@ import { validateBody } from '../../middleware/validate.js';
 import {
   createReservationSchema,
   updateReservationStatusSchema,
+  confirmReservationDepositSchema,
 } from './reservation.validator.js';
 import {
   authenticate,
   optionalAuthenticate,
   requirePermissions,
+  requireRoles,
 } from '../../middleware/authMiddleware.js';
 import { publicBookingRateLimiter } from '../../middleware/securityMiddleware.js';
 
@@ -65,6 +67,14 @@ router.patch(
   requirePermissions('reservations.update'),
   validateBody(updateReservationStatusSchema),
   reservationController.updateStatus
+);
+
+router.post(
+  '/:id/confirm-deposit',
+  authenticate,
+  requireRoles('SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'CASHIER'),
+  validateBody(confirmReservationDepositSchema),
+  reservationController.confirmDeposit
 );
 
 export const reservationRoutes = router;

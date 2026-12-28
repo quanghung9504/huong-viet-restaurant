@@ -35,10 +35,11 @@ export const MenuManagementPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Filter
+  // Filter & View
   const [search, setSearch] = useState('');
   const [selectedCatId, setSelectedCatId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
   // Modal Create / Edit Item
   const [showItemModal, setShowItemModal] = useState(false);
@@ -435,30 +436,24 @@ export const MenuManagementPage: React.FC = () => {
   const activeLevelConfig = getCategoryLevelConfig(selectedCategoryName);
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] p-4 sm:p-6 space-y-4">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-[#777777]">
-        <Home className="w-3.5 h-3.5" />
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span>Hệ thống quản lý</span>
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span className="text-[#292929] font-medium">Quản lý thực đơn & Định lượng</span>
-      </div>
-
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] space-y-4">
       {/* Header */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] flex items-center gap-2.5">
-            <UtensilsCrossed className="w-6 h-6 text-[#8F2635]" />
+          <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929] flex items-center gap-2.5">
+            <UtensilsCrossed className="w-5 h-5 text-[#8F2635]" />
             Quản lý thực đơn & Định lượng
           </h1>
+          <p className="text-xs text-[#777777] mt-0.5">
+            Quản lý danh mục món ăn, giá bán, trạng thái kinh doanh và công thức định lượng nguyên liệu.
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             onClick={loadData}
             disabled={loading}
-            className="h-10 px-4 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#F7F7F7] flex items-center gap-2 transition-colors"
+            className="btn-rms-secondary h-10 px-4 rounded-md text-sm font-medium flex items-center gap-2"
             title="Làm mới"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -466,7 +461,7 @@ export const MenuManagementPage: React.FC = () => {
           </button>
           <button
             onClick={handleOpenCreateModal}
-            className="h-10 px-4 bg-[#8F2635] text-white rounded text-sm font-medium hover:bg-[#781f2c] flex items-center gap-2 transition-colors"
+            className="btn-rms-primary h-10 px-4 rounded-md text-sm font-medium flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             Thêm món mới
@@ -476,14 +471,40 @@ export const MenuManagementPage: React.FC = () => {
 
       {/* Success Notification */}
       {successMsg && (
-        <div className="p-3.5 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded flex items-center gap-2 text-sm">
+        <div className="p-3.5 bg-[#1E6F43]/10 border border-[#1E6F43]/30 text-[#1E6F43] rounded flex items-center gap-2 text-sm">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
+      {/* Menu Summary Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-[#263B35]/20 border-t-2 border-t-[#263B35] bg-[#263B35]/[0.04] p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Tổng số món</div>
+          <div className="text-[28px] font-bold font-mono text-[#263B35] mt-1 tabular-nums">{items.length}</div>
+        </div>
+        <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-emerald-50/55 p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Đang phục vụ</div>
+          <div className="text-[28px] font-bold font-mono text-emerald-800 mt-1 tabular-nums">
+            {items.filter((i) => i.status === 'AVAILABLE').length}
+          </div>
+        </div>
+        <div className="rounded-xl border border-amber-200 border-t-2 border-t-amber-600 bg-amber-50/60 p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Tạm hết món</div>
+          <div className="text-[28px] font-bold font-mono text-amber-800 mt-1 tabular-nums">
+            {items.filter((i) => i.status === 'OUT_OF_STOCK').length}
+          </div>
+        </div>
+        <div className="rounded-xl border border-stone-200 border-t-2 border-t-stone-500 bg-stone-50/80 p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Ngừng kinh doanh</div>
+          <div className="text-[28px] font-bold font-mono text-stone-700 mt-1 tabular-nums">
+            {items.filter((i) => i.status === 'DISCONTINUED').length}
+          </div>
+        </div>
+      </div>
+
       {/* Filter Bar */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-none">
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
         {/* Search */}
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-[#777777] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -492,7 +513,7 @@ export const MenuManagementPage: React.FC = () => {
             placeholder="Tìm theo mã, tên món ăn..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-10 pl-9 pr-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="w-full h-10 pl-9 pr-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
           />
         </div>
 
@@ -501,7 +522,7 @@ export const MenuManagementPage: React.FC = () => {
           <select
             value={selectedCatId}
             onChange={(e) => setSelectedCatId(e.target.value)}
-            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
           >
             <option value="all">Tất cả danh mục ({items.length})</option>
             {categories.map((c) => (
@@ -515,22 +536,43 @@ export const MenuManagementPage: React.FC = () => {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="AVAILABLE">Đang phục vụ</option>
             <option value="OUT_OF_STOCK">Tạm hết món</option>
             <option value="DISCONTINUED">Ngừng kinh doanh</option>
           </select>
+
+          <div className="inline-flex rounded-md border border-[#E5E5E5] bg-[#F7F7F7] p-0.5 h-10 items-center">
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`h-8 px-3 rounded text-xs font-medium cursor-pointer ${
+                viewMode === 'table' ? 'bg-[#8F2635] text-white' : 'text-[#777777] hover:text-[#292929]'
+              }`}
+            >
+              Dạng bảng
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              className={`h-8 px-3 rounded text-xs font-medium cursor-pointer ${
+                viewMode === 'grid' ? 'bg-[#8F2635] text-white' : 'text-[#777777] hover:text-[#292929]'
+              }`}
+            >
+              Dạng thẻ
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Items Table */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded overflow-hidden shadow-none">
+      {/* Items Table or Grid */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg overflow-hidden shadow-sm">
         {loading ? (
           <div className="p-8 text-center text-sm text-[#777777]">Đang tải danh sách thực đơn...</div>
         ) : error ? (
-          <div className="p-6 text-center text-sm text-[#C73535] flex items-center justify-center gap-1.5">
+          <div className="p-6 text-center text-sm text-[#B91C1C] flex items-center justify-center gap-1.5">
             <AlertCircle className="w-4 h-4" />
             <span>{error}</span>
           </div>
@@ -538,10 +580,90 @@ export const MenuManagementPage: React.FC = () => {
           <div className="p-8 text-center text-sm text-[#777777]">
             Không tìm thấy món ăn nào phù hợp với điều kiện tìm kiếm.
           </div>
+        ) : viewMode === 'grid' ? (
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            {filteredItems.map((item) => {
+              const catLabel =
+                item.category?.name ||
+                categories.find((c) => c.id === item.categoryId)?.name ||
+                '—';
+              return (
+                <div key={item.id} className="card-rms-hover rounded-lg overflow-hidden flex flex-col justify-between">
+                  <div>
+                    <div className="h-36 bg-[#F7F7F7] relative overflow-hidden">
+                      <img
+                        src={item.imageUrl || '/images/dishes/goi-cuon.jpg'}
+                        alt={item.name}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = '/images/dishes/goi-cuon.jpg';
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#292929]/80 text-white text-[11px] font-mono">
+                        {item.code}
+                      </span>
+                    </div>
+                    <div className="p-3.5 space-y-1.5">
+                      <div className="text-xs text-[#777777]">{catLabel}</div>
+                      <h3 className="font-semibold text-sm text-[#292929] line-clamp-1">{item.name}</h3>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="font-mono font-bold text-base text-[#8F2635]">
+                          {Number(item.basePrice).toLocaleString('vi-VN')} đ
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-medium border ${
+                            item.status === 'AVAILABLE'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : item.status === 'OUT_OF_STOCK'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-[#F7F7F7] text-[#777777] border-[#E5E5E5]'
+                          }`}
+                        >
+                          {item.status === 'AVAILABLE'
+                            ? 'Đang phục vụ'
+                            : item.status === 'OUT_OF_STOCK'
+                            ? 'Tạm hết'
+                            : 'Ngừng KD'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="px-3.5 py-2.5 border-t border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenBOMModal(item)}
+                      className="btn-rms-secondary h-8 px-2.5 rounded text-xs font-medium flex items-center gap-1"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Định lượng
+                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditModal(item)}
+                        className="btn-rms-secondary h-8 w-8 flex items-center justify-center rounded"
+                        title="Chỉnh sửa"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(item)}
+                        className="h-8 w-8 flex items-center justify-center bg-white border border-[#E5E5E5] hover:bg-red-50 text-red-700 rounded"
+                        title="Ngừng kinh doanh"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead className="bg-[#F7F7F7] border-b border-[#E5E5E5] text-[#777777] uppercase text-xs font-semibold">
+            <table className="w-full text-left text-sm border-collapse hv-table">
+              <thead className="hv-table-head">
                 <tr>
                   <th className="py-3 px-4">Món Ăn</th>
                   <th className="py-3 px-4">Danh Mục</th>
@@ -601,7 +723,7 @@ export const MenuManagementPage: React.FC = () => {
                           {item.preparationMinutes || 15}p
                         </span>
                         {item.isVegetarian && (
-                          <span className="text-[#27834A] bg-[#27834A]/10 px-1 py-0.2 rounded text-[10px] font-medium flex items-center gap-0.5">
+                          <span className="text-[#1E6F43] bg-[#1E6F43]/10 px-1 py-0.2 rounded text-[10px] font-medium flex items-center gap-0.5">
                             <Leaf className="w-2.5 h-2.5" /> Chay
                           </span>
                         )}
@@ -613,7 +735,7 @@ export const MenuManagementPage: React.FC = () => {
                           const cfg = getCategoryLevelConfig(catName);
                           const shortLabel = cfg.badgeShort[item.spiceLevel] || `Mức ${item.spiceLevel}`;
                           return (
-                            <span className="text-[#C73535] bg-[#C73535]/10 px-1 py-0.2 rounded text-[10px] font-medium flex items-center gap-0.5">
+                            <span className="text-[#B91C1C] bg-[#B91C1C]/10 px-1 py-0.2 rounded text-[10px] font-medium flex items-center gap-0.5">
                               <Flame className="w-2.5 h-2.5" /> {shortLabel}
                             </span>
                           );
@@ -627,9 +749,9 @@ export const MenuManagementPage: React.FC = () => {
                         onClick={() => handleToggleStatus(item)}
                         className={`px-2 py-0.5 rounded text-[10px] font-medium border flex items-center gap-1 transition-colors ${
                           item.status === 'AVAILABLE'
-                            ? 'bg-[#27834A]/10 text-[#27834A] border-[#27834A]/30 hover:bg-[#27834A]/20'
+                            ? 'bg-[#1E6F43]/10 text-[#1E6F43] border-[#1E6F43]/30 hover:bg-[#1E6F43]/20'
                             : item.status === 'OUT_OF_STOCK'
-                            ? 'bg-[#D69A24]/10 text-[#D69A24] border-[#D69A24]/30 hover:bg-[#D69A24]/20'
+                            ? 'bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30 hover:bg-[#D97706]/20'
                             : 'bg-[#F7F7F7] text-[#777777] border-[#E5E5E5]'
                         }`}
                         title="Bấm để chuyển trạng thái"
@@ -668,7 +790,7 @@ export const MenuManagementPage: React.FC = () => {
                         </button>
                         <button
                           onClick={() => handleDeleteItem(item)}
-                          className="h-7 w-7 flex items-center justify-center bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#C73535]/10 text-[#C73535] rounded transition-colors"
+                          className="h-7 w-7 flex items-center justify-center bg-[#FFFFFF] border border-[#E5E5E5] hover:bg-[#B91C1C]/10 text-[#B91C1C] rounded transition-colors"
                           title="Ngừng kinh doanh"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -836,7 +958,7 @@ export const MenuManagementPage: React.FC = () => {
                     type="checkbox"
                     checked={formData.isVegetarian}
                     onChange={(e) => setFormData({ ...formData, isVegetarian: e.target.checked })}
-                    className="rounded text-[#27834A] focus:ring-0"
+                    className="rounded text-[#1E6F43] focus:ring-0"
                   />
                   <span>Món ăn chay</span>
                 </label>
@@ -861,7 +983,7 @@ export const MenuManagementPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c]"
+                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#70202D]"
                 >
                   {editingItem ? 'Lưu thay đổi' : 'Thêm món'}
                 </button>
@@ -928,7 +1050,7 @@ export const MenuManagementPage: React.FC = () => {
                           <td className="py-2 px-3 text-center">
                             <button
                               onClick={() => handleRemoveRecipeIngredient(r.ingredientId)}
-                              className="p-1 text-[#C73535] hover:bg-[#C73535]/10 rounded"
+                              className="p-1 text-[#B91C1C] hover:bg-[#B91C1C]/10 rounded"
                               title="Xóa nguyên liệu"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -979,7 +1101,7 @@ export const MenuManagementPage: React.FC = () => {
               </div>
               <button
                 type="submit"
-                className="w-full h-8 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c] flex items-center justify-center gap-1.5 transition-colors"
+                className="w-full h-8 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#70202D] flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Lưu định lượng

@@ -3,9 +3,9 @@
  * Đảm bảo mọi tab trình duyệt đều có định danh rõ ràng theo chuẩn: <Tên Trang> | Restaurant System
  */
 
-export const SYSTEM_NAME = 'Restaurant Management System';
+export const SYSTEM_NAME = 'Hương Việt – Ẩm thực Tinh hoa';
 export const SYSTEM_NAME_VI = 'Hệ thống quản lý nhà hàng và đặt bàn trực tuyến';
-export const SYSTEM_SHORT_NAME = 'Restaurant System';
+export const SYSTEM_SHORT_NAME = 'Hương Việt';
 
 export interface RouteMeta {
   title: string;
@@ -58,8 +58,20 @@ export const ROUTE_TITLE_MAP: Record<string, RouteMeta> = {
     description: 'Dashboard quản lý nhà hàng và theo dõi vận hành chi nhánh.',
   },
   '/admin/forecast': {
-    title: `Dự báo & Phân tích AI | ${SYSTEM_SHORT_NAME}`,
-    description: 'Module AI dự báo doanh thu và phân tích nhu cầu nguyên liệu theo chuỗi thời gian Holt-Winters.',
+    title: `Dự báo & Phân tích thông minh | ${SYSTEM_SHORT_NAME}`,
+    description: 'Dự báo doanh thu, lượng khách và nhu cầu nguyên liệu cho các chi nhánh.',
+  },
+  '/operations': {
+    title: `Dashboard vận hành tổng hợp | ${SYSTEM_SHORT_NAME}`,
+    description: 'Tổng quan vận hành nhà hàng realtime: doanh thu, bếp, sơ đồ bàn, thanh toán và kho.',
+  },
+  '/audit-logs': {
+    title: `Nhật ký hoạt động | ${SYSTEM_SHORT_NAME}`,
+    description: 'Theo dõi lịch sử thao tác hệ thống và kiểm toán dữ liệu theo chi nhánh.',
+  },
+  '/notifications': {
+    title: `Trung tâm thông báo | ${SYSTEM_SHORT_NAME}`,
+    description: 'Danh sách thông báo realtime theo vai trò và chi nhánh.',
   },
   '/reception': {
     title: `Lễ tân | ${SYSTEM_SHORT_NAME}`,
@@ -87,7 +99,7 @@ export const ROUTE_TITLE_MAP: Record<string, RouteMeta> = {
   },
   '/forbidden': {
     title: `Không có quyền truy cập | ${SYSTEM_SHORT_NAME}`,
-    description: 'Bạn không có đủ quyền hạn RBAC để truy cập vào tài nguyên này.',
+    description: 'Tài khoản của bạn không có quyền truy cập chức năng này.',
   },
   // Các trang quản lý chuyên biệt theo yêu cầu
   '/admin/menu': {

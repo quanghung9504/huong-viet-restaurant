@@ -125,7 +125,7 @@ export const VNPayReturnPage: React.FC = () => {
   const activeConfig = status !== 'LOADING' ? statusConfig[status] : null;
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F7F7F7] flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F5F5F5] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-lg bg-[#FFFFFF] border border-[#E5E5E5] rounded-xl shadow-sm p-6 sm:p-8">
         {status === 'LOADING' ? (
           <div className="flex flex-col items-center py-8 gap-4">
@@ -168,7 +168,7 @@ export const VNPayReturnPage: React.FC = () => {
                   type="button"
                   onClick={checkResult}
                   disabled={isRefreshing}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] text-[#292929] text-sm font-medium hover:bg-[#F7F7F7] disabled:opacity-60 transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] text-[#292929] text-sm font-medium hover:bg-[#F5F5F5] disabled:opacity-60 transition-colors"
                 >
                   <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                   Kiểm tra lại

@@ -65,7 +65,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
       {/* 1. Header Banner */}
       <div className="bg-[#FFFFFF] p-4 rounded border border-[#E5E5E5] shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <AlertTriangle className="w-5 h-5 text-[#C73535]" />
+          <AlertTriangle className="w-5 h-5 text-[#B91C1C]" />
           <div>
             <h3 className="text-sm font-bold text-[#292929]">Trung tâm cảnh báo tồn kho nguyên liệu</h3>
             <p className="text-xs text-[#777777]">
@@ -80,7 +80,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
             className={`py-1 px-2.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
               filterType === 'ALL'
                 ? 'bg-[#8F2635] text-[#FFFFFF] border-[#8F2635]'
-                : 'bg-[#F7F7F7] text-[#292929] border-[#E5E5E5] hover:bg-[#E5E5E5]'
+                : 'bg-[#F5F5F5] text-[#292929] border-[#E5E5E5] hover:bg-[#E5E5E5]'
             }`}
           >
             Tất cả ({new Set([...outOfStock, ...lowStock, ...expiryAlerts].map((x) => x.id)).size})
@@ -89,8 +89,8 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
             onClick={() => setFilterType('OUT')}
             className={`py-1 px-2.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
               filterType === 'OUT'
-                ? 'bg-[#C73535] text-[#FFFFFF] border-[#C73535]'
-                : 'bg-[#F7F7F7] text-[#C73535] border-[#E5E5E5] hover:bg-[#E5E5E5]'
+                ? 'bg-[#B91C1C] text-[#FFFFFF] border-[#B91C1C]'
+                : 'bg-[#F5F5F5] text-[#B91C1C] border-[#E5E5E5] hover:bg-[#E5E5E5]'
             }`}
           >
             Hết hàng ({outOfStock.length})
@@ -99,8 +99,8 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
             onClick={() => setFilterType('LOW')}
             className={`py-1 px-2.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
               filterType === 'LOW'
-                ? 'bg-[#D69A24] text-[#FFFFFF] border-[#D69A24]'
-                : 'bg-[#F7F7F7] text-[#D69A24] border-[#E5E5E5] hover:bg-[#E5E5E5]'
+                ? 'bg-[#D97706] text-[#FFFFFF] border-[#D97706]'
+                : 'bg-[#F5F5F5] text-[#D97706] border-[#E5E5E5] hover:bg-[#E5E5E5]'
             }`}
           >
             Sắp hết ({lowStock.length})
@@ -110,7 +110,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
             className={`py-1 px-2.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
               filterType === 'EXPIRY'
                 ? 'bg-[#8F2635] text-[#FFFFFF] border-[#8F2635]'
-                : 'bg-[#F7F7F7] text-[#C73535] border-[#E5E5E5] hover:bg-[#E5E5E5]'
+                : 'bg-[#F5F5F5] text-[#B91C1C] border-[#E5E5E5] hover:bg-[#E5E5E5]'
             }`}
           >
             Hạn sử dụng ({expiryAlerts.length})
@@ -119,10 +119,10 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
       </div>
 
       {/* 2. Critical Alert Table */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-[13px] border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Mã NL</th>
                 <th className="py-2.5 px-3">Tên nguyên liệu</th>
@@ -139,7 +139,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
               {displayedList.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-[#777777]">
-                    <CheckCircle2 className="w-8 h-8 text-[#27834A] mx-auto mb-2" />
+                    <CheckCircle2 className="w-8 h-8 text-[#1E6F43] mx-auto mb-2" />
                     <p className="font-medium text-[#292929]">Kho hàng đang trong trạng thái hoàn toàn an toàn!</p>
                     <p className="text-xs mt-1">Không có nguyên liệu nào bị hết hàng hoặc chạm ngưỡng tối thiểu theo bộ lọc hiện tại.</p>
                   </td>
@@ -152,7 +152,7 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
                   const deficit = Math.max(0, min - stock);
 
                   return (
-                    <tr key={ing.id} className="hover:bg-[#F7F7F7] transition-colors">
+                    <tr key={ing.id} className="hover:bg-[#F5F5F5] transition-colors">
                       <td className="py-2.5 px-3 font-mono font-bold text-[#8F2635]">
                         {ing.code}
                       </td>
@@ -163,14 +163,14 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
                         {ing.unit}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold">
-                        <span className={isZero ? 'text-[#C73535]' : 'text-[#D69A24]'}>
+                        <span className={isZero ? 'text-[#B91C1C]' : 'text-[#D97706]'}>
                           {stock.toLocaleString('vi-VN')}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono text-[#777777]">
                         {min.toLocaleString('vi-VN')}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#C73535]">
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#B91C1C]">
                         -{deficit.toLocaleString('vi-VN')} {ing.unit}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-[#777777]">
@@ -182,21 +182,21 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
                       <td className="py-2.5 px-3 text-center">
                         <div className="flex flex-col items-center gap-1">
                           {isZero ? (
-                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
                               Cấp bách (Tồn 0)
                             </span>
                           ) : stock <= min ? (
-                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
                               Cần nhập thêm
                             </span>
                           ) : null}
                           {ing.expiryStatus === 'EXPIRED' && (
-                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
                               Đã hết hạn
                             </span>
                           )}
                           {ing.expiryStatus === 'NEAR_EXPIRY' && (
-                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
                               Sắp hết hạn
                             </span>
                           )}
@@ -206,14 +206,14 @@ export const StockAlertsTab: React.FC<StockAlertsTabProps> = ({
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => onSelectIngredient(ing)}
-                            className="py-1 px-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-semibold shadow-2xs inline-flex items-center gap-1 cursor-pointer"
+                            className="py-1 px-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded text-xs font-semibold shadow-2xs inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Eye className="w-3 h-3" />
                             <span>Chi tiết</span>
                           </button>
                           <button
                             onClick={() => onOpenImportModal(ing)}
-                            className="py-1 px-2.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs inline-flex items-center gap-1 cursor-pointer"
+                            className="py-1 px-2.5 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Plus className="w-3 h-3" />
                             <span>Nhập ngay</span>

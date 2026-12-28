@@ -134,7 +134,7 @@ export const RecipeBOMTab: React.FC<RecipeBOMTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Column: Menu Items Selector */}
         <div className="lg:col-span-5 bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs overflow-hidden flex flex-col max-h-[700px]">
-          <div className="p-3 border-b border-[#E5E5E5] bg-[#F7F7F7]">
+          <div className="p-3 border-b border-[#E5E5E5] bg-[#F5F5F5]">
             <div className="relative">
               <Search className="w-4 h-4 text-[#777777] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -166,7 +166,7 @@ export const RecipeBOMTab: React.FC<RecipeBOMTabProps> = ({
                     className={`p-3 transition-colors cursor-pointer flex items-center justify-between text-xs ${
                       isSelected
                         ? 'bg-[#8F2635]/10 border-l-4 border-l-[#8F2635]'
-                        : 'hover:bg-[#F7F7F7]'
+                        : 'hover:bg-[#F5F5F5]'
                     }`}
                   >
                     <div className="min-w-0 flex-1 pr-2">
@@ -206,15 +206,15 @@ export const RecipeBOMTab: React.FC<RecipeBOMTabProps> = ({
                 </div>
 
                 {/* Estimate Portions Badge */}
-                <div className="p-2.5 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-right shrink-0">
+                <div className="p-2.5 bg-[#F5F5F5] rounded border border-[#E5E5E5] text-right shrink-0">
                   <span className="text-[11px] text-[#777777] block">Tồn kho hiện nấu được</span>
                   <span
                     className={`font-mono font-bold text-base ${
                       maxPortions === 0
-                        ? 'text-[#C73535]'
+                        ? 'text-[#B91C1C]'
                         : maxPortions <= 5
-                        ? 'text-[#D69A24]'
-                        : 'text-[#27834A]'
+                        ? 'text-[#D97706]'
+                        : 'text-[#1E6F43]'
                     }`}
                   >
                     {maxPortions} suất món
@@ -223,9 +223,9 @@ export const RecipeBOMTab: React.FC<RecipeBOMTabProps> = ({
               </div>
 
               {/* BOM Table */}
-              <div className="border border-[#E5E5E5] rounded overflow-hidden">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+              <div className="border border-[#E5E5E5] rounded-xl overflow-hidden">
+                <table className="w-full text-left text-xs border-collapse hv-table">
+                  <thead className="hv-table-head">
                     <tr>
                       <th className="py-2.5 px-3">Mã NL</th>
                       <th className="py-2.5 px-3">Tên nguyên liệu</th>
@@ -256,7 +256,7 @@ export const RecipeBOMTab: React.FC<RecipeBOMTabProps> = ({
                         const isEnough = currentStock >= needed;
 
                         return (
-                          <tr key={recipe.id} className="hover:bg-[#F7F7F7]">
+                          <tr key={recipe.id} className="hover:bg-[#F5F5F5]">
                             <td className="py-2.5 px-3 font-mono font-medium text-[#8F2635]">
                               {recipe.ingredientCode || ing?.code || 'ING-XXX'}
                             </td>
@@ -274,11 +274,11 @@ export const RecipeBOMTab: React.FC<RecipeBOMTabProps> = ({
                             </td>
                             <td className="py-2.5 px-3 text-center">
                               {isEnough ? (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
+                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30">
                                   Đủ nấu
                                 </span>
                               ) : (
-                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                                <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
                                   Thiếu hàng
                                 </span>
                               )}

@@ -16,6 +16,7 @@ import {
   XCircle,
   Home,
   ChevronRight,
+  X,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
@@ -235,17 +236,17 @@ export const CashierPage: React.FC = () => {
     });
   }, [tables]);
 
-  // Danh sách các tab nghiệp vụ của Simple Business UI
+  // Danh sách các tab nghiệp vụ Thu ngân & Hóa đơn
   const tabs = [
     { key: 'overview', label: 'Tổng quan ca', icon: DollarSign },
-    { key: 'invoices', label: 'Danh sách hóa đơn', icon: Receipt },
     {
       key: 'requests',
       label: 'Yêu cầu thanh toán',
       icon: Clock,
       badge: pendingPaymentTables.length > 0 ? pendingPaymentTables.length : undefined,
-      badgeColor: 'bg-[#D69A24] text-[#FFFFFF]',
+      badgeColor: 'bg-[#D97706] text-[#FFFFFF]',
     },
+    { key: 'invoices', label: 'Danh sách hóa đơn', icon: Receipt },
     { key: 'deposits', label: 'Tiền đặt cọc', icon: CalendarCheck },
     { key: 'refunds', label: 'Lịch sử hoàn tiền', icon: RotateCcw },
     { key: 'transactions', label: 'Nhật ký giao dịch', icon: CreditCard },
@@ -262,14 +263,14 @@ export const CashierPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] p-4 sm:p-6 space-y-4 font-sans text-[#292929]">
+    <div className="min-h-screen bg-[#F7F7F7] p-3 sm:p-5 space-y-4 font-sans text-[#292929]">
       {/* Toast Notification */}
       {toastMsg && (
         <div
           className={`fixed top-4 right-4 z-50 p-3.5 rounded border shadow-md text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2 ${
             toastMsg.type === 'success'
-              ? 'bg-[#27834A]/10 border-[#27834A]/30 text-[#27834A]'
-              : 'bg-[#C73535]/10 border-[#C73535]/30 text-[#C73535]'
+              ? 'bg-[#1E6F43]/10 border-[#1E6F43]/30 text-[#1E6F43]'
+              : 'bg-[#B91C1C]/10 border-[#B91C1C]/30 text-[#B91C1C]'
           }`}
         >
           {toastMsg.type === 'success' ? (
@@ -283,15 +284,15 @@ export const CashierPage: React.FC = () => {
 
       {/* Realtime Alert Banner */}
       {notificationAlert && (
-        <div className="p-3 bg-[#D69A24]/10 border border-[#D69A24]/30 rounded text-xs text-[#292929] flex items-center justify-between shadow-2xs">
+        <div className="p-3 bg-[#D97706]/10 border border-[#D97706]/30 rounded text-xs text-[#292929] flex items-center justify-between shadow-2xs">
           <div className="flex items-center gap-2">
-            <BellRing className="w-4 h-4 text-[#D69A24] flex-shrink-0" />
+            <BellRing className="w-4 h-4 text-[#D97706] flex-shrink-0" />
             <span className="font-semibold">{notificationAlert}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setActiveTab('requests')}
-              className="text-xs font-semibold text-[#8F2635] underline hover:text-[#78202C] cursor-pointer"
+              className="text-xs font-semibold text-[#8F2635] underline hover:text-[#70202D] cursor-pointer"
             >
               Xem ngay
             </button>
@@ -314,12 +315,18 @@ export const CashierPage: React.FC = () => {
       </div>
 
       {/* 2. Page Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FFFFFF] p-5 rounded border border-[#E5E5E5] shadow-xs">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] tracking-tight">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#FFFFFF] p-5 rounded-lg border border-[#E5E5E5] shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[#8F2635]/10 text-[#8F2635] flex items-center justify-center shrink-0">
+            <Receipt className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929] tracking-tight">
               Thu ngân & Hóa đơn
             </h1>
+            <p className="text-xs text-[#777777] mt-0.5">
+              Theo dõi doanh thu ca, xử lý yêu cầu tính tiền tại bàn, đối soát giao dịch và hoàn tiền hóa đơn.
+            </p>
           </div>
         </div>
 
@@ -327,7 +334,7 @@ export const CashierPage: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setQuickSelectOpen(true)}
-            className="h-10 px-4 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+            className="btn-rms-primary h-10 px-5 rounded-md text-sm font-semibold flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Tính tiền tại bàn</span>
@@ -336,7 +343,7 @@ export const CashierPage: React.FC = () => {
           <button
             onClick={loadData}
             disabled={loading}
-            className="h-10 w-10 flex items-center justify-center border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded transition-colors cursor-pointer"
+            className="btn-rms-secondary h-10 w-10 flex items-center justify-center rounded-md cursor-pointer"
             title="Đồng bộ lại dữ liệu"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -346,7 +353,7 @@ export const CashierPage: React.FC = () => {
 
       {/* Error state alert if API fails */}
       {errorMsg && (
-        <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center justify-between">
+        <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
             <span>{errorMsg}</span>
@@ -361,7 +368,7 @@ export const CashierPage: React.FC = () => {
       )}
 
       {/* 3. Sub-Navigation Tabs */}
-      <div className="border-b border-[#E5E5E5] overflow-x-auto flex items-center gap-1 bg-[#FFFFFF] px-2 rounded-t">
+      <div className="hv-tab-bar w-full">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -370,18 +377,18 @@ export const CashierPage: React.FC = () => {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`py-3 px-4 text-sm font-semibold border-b-2 flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
-                isActive
-                  ? 'border-[#8F2635] text-[#8F2635] bg-[#8F2635]/5'
-                  : 'border-transparent text-[#777777] hover:text-[#292929] hover:bg-[#F7F7F7]'
+              className={`hv-tab-btn whitespace-nowrap cursor-pointer ${
+                isActive ? 'hv-tab-active-brand' : ''
               }`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-[#8F2635]' : 'text-[#777777]'}`} />
+              <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-[#6B7280]'}`} />
               <span>{tab.label}</span>
               {typeof tab.badge === 'number' && (
                 <span
-                  className={`text-xs px-2 py-0.5 rounded font-mono font-bold ${
-                    tab.badgeColor || (isActive ? 'bg-[#8F2635] text-[#FFFFFF]' : 'bg-[#E5E5E5] text-[#777777]')
+                  className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : tab.badgeColor || 'bg-white text-[#263238] border border-[#E5E7EB]'
                   }`}
                 >
                   {tab.badge}
@@ -558,22 +565,23 @@ export const CashierPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
           <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-lg w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
-              <span className="font-bold text-base text-[#C73535] flex items-center gap-2">
+              <span className="font-bold text-base text-[#B91C1C] flex items-center gap-2">
                 <RotateCcw className="w-5 h-5" />
                 Xác Nhận Hoàn Tiền {refundTargetInvoice.invoiceNumber}
               </span>
               <button
                 type="button"
                 onClick={() => setRefundTargetInvoice(null)}
-                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer text-base"
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer rounded"
+                aria-label="Đóng"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-3.5 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-sm space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-[#777777]">Số tiền hoàn:</span>
-                <span className="font-mono font-bold text-[#C73535]">
+                <span className="font-mono font-bold text-[#B91C1C]">
                   {Number(refundTargetInvoice.finalAmount || 0).toLocaleString('vi-VN')} đ
                 </span>
               </div>
@@ -591,11 +599,11 @@ export const CashierPage: React.FC = () => {
                 value={refundReasonInput}
                 onChange={(e) => setRefundReasonInput(e.target.value)}
                 placeholder="Nhập lý do chi tiết..."
-                className="w-full p-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm focus:outline-none focus:border-[#C73535]"
+                className="w-full p-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm focus:outline-none focus:border-[#B91C1C]"
               />
             </div>
             {refundError && (
-              <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-sm">
+              <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-sm">
                 {refundError}
               </div>
             )}
@@ -612,7 +620,7 @@ export const CashierPage: React.FC = () => {
                 type="button"
                 disabled={refundSubmitting || !refundReasonInput.trim()}
                 onClick={handleConfirmRefund}
-                className="h-10 px-4 bg-[#C73535] hover:bg-[#a82a2a] text-[#FFFFFF] rounded text-sm font-semibold cursor-pointer disabled:opacity-50"
+                className="h-10 px-4 bg-[#B91C1C] hover:bg-[#a82a2a] text-[#FFFFFF] rounded text-sm font-semibold cursor-pointer disabled:opacity-50"
               >
                 {refundSubmitting ? 'Đang xử lý...' : 'Xác nhận hoàn tiền'}
               </button>
@@ -634,9 +642,10 @@ export const CashierPage: React.FC = () => {
                 type="button"
                 disabled={reconcileSubmitting}
                 onClick={() => setReconcileTarget(null)}
-                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer text-base"
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer rounded"
+                aria-label="Đóng"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-3.5 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-sm space-y-1.5">
@@ -660,7 +669,7 @@ export const CashierPage: React.FC = () => {
               )}
             </div>
             {reconcileError && (
-              <div className="p-2 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs">
+              <div className="p-2 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs">
                 {reconcileError}
               </div>
             )}
@@ -677,7 +686,7 @@ export const CashierPage: React.FC = () => {
                 type="button"
                 disabled={reconcileSubmitting}
                 onClick={handleConfirmReconcile}
-                className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 {reconcileSubmitting ? 'Đang đối soát...' : 'Xác nhận đối soát'}
               </button>
@@ -705,9 +714,10 @@ export const CashierPage: React.FC = () => {
               </span>
               <button
                 onClick={() => setQuickSelectOpen(false)}
-                className="text-[#777777] hover:text-[#292929] cursor-pointer"
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer rounded"
+                aria-label="Đóng"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 

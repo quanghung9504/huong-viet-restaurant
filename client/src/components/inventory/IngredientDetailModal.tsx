@@ -108,7 +108,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] w-full max-w-3xl max-h-[90vh] flex flex-col shadow-lg overflow-hidden animate-in fade-in">
         {/* Header */}
-        <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F7F7F7]">
+        <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F5F5F5]">
           <div className="flex items-center gap-2.5">
             <Boxes className="w-5 h-5 text-[#8F2635]" />
             <div>
@@ -175,8 +175,8 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                 <div
                   className={`p-3 rounded border text-xs flex items-start gap-2.5 ${
                     isZero
-                      ? 'bg-[#C73535]/10 text-[#C73535] border-[#C73535]/30'
-                      : 'bg-[#D69A24]/10 text-[#D69A24] border-[#D69A24]/30'
+                      ? 'bg-[#B91C1C]/10 text-[#B91C1C] border-[#B91C1C]/30'
+                      : 'bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30'
                   }`}
                 >
                   <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
@@ -191,25 +191,25 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
 
               {/* Grid Specifications */}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5]">
                   <span className="text-xs text-[#777777] block">Tồn kho hiện tại</span>
                   <span
                     className={`text-xl font-bold font-mono mt-1 block ${
-                      isZero ? 'text-[#C73535]' : isLow ? 'text-[#D69A24]' : 'text-[#292929]'
+                      isZero ? 'text-[#B91C1C]' : isLow ? 'text-[#D97706]' : 'text-[#292929]'
                     }`}
                   >
                     {stock.toLocaleString('vi-VN')} {ingredient.unit}
                   </span>
                 </div>
 
-                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5]">
                   <span className="text-xs text-[#777777] block">Ngưỡng báo động (Min)</span>
                   <span className="text-xl font-bold font-mono text-[#292929] mt-1 block">
                     {min.toLocaleString('vi-VN')} {ingredient.unit}
                   </span>
                 </div>
 
-                <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5]">
                   <span className="text-xs text-[#777777] block">Đơn giá vốn ghi nhận</span>
                   <span className="text-xl font-bold font-mono text-[#292929] mt-1 block">
                     {Number(ingredient.costPrice || 0).toLocaleString('vi-VN')}đ
@@ -218,7 +218,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
               </div>
 
               {/* Enterprise Rule Notice */}
-              <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-xs text-[#777777] space-y-1">
+              <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] text-xs text-[#777777] space-y-1">
                 <div className="font-semibold text-[#292929] flex items-center gap-1.5">
                   <FileText className="w-3.5 h-3.5 text-[#8F2635]" />
                   <span>Quy định bảo toàn dữ liệu kho:</span>
@@ -236,7 +236,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                     onClose();
                     onOpenExportModal(ingredient);
                   }}
-                  className="px-3 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-medium cursor-pointer"
+                  className="px-3 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded text-xs font-medium cursor-pointer"
                 >
                   Tạo phiếu xuất kho
                 </button>
@@ -246,7 +246,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                     onClose();
                     onOpenImportModal(ingredient);
                   }}
-                  className="px-3.5 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1"
+                  className="px-3.5 py-1.5 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1"
                 >
                   <ArrowDownRight className="w-3.5 h-3.5" />
                   <span>Lập phiếu nhập bổ sung</span>
@@ -268,7 +268,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border border-[#E5E5E5] rounded">
-                    <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+                    <thead className="bg-[#F5F5F5] text-[#777777] font-semibold border-b border-[#E5E5E5]">
                       <tr>
                         <th className="py-2 px-3">Thời gian</th>
                         <th className="py-2 px-3">Loại GD</th>
@@ -284,7 +284,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                         const isAdjustment = m.type === 'ADJUSTMENT';
 
                         return (
-                          <tr key={m.id} className="hover:bg-[#F7F7F7]">
+                          <tr key={m.id} className="hover:bg-[#F5F5F5]">
                             <td className="py-2 px-3 text-[#777777]">
                               {new Date(m.createdAt).toLocaleString('vi-VN')}
                             </td>
@@ -292,11 +292,11 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                               <span
                                 className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-semibold border ${
                                   isImport
-                                    ? 'bg-[#27834A]/10 text-[#27834A] border-[#27834A]/30'
+                                    ? 'bg-[#1E6F43]/10 text-[#1E6F43] border-[#1E6F43]/30'
                                     : isSpoilage
-                                    ? 'bg-[#C73535]/10 text-[#C73535] border-[#C73535]/30'
+                                    ? 'bg-[#B91C1C]/10 text-[#B91C1C] border-[#B91C1C]/30'
                                     : isAdjustment
-                                    ? 'bg-[#D69A24]/10 text-[#D69A24] border-[#D69A24]/30'
+                                    ? 'bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30'
                                     : 'bg-[#777777]/10 text-[#777777] border-[#777777]/30'
                                 }`}
                               >
@@ -310,7 +310,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                               </span>
                             </td>
                             <td className="py-2 px-3 text-right font-mono font-bold">
-                              <span className={Number(m.quantity) > 0 ? 'text-[#27834A]' : 'text-[#C73535]'}>
+                              <span className={Number(m.quantity) > 0 ? 'text-[#1E6F43]' : 'text-[#B91C1C]'}>
                                 {Number(m.quantity) > 0 ? `+${Number(m.quantity)}` : `${Number(m.quantity)}`} {ingredient.unit}
                               </span>
                             </td>
@@ -341,13 +341,13 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                   Đang tải công thức món ăn...
                 </div>
               ) : usedInMenuItems.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[#777777] bg-[#F7F7F7] rounded border border-[#E5E5E5]">
+                <div className="p-6 text-center text-xs text-[#777777] bg-[#F5F5F5] rounded border border-[#E5E5E5]">
                   Chưa có món ăn nào trong thực đơn liên kết trực tiếp với nguyên liệu này.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border border-[#E5E5E5] rounded">
-                    <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+                    <thead className="bg-[#F5F5F5] text-[#777777] font-semibold border-b border-[#E5E5E5]">
                       <tr>
                         <th className="py-2 px-3">Mã món</th>
                         <th className="py-2 px-3">Tên món ăn</th>
@@ -359,7 +359,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                       {usedInMenuItems.map((item) => {
                         const canCook = item.quantityNeeded > 0 ? Math.floor(stock / item.quantityNeeded) : 0;
                         return (
-                          <tr key={item.id} className="hover:bg-[#F7F7F7]">
+                          <tr key={item.id} className="hover:bg-[#F5F5F5]">
                             <td className="py-2 px-3 font-mono font-medium text-[#8F2635]">
                               {item.code}
                             </td>
@@ -370,7 +370,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                               {item.quantityNeeded} {item.unit}
                             </td>
                             <td className="py-2 px-3 text-right font-mono">
-                              <span className={canCook <= 5 ? 'text-[#D69A24] font-bold' : 'text-[#27834A] font-bold'}>
+                              <span className={canCook <= 5 ? 'text-[#D97706] font-bold' : 'text-[#1E6F43] font-bold'}>
                                 ~{canCook} suất
                               </span>
                             </td>

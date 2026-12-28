@@ -85,7 +85,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full pl-9 pr-3 py-1.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
+              className="w-full pl-9 pr-3 py-1.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
             />
           </div>
         </div>
@@ -102,7 +102,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
               setTypeFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="py-1 px-2.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="py-1 px-2.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Tất cả ({movements.length})</option>
             <option value="IMPORT">Nhập kho</option>
@@ -118,7 +118,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
               setSelectedIngFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="py-1 px-2.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] max-w-[180px] truncate cursor-pointer"
+            className="py-1 px-2.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] max-w-[180px] truncate cursor-pointer"
           >
             <option value="ALL">Lọc theo nguyên liệu</option>
             {ingredients.map((ing) => (
@@ -131,7 +131,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
           {/* Refresh button */}
           <button
             onClick={onRefresh}
-            className="p-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded transition-colors cursor-pointer"
+            className="p-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded transition-colors cursor-pointer"
             title="Làm mới sổ thẻ kho"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -140,10 +140,10 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
       </div>
 
       {/* 2. Movements Table */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-[13px] border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Thời gian ghi sổ</th>
                 <th className="py-2.5 px-3">Mã NL</th>
@@ -182,7 +182,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
                   const isAdjustment = mov.type === 'ADJUSTMENT';
 
                   return (
-                    <tr key={mov.id} className="hover:bg-[#F7F7F7] transition-colors">
+                    <tr key={mov.id} className="hover:bg-[#F5F5F5] transition-colors">
                       <td className="py-2.5 px-3 text-xs text-[#777777]">
                         {new Date(mov.createdAt).toLocaleString('vi-VN')}
                       </td>
@@ -196,11 +196,11 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
                         <span
                           className={`inline-block px-1.5 py-0.2 rounded text-[10px] font-semibold border ${
                             isImport
-                              ? 'bg-[#27834A]/10 text-[#27834A] border-[#27834A]/30'
+                              ? 'bg-[#1E6F43]/10 text-[#1E6F43] border-[#1E6F43]/30'
                               : isSpoilage
-                              ? 'bg-[#C73535]/10 text-[#C73535] border-[#C73535]/30'
+                              ? 'bg-[#B91C1C]/10 text-[#B91C1C] border-[#B91C1C]/30'
                               : isAdjustment
-                              ? 'bg-[#D69A24]/10 text-[#D69A24] border-[#D69A24]/30'
+                              ? 'bg-[#D97706]/10 text-[#D97706] border-[#D97706]/30'
                               : 'bg-[#777777]/10 text-[#777777] border-[#777777]/30'
                           }`}
                         >
@@ -214,7 +214,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold">
-                        <span className={qty > 0 ? 'text-[#27834A]' : 'text-[#C73535]'}>
+                        <span className={qty > 0 ? 'text-[#1E6F43]' : 'text-[#B91C1C]'}>
                           {qty > 0 ? `+${qty}` : `${qty}`} {mov.ingredient?.unit}
                         </span>
                       </td>
@@ -253,7 +253,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
             <button
               onClick={() => handlePageChange(currentPage - 1)}
               disabled={currentPage <= 1}
-              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F7F7F7] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
+              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F5F5F5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
               title="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -266,7 +266,7 @@ export const InventoryMovementsTab: React.FC<InventoryMovementsTabProps> = ({
             <button
               onClick={() => handlePageChange(currentPage + 1)}
               disabled={currentPage >= totalPages}
-              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F7F7F7] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
+              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F5F5F5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
               title="Trang sau"
             >
               <ChevronRight className="w-4 h-4" />

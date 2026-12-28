@@ -153,12 +153,12 @@ export const AIForecastPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#F7F7F7] flex items-center justify-center p-6">
         <div className="max-w-sm w-full bg-[#FFFFFF] border border-[#E5E5E5] rounded p-6 text-center space-y-3">
-          <div className="text-sm font-semibold text-[#C73535]">Có lỗi xảy ra</div>
+          <div className="text-sm font-semibold text-[#B91C1C]">Có lỗi xảy ra</div>
           <p className="text-[13px] text-[#777777]">{error}</p>
           <button
             type="button"
             onClick={() => loadForecast(horizonDays, selectedBranchId, true)}
-            className="px-4 py-1.5 bg-[#8F2635] hover:bg-[#781f2c] text-[#FFFFFF] rounded text-[13px] font-medium cursor-pointer"
+            className="px-4 py-1.5 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-[13px] font-medium cursor-pointer"
           >
             Thử lại
           </button>
@@ -188,28 +188,26 @@ export const AIForecastPage: React.FC = () => {
     : user?.branch?.name || user?.branchId || 'Chi nhánh hiện tại';
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] p-4 sm:p-6 space-y-4 text-[13px]">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-[#777777]">
-        <Home className="w-3.5 h-3.5" />
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span>Quản lý</span>
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span className="text-[#292929] font-medium">
-          {canViewRevenue ? 'Dự báo' : 'Dự báo nguyên liệu'}
-        </span>
-      </div>
-
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] space-y-4 text-sm">
       {/* Header & Filters */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-none">
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm">
         <div className="flex items-center gap-3 flex-wrap">
-          <h1 className="text-2xl font-bold text-[#292929] flex items-center gap-2">
-            <TrendingUp className="w-6 h-6 text-[#8F2635]" />
-            {canViewRevenue ? 'Dự báo' : 'Dự báo nguyên liệu'}
-          </h1>
-          <span className="text-xs px-2.5 py-1 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#555555] font-medium">
-            {activeBranchName}
-          </span>
+          <div className="w-10 h-10 rounded-lg bg-[#8F2635]/10 text-[#8F2635] flex items-center justify-center shrink-0">
+            <TrendingUp className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929]">
+                {canViewRevenue ? 'Dự báo Doanh thu, Khách hàng & Kho' : 'Dự báo nhu cầu nguyên liệu'}
+              </h1>
+              <span className="text-xs px-2.5 py-0.5 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929] font-medium">
+                {activeBranchName}
+              </span>
+            </div>
+            <p className="text-xs text-[#777777] mt-0.5">
+              Phân tích chuỗi thời gian thực tế, khoảng tin cậy và đề xuất nhập nguyên liệu theo định lượng.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -222,7 +220,7 @@ export const AIForecastPage: React.FC = () => {
                 className={`h-8 px-3.5 text-sm rounded font-medium transition-colors ${
                   horizonDays === opt.days
                     ? 'bg-[#8F2635] text-[#FFFFFF]'
-                    : 'text-[#555555] hover:text-[#292929]'
+                    : 'text-[#5C4D40] hover:text-[#292929]'
                 }`}
               >
                 {opt.label}
@@ -263,18 +261,18 @@ export const AIForecastPage: React.FC = () => {
       {/* REVENUE FORECAST SECTION (SUPER_ADMIN & MANAGER) */}
       {canViewRevenue && forecastData && (
         <>
-          {/* 4 Minimal KPI Cards */}
+          {/* 4 KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* KPI 1: Doanh thu dự báo */}
-            <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
+            <div className="rounded-xl border border-[#8F2635]/20 border-t-2 border-t-[#8F2635] bg-[#8F2635]/[0.04] p-5 shadow-sm">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#777777]">Doanh thu dự báo</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280]">Doanh thu dự báo</span>
                 {summary && (
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded ${
+                    className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full border ${
                       isPositiveGrowth
-                        ? 'bg-[#27834A]/10 text-[#27834A]'
-                        : 'bg-[#C73535]/10 text-[#C73535]'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-red-50 text-red-700 border-red-200'
                     }`}
                   >
                     {isPositiveGrowth ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
@@ -283,34 +281,36 @@ export const AIForecastPage: React.FC = () => {
                   </span>
                 )}
               </div>
-              <div className="text-2xl font-bold font-mono text-[#8F2635]">
+              <div className="text-[26px] font-bold font-mono text-[#8F2635] tabular-nums leading-tight">
                 {Number(totalPredictedRevenue).toLocaleString('vi-VN')} đ
               </div>
             </div>
 
             {/* KPI 2: Khách dự kiến */}
-            <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777777] block mb-2">Khách dự kiến</span>
-              <div className="text-2xl font-bold font-mono text-[#292929] flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#263B35]" />
+            <div className="rounded-xl border border-blue-200 border-t-2 border-t-blue-600 bg-blue-50/55 p-5 shadow-sm">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] block mb-2">Khách dự kiến</span>
+              <div className="text-[26px] font-bold font-mono text-blue-900 flex items-center gap-2.5 tabular-nums leading-tight">
+                <span className="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5" />
+                </span>
                 {Number(summary?.totalPredictedGuests || 0).toLocaleString('vi-VN')}
               </div>
-              <div className="text-xs text-[#777777] mt-1.5">
+              <div className="text-xs text-[#6B7280] mt-1.5">
                 Chi tiêu TB:{' '}
-                <strong className="font-mono text-[#292929]">
+                <strong className="font-mono text-[#263238]">
                   {Number(summary?.avgOrderValue || 0).toLocaleString('vi-VN')} đ
                 </strong>
               </div>
             </div>
 
             {/* KPI 3: Ngày cao điểm */}
-            <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777777] block mb-2">Ngày cao điểm</span>
-              <div className="text-lg font-bold text-[#292929] flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#8F2635]" />
+            <div className="rounded-xl border border-purple-200 border-t-2 border-t-purple-600 bg-purple-50/55 p-5 shadow-sm">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] block mb-2">Ngày cao điểm</span>
+              <div className="text-base font-bold text-purple-900 flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-purple-700 shrink-0" />
                 {summary?.peakDay ? `${summary.peakDay.weekday} · ${summary.peakDay.fullDate}` : 'Chưa có dữ liệu'}
               </div>
-              <div className="text-sm font-mono text-[#8F2635] font-semibold mt-1.5">
+              <div className="text-sm font-mono text-[#8F2635] font-bold mt-1.5">
                 {summary?.peakDay
                   ? `${Number(summary.peakDay.revenue).toLocaleString('vi-VN')} đ`
                   : '—'}
@@ -318,21 +318,38 @@ export const AIForecastPage: React.FC = () => {
             </div>
 
             {/* KPI 4: Độ chính xác */}
-            <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#777777] block mb-2">Độ chính xác</span>
-              <div className="text-2xl font-bold font-mono text-[#27834A] flex items-center gap-2">
-                <Award className="w-5 h-5" />
+            <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-emerald-50/55 p-5 shadow-sm">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] block mb-2">Độ chính xác</span>
+              <div className="text-[26px] font-bold font-mono text-emerald-800 flex items-center gap-2.5 tabular-nums leading-tight">
+                <span className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <Award className="w-5 h-5" />
+                </span>
                 {model?.accuracyScore || 'Chưa đủ dữ liệu'}
               </div>
               {model?.backtestWindows > 0 && (
-                <div className="text-xs text-[#777777] mt-1.5">
+                <div className="text-xs text-[#6B7280] mt-1.5">
                   Cải thiện:{' '}
-                  <strong className="font-mono text-[#27834A]">
+                  <strong className="font-mono text-emerald-700">
                     {model.improvementOverBaselinePct >= 0 ? '+' : ''}
                     {model.improvementOverBaselinePct}%
                   </strong>
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Giải thích ngắn gọn kết quả dự báo */}
+          <div className="bg-white border border-[#E5E5E5] rounded-lg p-4 text-xs sm:text-sm text-[#292929] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <strong className="text-[#263B35]">Tóm tắt nhận định ({horizonDays} ngày tới): </strong>
+              <span>
+                Dự kiến phục vụ khoảng <strong>{Number(summary?.totalPredictedGuests || 0).toLocaleString('vi-VN')} lượt khách</strong>, tổng doanh thu ước đạt{' '}
+                <strong className="text-[#8F2635]">{Number(totalPredictedRevenue).toLocaleString('vi-VN')} đ</strong>{' '}
+                ({isPositiveGrowth ? `tăng ${growthRate}%` : `giảm ${Math.abs(growthRate)}%`} so với giai đoạn trước).
+                {summary?.peakDay ? ` Cao điểm rơi vào ${summary.peakDay.weekday} (${summary.peakDay.fullDate}).` : ''}
+                {ingredientsForecast.filter((i) => i.urgency === 'HIGH').length > 0 &&
+                  ` Có ${ingredientsForecast.filter((i) => i.urgency === 'HIGH').length} nguyên liệu mức khẩn cấp cần nhập sớm.`}
+              </span>
             </div>
           </div>
 
@@ -360,7 +377,7 @@ export const AIForecastPage: React.FC = () => {
 
               {forecastPoints.length === 0 ? (
                 <div className="py-12 text-center text-[#777777]">
-                  <AlertTriangle className="w-7 h-7 mx-auto text-[#D69A24] mb-2" />
+                  <AlertTriangle className="w-7 h-7 mx-auto text-[#D97706] mb-2" />
                   <p className="text-sm font-medium text-[#292929]">Chưa đủ dữ liệu</p>
                 </div>
               ) : (
@@ -479,9 +496,9 @@ export const AIForecastPage: React.FC = () => {
                 <Calendar className="w-4 h-4 text-[#8F2635]" />
                 Bảng dự báo
               </h2>
-              <div className="overflow-x-auto max-h-80 overflow-y-auto">
-                <table className="w-full text-left text-sm border-collapse">
-                  <thead className="bg-[#F7F7F7] border-b border-[#E5E5E5] text-[#777777] text-xs sticky top-0">
+              <div className="overflow-x-auto max-h-80 overflow-y-auto rounded-lg border border-[#E5E5E5]">
+                <table className="w-full text-left text-sm border-collapse hv-table">
+                  <thead className="hv-table-head hv-table-sticky">
                     <tr>
                       <th className="py-3 px-3.5 font-semibold">Ngày</th>
                       <th className="py-3 px-3.5 font-semibold">Thứ</th>
@@ -503,7 +520,7 @@ export const AIForecastPage: React.FC = () => {
                               </span>
                             )}
                           </td>
-                          <td className="py-3 px-3.5 text-[#555555]">{pt.weekday}</td>
+                          <td className="py-3 px-3.5 text-[#5C4D40]">{pt.weekday}</td>
                           <td className="py-3 px-3.5 text-right font-mono font-semibold text-[#8F2635]">
                             {Number(pt.predictedRevenue).toLocaleString('vi-VN')} đ
                           </td>
@@ -514,9 +531,9 @@ export const AIForecastPage: React.FC = () => {
                             <span
                               className={`px-2 py-0.5 rounded text-xs font-medium ${
                                 pt.confidenceLevel === 'HIGH'
-                                  ? 'bg-[#27834A]/10 text-[#27834A]'
+                                  ? 'bg-[#1E6F43]/10 text-[#1E6F43]'
                                   : pt.confidenceLevel === 'MEDIUM'
-                                  ? 'bg-[#D69A24]/10 text-[#D69A24]'
+                                  ? 'bg-[#D97706]/10 text-[#D97706]'
                                   : 'bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]'
                               }`}
                             >
@@ -553,9 +570,9 @@ export const AIForecastPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-[#F7F7F7] border-b border-[#E5E5E5] text-[#777777] text-xs">
+        <div className="overflow-x-auto rounded-lg border border-[#E5E5E5]">
+          <table className="w-full text-left text-sm border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-3 px-3.5 font-semibold">Nguyên liệu</th>
                 <th className="py-3 px-3.5 font-semibold text-right">Tồn kho</th>
@@ -581,15 +598,15 @@ export const AIForecastPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-[#292929]">{item.name}</span>
                           {item.urgency === 'HIGH' ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#C73535]/10 text-[#C73535] text-[11px] font-medium">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#B91C1C]/10 text-[#B91C1C] text-[11px] font-medium">
                               <AlertTriangle className="w-3 h-3" /> Cao
                             </span>
                           ) : item.urgency === 'MEDIUM' ? (
-                            <span className="px-1.5 py-0.5 rounded bg-[#D69A24]/10 text-[#D69A24] text-[11px] font-medium">
+                            <span className="px-1.5 py-0.5 rounded bg-[#D97706]/10 text-[#D97706] text-[11px] font-medium">
                               Trung bình
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#27834A]/10 text-[#27834A] text-[11px] font-medium">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#1E6F43]/10 text-[#1E6F43] text-[11px] font-medium">
                               <CheckCircle2 className="w-3 h-3" /> Thấp
                             </span>
                           )}
@@ -605,10 +622,10 @@ export const AIForecastPage: React.FC = () => {
                         <span
                           className={
                             item.daysOfStockLeft <= item.leadTimeDays
-                              ? 'text-[#C73535] font-semibold'
+                              ? 'text-[#B91C1C] font-semibold'
                               : item.daysOfStockLeft <= item.leadTimeDays + 3
-                              ? 'text-[#D69A24] font-semibold'
-                              : 'text-[#27834A]'
+                              ? 'text-[#D97706] font-semibold'
+                              : 'text-[#1E6F43]'
                           }
                         >
                           {item.daysOfStockLeft} ngày
@@ -617,7 +634,7 @@ export const AIForecastPage: React.FC = () => {
                       <td className="py-2.5 px-3 text-right font-mono font-semibold text-[#8F2635]">
                         {orderQty > 0 ? `+${orderQty} ${item.unit}` : '0'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-[#555555]">
+                      <td className="py-2.5 px-3 text-right font-mono text-[#5C4D40]">
                         {item.estimatedPurchaseCost !== null && item.estimatedPurchaseCost !== undefined
                           ? `${Number(item.estimatedPurchaseCost).toLocaleString('vi-VN')} đ`
                           : 'Chưa có giá'}

@@ -198,7 +198,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] w-full max-w-4xl max-h-[92vh] flex flex-col shadow-lg overflow-hidden animate-in fade-in">
         {/* Header */}
-        <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F7F7F7]">
+        <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F5F5F5]">
           <div className="flex items-center gap-2">
             <Truck className="w-5 h-5 text-[#8F2635]" />
             <div>
@@ -219,7 +219,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4 text-[13px]">
           {formError && (
-            <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center gap-2">
+            <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{formError}</span>
             </div>
@@ -229,14 +229,14 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#292929] mb-1">
-                Nhà cung cấp <span className="text-[#C73535]">*</span>
+                Nhà cung cấp <span className="text-[#B91C1C]">*</span>
               </label>
               <input
                 type="text"
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
                 placeholder="Nhập tên đơn vị cung ứng..."
-                className="w-full h-9 px-3 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+                className="w-full h-9 px-3 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
                 required
               />
             </div>
@@ -261,7 +261,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
                 type="date"
                 value={expectedDate}
                 onChange={(e) => setExpectedDate(e.target.value)}
-                className="w-full h-9 px-3 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+                className="w-full h-9 px-3 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
               />
             </div>
           </div>
@@ -275,7 +275,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ghi rõ lý do nhập kho hoặc số hợp đồng/hóa đơn..."
-              className="w-full h-9 px-3 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+              className="w-full h-9 px-3 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
             />
           </div>
 
@@ -297,7 +297,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
 
             <div className="border border-[#E5E5E5] rounded overflow-hidden">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+                <thead className="bg-[#F5F5F5] text-[#777777] font-semibold border-b border-[#E5E5E5]">
                   <tr>
                     <th className="py-2 px-3 w-10 text-center">#</th>
                     <th className="py-2 px-3 min-w-[200px]">Nguyên liệu</th>
@@ -312,7 +312,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
                   {items.map((item, idx) => {
                     const lineTotal = item.expectedQty * item.unitPrice;
                     return (
-                      <tr key={idx} className="hover:bg-[#F7F7F7]">
+                      <tr key={idx} className="hover:bg-[#F5F5F5]">
                         <td className="py-2 px-3 text-center text-[#777777] font-mono">
                           {idx + 1}
                         </td>
@@ -359,7 +359,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
                           <button
                             type="button"
                             onClick={() => handleRemoveLine(idx)}
-                            className="p-1 text-[#777777] hover:text-[#C73535] rounded hover:bg-[#E5E5E5] cursor-pointer"
+                            className="p-1 text-[#777777] hover:text-[#B91C1C] rounded hover:bg-[#E5E5E5] cursor-pointer"
                             title="Xóa dòng"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -373,7 +373,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
             </div>
 
             {/* Total Summary Footer */}
-            <div className="flex items-center justify-between p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-xs">
+            <div className="flex items-center justify-between p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] text-xs">
               <div className="text-[#777777]">
                 Tổng số mặt hàng: <strong>{items.length}</strong>
               </div>
@@ -393,7 +393,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
               <select
                 value={orderStatus}
                 onChange={(e) => setOrderStatus(e.target.value as any)}
-                className="py-1 px-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs font-semibold text-[#292929]"
+                className="py-1 px-2 bg-[#F5F5F5] border border-[#E5E5E5] rounded text-xs font-semibold text-[#292929]"
               >
                 <option value="SUBMITTED">Gửi duyệt (SUBMITTED)</option>
                 <option value="DRAFT">Lưu nháp (DRAFT)</option>
@@ -404,13 +404,13 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded text-xs font-semibold cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5"
+                className="px-5 py-2 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 <FileCheck className="w-4 h-4" />
                 <span>Tạo phiếu nhập</span>

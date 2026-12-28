@@ -55,6 +55,16 @@ export class ReportsController {
       next(error);
     }
   }
+
+  async getOperationalOverview(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { branchId, startDate, endDate } = parseReportParams(req);
+      const data = await reportsService.getOperationalOverview(branchId, { startDate, endDate });
+      res.json({ success: true, data });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const reportsController = new ReportsController();

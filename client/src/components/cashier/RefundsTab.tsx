@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileText,
   Search,
+  X,
 } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -77,14 +78,14 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
       <div className="p-3.5 bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <RotateCcw className="w-4 h-4 text-[#C73535]" />
+            <RotateCcw className="w-4 h-4 text-[#B91C1C]" />
             <div className="text-sm font-semibold text-[#292929]">
               Quản Lý Yêu Cầu & Lịch Sử Hoàn Tiền Hóa Đơn
             </div>
           </div>
           <div className="text-right">
             <span className="text-xs text-[#777777] block">Tổng tiền đã hoàn:</span>
-            <span className="font-mono font-bold text-sm text-[#C73535]">
+            <span className="font-mono font-bold text-sm text-[#B91C1C]">
               {totalRefundedAmount.toLocaleString('vi-VN')} đ
             </span>
           </div>
@@ -92,7 +93,7 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
       </div>
 
       {actionSuccess && (
-        <div className="p-3 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded text-xs flex items-center gap-2">
+        <div className="p-3 bg-[#1E6F43]/10 border border-[#1E6F43]/30 text-[#1E6F43] rounded text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
           <span>{actionSuccess}</span>
         </div>
@@ -101,15 +102,15 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
       {/* 1B. Danh sách hóa đơn PAID đủ điều kiện hoàn tiền (chỉ hiện với MANAGER / SUPER_ADMIN — DEF-FE-05) */}
       {canRefund && (
         <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-2xs overflow-hidden">
-          <div className="bg-[#F7F7F7] px-3.5 py-2.5 border-b border-[#E5E5E5] flex items-center justify-between text-xs">
+          <div className="bg-[#F5F5F5] px-3.5 py-2.5 border-b border-[#E5E5E5] flex items-center justify-between text-xs">
             <span className="font-semibold text-[#292929]">
               HÓA ĐƠN ĐÃ THANH TOÁN CÓ THỂ HOÀN TIỀN ({refundableInvoices.length} hóa đơn)
             </span>
             <span className="text-[#777777]">Chỉ cấp Quản lý</span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px] border-collapse">
-              <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+            <table className="w-full text-left text-[13px] border-collapse hv-table">
+              <thead className="hv-table-head">
                 <tr>
                   <th className="py-2 px-3">Mã hóa đơn</th>
                   <th className="py-2 px-3">Bàn</th>
@@ -128,7 +129,7 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
                   </tr>
                 ) : (
                   refundableInvoices.slice(0, 20).map((inv) => (
-                    <tr key={inv.id} className="hover:bg-[#F7F7F7]">
+                    <tr key={inv.id} className="hover:bg-[#F5F5F5]">
                       <td className="py-2 px-3 font-mono font-semibold text-[#292929]">{inv.invoiceNumber}</td>
                       <td className="py-2 px-3 text-xs">Bàn {inv.session?.table?.code || '—'}</td>
                       <td className="py-2 px-3 text-xs text-[#777777]">
@@ -146,7 +147,7 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
                             setRefundReason('');
                             setSelectedInvoice(inv);
                           }}
-                          className="px-2.5 py-1 bg-[#C73535]/10 hover:bg-[#C73535] text-[#C73535] hover:text-[#FFFFFF] border border-[#C73535]/30 rounded text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
+                          className="px-2.5 py-1 bg-[#B91C1C]/10 hover:bg-[#B91C1C] text-[#B91C1C] hover:text-[#FFFFFF] border border-[#B91C1C]/30 rounded text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Hoàn tiền</span>
@@ -163,7 +164,7 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
 
       {/* 2. Bảng lịch sử các hóa đơn đã hoàn tiền */}
       <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-2xs overflow-hidden">
-        <div className="bg-[#F7F7F7] px-3.5 py-2.5 border-b border-[#E5E5E5] flex items-center justify-between text-xs">
+        <div className="bg-[#F5F5F5] px-3.5 py-2.5 border-b border-[#E5E5E5] flex items-center justify-between text-xs">
           <span className="font-semibold text-[#777777]">
             LỊCH SỬ HOÀN TIỀN ĐÃ GHI NHẬN ({refundedInvoices.length} hóa đơn)
           </span>
@@ -171,8 +172,8 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-[13px] border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Mã hóa đơn</th>
                 <th className="py-2.5 px-3">Bàn</th>
@@ -187,15 +188,15 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
               {refundedInvoices.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-[#777777]">
-                    <CheckCircle2 className="w-8 h-8 text-[#27834A] mx-auto mb-2" />
+                    <CheckCircle2 className="w-8 h-8 text-[#1E6F43] mx-auto mb-2" />
                     <p className="font-semibold text-[#292929]">Không có giao dịch hoàn tiền nào</p>
                     <p className="text-xs mt-1">Toàn bộ các hóa đơn đã thanh toán đều ở trạng thái bình thường.</p>
                   </td>
                 </tr>
               ) : (
                 refundedInvoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-[#F7F7F7] transition-colors">
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#C73535]">
+                  <tr key={inv.id} className="hover:bg-[#F5F5F5] transition-colors">
+                    <td className="py-2.5 px-3 font-mono font-bold text-[#B91C1C]">
                       {inv.invoiceNumber}
                     </td>
                     <td className="py-2.5 px-3 font-medium text-[#292929]">
@@ -207,11 +208,11 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
                     <td className="py-2.5 px-3 text-xs text-[#292929]">
                       {inv.paymentMethod}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold text-[#C73535]">
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-[#B91C1C]">
                       {Number(inv.finalAmount || 0).toLocaleString('vi-VN')} đ
                     </td>
                     <td className="py-2.5 px-3 text-center">
-                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
                         REFUNDED
                       </span>
                     </td>
@@ -231,27 +232,28 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
         <div className="fixed inset-0 z-50 bg-[#292929]/50 flex items-center justify-center p-4">
           <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-lg w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-[#E5E5E5]">
-              <span className="font-bold text-sm text-[#C73535] flex items-center gap-1.5">
+              <span className="font-bold text-sm text-[#B91C1C] flex items-center gap-1.5">
                 <RotateCcw className="w-4 h-4" />
                 Duyệt Hoàn Tiền Hóa Đơn {selectedInvoice.invoiceNumber}
               </span>
               <button
                 onClick={() => setSelectedInvoice(null)}
-                className="text-[#777777] hover:text-[#292929] cursor-pointer"
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer rounded"
+                aria-label="Đóng"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] space-y-1">
+              <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] space-y-1">
                 <div className="flex justify-between">
                   <span className="text-[#777777]">Bàn:</span>
                   <span className="font-semibold text-[#292929]">Bàn {selectedInvoice.session?.table?.code}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#777777]">Số tiền hoàn:</span>
-                  <span className="font-mono font-bold text-[#C73535]">
+                  <span className="font-mono font-bold text-[#B91C1C]">
                     {Number(selectedInvoice.finalAmount).toLocaleString('vi-VN')} đ
                   </span>
                 </div>
@@ -270,12 +272,12 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
                   value={refundReason}
                   onChange={(e) => setRefundReason(e.target.value)}
                   placeholder="Nhập lý do chi tiết (VD: Khách trả lại món, tính nhầm số lượng, khiếu nại chất lượng...)"
-                  className="w-full p-2 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#C73535]"
+                  className="w-full p-2 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#B91C1C]"
                 />
               </div>
 
               {actionError && (
-                <div className="p-2 bg-[#C73535]/10 text-[#C73535] rounded text-xs">
+                <div className="p-2 bg-[#B91C1C]/10 text-[#B91C1C] rounded text-xs">
                   {actionError}
                 </div>
               )}
@@ -286,7 +288,7 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
                 type="button"
                 onClick={() => setSelectedInvoice(null)}
                 disabled={processing}
-                className="px-3 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] rounded text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] rounded text-xs font-semibold cursor-pointer"
               >
                 Hủy
               </button>
@@ -294,7 +296,7 @@ export const RefundsTab: React.FC<RefundsTabProps> = ({
                 type="button"
                 onClick={handleExecuteRefund}
                 disabled={processing || !refundReason.trim()}
-                className="px-3 py-1.5 bg-[#C73535] hover:bg-[#a82a2a] text-[#FFFFFF] rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="px-3 py-1.5 bg-[#B91C1C] hover:bg-[#a82a2a] text-[#FFFFFF] rounded text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 {processing ? 'Đang duyệt...' : 'Xác nhận hoàn tiền'}
               </button>

@@ -73,30 +73,30 @@ export const LookupPage: React.FC = () => {
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'CONFIRMED':
-        return <span className="px-2 py-0.5 bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30 text-[10px] font-medium rounded">Đã Xác Nhận</span>;
+        return <span className="px-2 py-0.5 bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30 text-[10px] font-medium rounded">Đã Xác Nhận</span>;
       case 'CHECKED_IN':
         return <span className="px-2 py-0.5 bg-[#8F2635]/10 text-[#8F2635] border border-[#8F2635]/30 text-[10px] font-medium rounded">Đã Vào Bàn</span>;
       case 'PENDING':
-        return <span className="px-2 py-0.5 bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30 text-[10px] font-medium rounded">Chờ Xác Nhận</span>;
+        return <span className="px-2 py-0.5 bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30 text-[10px] font-medium rounded">Chờ Xác Nhận</span>;
       case 'COMPLETED':
-        return <span className="px-2 py-0.5 bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5] text-[10px] font-medium rounded">Đã Hoàn Tất</span>;
+        return <span className="px-2 py-0.5 bg-[#F5F5F5] text-[#777777] border border-[#E5E5E5] text-[10px] font-medium rounded">Đã Hoàn Tất</span>;
       case 'NO_SHOW':
-        return <span className="px-2 py-0.5 bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30 text-[10px] font-medium rounded">Quá Hạn / Không Đến</span>;
+        return <span className="px-2 py-0.5 bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30 text-[10px] font-medium rounded">Quá Hạn / Không Đến</span>;
       case 'CANCELLED':
-        return <span className="px-2 py-0.5 bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30 text-[10px] font-medium rounded">Đã Hủy</span>;
+        return <span className="px-2 py-0.5 bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30 text-[10px] font-medium rounded">Đã Hủy</span>;
       default:
-        return <span className="px-2 py-0.5 bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5] text-[10px] font-medium rounded">{status}</span>;
+        return <span className="px-2 py-0.5 bg-[#F5F5F5] text-[#777777] border border-[#E5E5E5] text-[10px] font-medium rounded">{status}</span>;
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] py-8 px-4 sm:px-6 lg:px-8 space-y-4">
+    <div className="min-h-screen bg-[#F5F5F5] text-[#292929] py-8 px-4 sm:px-6 lg:px-8 space-y-4">
       {/* Breadcrumb */}
       <div className="max-w-2xl mx-auto flex items-center gap-2 text-xs text-[#777777]">
         <Home className="w-3.5 h-3.5" />
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <ChevronRight className="w-3 h-3 text-[#D4D4D4]" />
         <span>Trang chủ</span>
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
+        <ChevronRight className="w-3 h-3 text-[#D4D4D4]" />
         <span className="text-[#292929] font-medium">Tra cứu đặt bàn</span>
       </div>
 
@@ -121,13 +121,13 @@ export const LookupPage: React.FC = () => {
                 placeholder="Nhập mã đặt bàn..."
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                className="w-full h-8 pl-8 pr-3 rounded bg-[#F7F7F7] border border-[#E5E5E5] text-xs font-mono font-medium text-[#292929] focus:outline-none focus:border-[#8F2635]"
+                className="w-full h-8 pl-8 pr-3 rounded bg-[#F5F5F5] border border-[#E5E5E5] text-xs font-mono font-medium text-[#292929] focus:outline-none focus:border-[#8F2635]"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="h-8 px-4 bg-[#8F2635] hover:bg-[#781f2c] text-white rounded text-xs font-medium transition-colors"
+              className="h-8 px-4 bg-[#8F2635] hover:bg-[#70202D] text-white rounded text-xs font-medium transition-colors"
             >
               {loading ? 'Đang tra cứu...' : 'Tra Cứu'}
             </button>
@@ -136,7 +136,7 @@ export const LookupPage: React.FC = () => {
 
         {/* Error Alert */}
         {errorMsg && (
-          <div className="p-3 rounded bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] text-xs flex items-center gap-2">
+          <div className="p-3 rounded bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
@@ -186,7 +186,7 @@ export const LookupPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCancelModalOpen(true)}
-                  className="h-7 px-3 text-xs font-medium text-[#C73535] border border-[#C73535]/30 hover:bg-[#C73535]/10 rounded transition-colors"
+                  className="h-7 px-3 text-xs font-medium text-[#B91C1C] border border-[#B91C1C]/30 hover:bg-[#B91C1C]/10 rounded transition-colors"
                 >
                   Hủy đặt bàn này
                 </button>
@@ -208,14 +208,14 @@ export const LookupPage: React.FC = () => {
                 placeholder="Số điện thoại đã dùng đặt bàn"
                 value={confirmPhone}
                 onChange={(e) => setConfirmPhone(e.target.value)}
-                className="w-full h-8 px-2.5 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
+                className="w-full h-8 px-2.5 bg-[#F5F5F5] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
               />
               <textarea
                 rows={2}
                 placeholder="Lý do hủy..."
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="w-full p-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
+                className="w-full p-2 bg-[#F5F5F5] border border-[#E5E5E5] rounded text-xs focus:outline-none focus:border-[#8F2635]"
               />
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -228,7 +228,7 @@ export const LookupPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCancelReservation}
-                  className="h-8 px-3 bg-[#C73535] text-white rounded text-xs font-medium hover:bg-[#b52a2a]"
+                  className="h-8 px-3 bg-[#B91C1C] text-white rounded text-xs font-medium hover:bg-[#b52a2a]"
                 >
                   Xác nhận hủy
                 </button>

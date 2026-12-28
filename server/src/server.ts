@@ -7,6 +7,10 @@ import { initSocketIO } from './realtime/socket.js';
 import { checkDatabaseConnection } from './lib/prisma.js';
 import { validateStartupEnv } from './lib/envValidator.js';
 import { logger } from './lib/logger.js';
+import {
+  startReservationExpiryScheduler,
+  stopReservationExpiryScheduler,
+} from './modules/reservations/reservationScheduler.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -45,11 +49,15 @@ async function bootstrap() {
     logger.info(`🚀 Server Nhà Hàng Hương Việt đang chạy tại http://localhost:${PORT}`);
     logger.info(`📡 Realtime Socket.IO sẵn sàng đón nhận kết nối`);
     logger.info(`✨ API Health check: http://localhost:${PORT}/api/v1/health`);
+    if (process.env.NODE_ENV !== 'test') {
+      startReservationExpiryScheduler();
+    }
   });
 
   // Graceful Shutdown handling for Production & Container Orchestration
   const shutdown = async (signal: string) => {
     logger.info(`🛑 Nhận tín hiệu ${signal}. Đang tiến hành tắt máy chủ an toàn (Graceful Shutdown)...`);
+    stopReservationExpiryScheduler();
     server.close(async () => {
       logger.info('HTTP Server đã dừng tiếp nhận request mới.');
       try {

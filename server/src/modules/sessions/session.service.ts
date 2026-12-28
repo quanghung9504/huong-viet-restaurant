@@ -7,6 +7,8 @@ import { TokenPayload } from '../../lib/jwt.js';
 import { invoiceService } from '../invoices/invoice.service.js';
 import { assertStaffBranchAccess, resolveScopedBranchId } from '../../lib/branchScope.js';
 import { isTableOccupiedInReservations } from '../reservations/reservation.service.js';
+import { getReservationPolicy } from '../reservations/reservationPolicy.js';
+import { notificationService } from '../notifications/notification.service.js';
 
 export class SessionService {
   /**
@@ -21,6 +23,10 @@ export class SessionService {
     sessionToken?: string,
     branchId?: string
   ) {
+    if (!user && !sessionToken) {
+      throw new UnauthorizedError('Vui lòng đăng nhập để xem chi tiết phiên phục vụ và gọi món tại bàn.');
+    }
+
     const isStaff = user && ['WAITER', 'CASHIER', 'CHEF', 'RECEPTIONIST', 'MANAGER', 'SUPER_ADMIN'].includes(user.role);
 
     try {
@@ -523,6 +529,16 @@ export class SessionService {
         requestedAt: new Date().toISOString(),
       });
 
+      void notificationService.dispatch({
+        branchId: session.branchId,
+        roles: ['CASHIER', 'MANAGER'],
+        type: 'PAYMENT',
+        title: `Bàn ${session.table.code} yêu cầu thanh toán`,
+        message: `Hóa đơn tạm tính ${Number(bill.finalAmount || 0).toLocaleString('vi-VN')} đ cho bàn ${session.table.code} đang chờ thu ngân xử lý.`,
+        link: `/cashier`,
+        dedupKey: `pay-req:${sessionId}`,
+      });
+
       return {
         success: true,
         message: 'Đã gửi yêu cầu thanh toán tới quầy thu ngân thành công. Vui lòng chờ thu ngân xử lý.',
@@ -608,6 +624,290 @@ export class SessionService {
       success: true,
       message: `Đã gửi yêu cầu gọi nhân viên tới quầy phục vụ cho bàn ${tblCode}`,
     };
+  }
+
+  /**
+   * Wave 2: Chuyển bàn khi khách đang sử dụng dịch vụ (ServiceSession OPEN)
+   * Giữ nguyên phiên, toàn bộ Order, OrderItem, snapshot giá và hóa đơn tạm tính.
+   */
+  async transferTable(
+    sessionId: string,
+    targetTableId: string,
+    user: TokenPayload,
+    reason?: string
+  ) {
+    if (!user || !['SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER'].includes(user.role)) {
+      throw new ForbiddenError('Bạn không có quyền thực hiện chuyển bàn phục vụ');
+    }
+
+    const cleanTargetId = typeof targetTableId === 'string' ? targetTableId.trim() : '';
+    if (!cleanTargetId) {
+      throw new BadRequestError('Vui lòng chọn bàn đích hợp lệ để chuyển bàn');
+    }
+
+    const policy = await getReservationPolicy();
+    const bufferMs = policy.bufferTimeMinutes * 60 * 1000;
+    const holdMs = policy.tableHoldMinutes * 60 * 1000;
+    const cleanReason = reason?.trim() ? reason.trim().slice(0, 500) : 'Khách yêu cầu đổi bàn';
+
+    try {
+      const outcome = await prisma.$transaction(async (tx) => {
+        // 1. Khóa phiên phục vụ hiện tại (FOR UPDATE)
+        const lockedSessions: Array<{
+          id: string;
+          branchId: string;
+          tableId: string;
+          reservationId: string | null;
+          openedById: string;
+          status: string;
+          guestCount: number;
+          notes: string | null;
+        }> = await tx.$queryRaw`
+          SELECT id, "branchId", "tableId", "reservationId", "openedById", status, "guestCount", notes
+          FROM "ServiceSession"
+          WHERE id = ${sessionId}
+          FOR UPDATE
+        `;
+
+        if (!lockedSessions || lockedSessions.length === 0) {
+          throw new NotFoundError('Không tìm thấy phiên phục vụ để chuyển bàn');
+        }
+        const session = lockedSessions[0];
+
+        assertStaffBranchAccess(
+          user,
+          session.branchId,
+          'Bạn không có quyền chuyển bàn thuộc chi nhánh khác'
+        );
+
+        if (session.status !== 'OPEN') {
+          throw new BadRequestError(
+            `Chỉ có thể chuyển bàn khi phiên phục vụ đang mở (OPEN). Trạng thái hiện tại: ${session.status}`
+          );
+        }
+
+        if (session.tableId === cleanTargetId) {
+          throw new BadRequestError('Bàn đích trùng với bàn đang phục vụ hiện tại');
+        }
+
+        // 2. Khóa cả bàn nguồn và bàn đích theo thứ tự ID tăng dần để chống deadlock
+        const orderedTableIds = [session.tableId, cleanTargetId].sort();
+        const lockedTables: Array<{
+          id: string;
+          branchId: string;
+          code: string;
+          capacity: number;
+          status: string;
+          isActive: boolean;
+        }> = await tx.$queryRaw`
+          SELECT id, "branchId", code, capacity, status, "isActive"
+          FROM "RestaurantTable"
+          WHERE id IN (${orderedTableIds[0]}, ${orderedTableIds[1]})
+          ORDER BY id ASC
+          FOR UPDATE
+        `;
+
+        const sourceTable = lockedTables.find((t) => t.id === session.tableId);
+        const targetTable = lockedTables.find((t) => t.id === cleanTargetId);
+
+        if (!sourceTable) {
+          throw new NotFoundError('Không tìm thấy bàn nguồn của phiên phục vụ');
+        }
+        if (!targetTable) {
+          throw new NotFoundError('Không tìm thấy bàn đích cần chuyển tới');
+        }
+        if (targetTable.branchId !== session.branchId) {
+          throw new ForbiddenError('Không thể chuyển sang bàn thuộc chi nhánh khác');
+        }
+        if (!targetTable.isActive || targetTable.status === 'MAINTENANCE') {
+          throw new BadRequestError(`Bàn ${targetTable.code} đang bảo trì hoặc ngừng sử dụng`);
+        }
+        if (targetTable.status !== 'AVAILABLE') {
+          throw new ConflictError(
+            `Bàn ${targetTable.code} không ở trạng thái Trống (hiện tại: ${targetTable.status}), không thể chuyển tới`
+          );
+        }
+        if (targetTable.capacity < session.guestCount) {
+          throw new BadRequestError(
+            `Bàn ${targetTable.code} có sức chứa ${targetTable.capacity} khách, không đủ cho ${session.guestCount} khách`
+          );
+        }
+
+        // 3. Xác minh lại bàn đích không thuộc phiên phục vụ khác và không trùng đặt chỗ hiện tại/cụm ghép
+        const targetActiveSession = await tx.serviceSession.findFirst({
+          where: {
+            tableId: targetTable.id,
+            id: { not: session.id },
+            status: { in: ['OPEN', 'PAYMENT_PENDING'] },
+          },
+          select: { id: true },
+        });
+        if (targetActiveSession) {
+          throw new ConflictError(`Bàn ${targetTable.code} đang thuộc một phiên phục vụ khác`);
+        }
+
+        const nowMs = Date.now();
+        const activeReservations = await tx.reservation.findMany({
+          where: {
+            branchId: session.branchId,
+            ...(session.reservationId ? { id: { not: session.reservationId } } : {}),
+            status: { in: ['CONFIRMED', 'PENDING', 'CHECKED_IN'] },
+            reservationTime: {
+              lt: new Date(nowMs + holdMs + bufferMs),
+              gt: new Date(nowMs - 6 * 3600 * 1000),
+            },
+          },
+          select: {
+            id: true,
+            tableId: true,
+            mergedTableIds: true,
+            reservationTime: true,
+            durationMinutes: true,
+          },
+        });
+        const overlappingNow = activeReservations.filter((r) => {
+          const rStart = new Date(r.reservationTime).getTime();
+          const rEnd = rStart + (r.durationMinutes || policy.tableHoldMinutes) * 60 * 1000;
+          return nowMs - bufferMs < rEnd + bufferMs && nowMs + holdMs + bufferMs > rStart;
+        });
+        if (isTableOccupiedInReservations(targetTable.id, overlappingNow)) {
+          throw new ConflictError(
+            `Bàn ${targetTable.code} đã có lịch đặt trước hoặc thuộc cụm bàn ghép trong khung giờ hiện tại`
+          );
+        }
+
+        // 4. Giữ nguyên ServiceSession, Orders, OrderItems, Invoice; chỉ trỏ tableId sang bàn đích
+        const transferStamp = new Date();
+        const transferNote = `[Chuyển bàn ${sourceTable.code} -> ${targetTable.code}: ${cleanReason}]`;
+        const nextNotes = session.notes ? `${session.notes} | ${transferNote}` : transferNote;
+
+        const updatedSession = await tx.serviceSession.update({
+          where: { id: session.id },
+          data: {
+            tableId: targetTable.id,
+            notes: nextNotes,
+          },
+          include: {
+            table: { include: { area: true } },
+            reservation: true,
+            orders: {
+              include: { orderItems: true },
+              orderBy: { createdAt: 'desc' },
+            },
+            invoice: true,
+          },
+        });
+
+        // Kiểm tra bàn nguồn có phiên mở nào khác không trước khi chuyển CLEANING
+        const otherSourceSessions = await tx.serviceSession.count({
+          where: {
+            tableId: sourceTable.id,
+            id: { not: session.id },
+            status: { in: ['OPEN', 'PAYMENT_PENDING'] },
+          },
+        });
+        const nextSourceStatus = otherSourceSessions === 0 ? 'CLEANING' : sourceTable.status;
+        if (otherSourceSessions === 0) {
+          await tx.restaurantTable.update({
+            where: { id: sourceTable.id },
+            data: { status: 'CLEANING' },
+          });
+        }
+
+        await tx.restaurantTable.update({
+          where: { id: targetTable.id },
+          data: { status: 'OCCUPIED' },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            userId: user.userId,
+            userEmail: user.email || null,
+            action: 'TRANSFER_TABLE',
+            entity: 'ServiceSession',
+            entityId: session.id,
+            oldValues: {
+              tableId: sourceTable.id,
+              tableCode: sourceTable.code,
+              sourceStatus: sourceTable.status,
+            },
+            newValues: {
+              tableId: targetTable.id,
+              tableCode: targetTable.code,
+              sourceNextStatus: nextSourceStatus,
+              targetNextStatus: 'OCCUPIED',
+              branchId: session.branchId,
+              reason: cleanReason,
+            },
+          },
+        });
+
+        return {
+          session: updatedSession,
+          branchId: session.branchId,
+          sourceTable: {
+            id: sourceTable.id,
+            code: sourceTable.code,
+            status: nextSourceStatus,
+            branchId: session.branchId,
+          },
+          targetTable: {
+            id: targetTable.id,
+            code: targetTable.code,
+            status: 'OCCUPIED',
+            branchId: session.branchId,
+          },
+          transferredAt: transferStamp.toISOString(),
+        };
+      });
+
+      // 5. Chỉ phát Realtime & Notification SAU KHI database transaction commit thành công
+      realtimeEvents.notifyTableStatusChanged(outcome.sourceTable);
+      realtimeEvents.notifyTableStatusChanged(outcome.targetTable);
+      realtimeEvents.notifySessionTransferred({
+        sessionId: outcome.session.id,
+        branchId: outcome.branchId,
+        fromTableId: outcome.sourceTable.id,
+        fromTableCode: outcome.sourceTable.code,
+        toTableId: outcome.targetTable.id,
+        toTableCode: outcome.targetTable.code,
+        transferredAt: outcome.transferredAt,
+      });
+
+      void notificationService.dispatch({
+        branchId: outcome.branchId,
+        roles: ['RECEPTIONIST', 'WAITER', 'CASHIER', 'MANAGER'],
+        excludeUserId: user.userId,
+        type: 'ORDER',
+        title: `Chuyển bàn: ${outcome.sourceTable.code} → ${outcome.targetTable.code}`,
+        message: `Phiên phục vụ (${outcome.session.guestCount} khách) đã chuyển từ bàn ${outcome.sourceTable.code} sang ${outcome.targetTable.code}. Lý do: ${cleanReason}`,
+        link: `/waiter`,
+        dedupKey: `transfer:${outcome.session.id}:${outcome.targetTable.id}:${Date.now()}`,
+      });
+
+      return {
+        session: outcome.session,
+        fromTable: outcome.sourceTable,
+        toTable: outcome.targetTable,
+        reason: cleanReason,
+        transferredAt: outcome.transferredAt,
+      };
+    } catch (err: any) {
+      if (
+        err instanceof BadRequestError ||
+        err instanceof NotFoundError ||
+        err instanceof ForbiddenError ||
+        err instanceof ConflictError
+      ) {
+        throw err;
+      }
+      if (isPersistentDatabaseRequired()) {
+        logger.error('Prisma transferTable failed in persistent DB mode: ' + err.message);
+        throw err;
+      }
+      logger.warn('Prisma transferTable fallback not supported in persistent check: ' + err.message);
+      throw err;
+    }
   }
 }
 

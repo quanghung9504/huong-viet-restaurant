@@ -59,6 +59,10 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
   const [detailModalRes, setDetailModalRes] = useState<Reservation | null>(null);
   const [cancelModalRes, setCancelModalRes] = useState<Reservation | null>(null);
   const [assignModalRes, setAssignModalRes] = useState<Reservation | null>(null);
+  const [depositModalRes, setDepositModalRes] = useState<Reservation | null>(null);
+  const [depositMode, setDepositMode] = useState<'PAID' | 'EXCEPTION'>('PAID');
+  const [depositRef, setDepositRef] = useState<string>('');
+  const [depositExceptionReason, setDepositExceptionReason] = useState<string>('');
   const [selectedNewTableId, setSelectedNewTableId] = useState<string>('');
   const [cancelReason, setCancelReason] = useState<string>('');
   const [actionLoading, setActionLoading] = useState<boolean>(false);
@@ -154,7 +158,7 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
     try {
       setActionLoading(true);
       await api.checkInReservation(res.id);
-      showToast(`✅ Đã check-in đón khách "${res.guestName}" vào bàn ${res.table?.code || 'thành công'}!`);
+      showToast(`Đã check-in đón khách "${res.guestName}" vào bàn ${res.table?.code || 'thành công'}!`);
       if (detailModalRes?.id === res.id) setDetailModalRes(null);
       onRefresh();
     } catch (err: any) {
@@ -165,17 +169,55 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
   };
 
   // Handle Confirm Action (PENDING -> CONFIRMED)
-  const handleConfirmReservation = async (resId: string) => {
+  const handleConfirmReservation = async (res: Reservation) => {
+    if (Number(res.depositAmount || 0) > 0 && !res.depositPaid) {
+      setDepositModalRes(res);
+      setDepositMode('PAID');
+      setDepositRef('');
+      setDepositExceptionReason('');
+      return;
+    }
     try {
       setActionLoading(true);
-      await api.updateReservationStatus(resId, { status: 'CONFIRMED' });
-      showToast('✅ Đã xác nhận giữ bàn thành công cho khách hàng.');
-      if (detailModalRes?.id === resId) {
+      await api.updateReservationStatus(res.id, { status: 'CONFIRMED' });
+      showToast('Đã xác nhận giữ bàn thành công cho khách hàng.');
+      if (detailModalRes?.id === res.id) {
         setDetailModalRes((prev) => prev ? { ...prev, status: 'CONFIRMED' } : null);
       }
       onRefresh();
     } catch (err: any) {
       alert(err.message || 'Lỗi khi xác nhận đặt bàn');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmDepositSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!depositModalRes) return;
+    if (depositMode === 'EXCEPTION' && depositExceptionReason.trim().length < 5) {
+      alert('Vui lòng nhập lý do ngoại lệ tối thiểu 5 ký tự.');
+      return;
+    }
+    try {
+      setActionLoading(true);
+      const updated = await api.confirmReservationDeposit(depositModalRes.id, {
+        mode: depositMode,
+        paymentReference: depositMode === 'PAID' ? depositRef.trim() || undefined : undefined,
+        reason: depositMode === 'EXCEPTION' ? depositExceptionReason.trim() : undefined,
+      });
+      showToast(
+        depositMode === 'EXCEPTION'
+          ? `Đã duyệt ngoại lệ và xác nhận đặt bàn ${depositModalRes.reservationCode}`
+          : `Đã xác nhận tiền cọc cho ${depositModalRes.reservationCode}`
+      );
+      if (detailModalRes?.id === depositModalRes.id && updated) {
+        setDetailModalRes(updated);
+      }
+      setDepositModalRes(null);
+      onRefresh();
+    } catch (err: any) {
+      alert(err.message || 'Lỗi khi xác nhận tiền cọc');
     } finally {
       setActionLoading(false);
     }
@@ -229,15 +271,15 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
     switch (status) {
       case 'CONFIRMED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#27834A]" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#1E6F43]" />
             Đã Xác Nhận
           </span>
         );
       case 'PENDING':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
-            <Clock className="w-3.5 h-3.5 text-[#D69A24]" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
+            <Clock className="w-3.5 h-3.5 text-[#D97706]" />
             Chờ Tiếp Nhận
           </span>
         );
@@ -250,14 +292,14 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
         );
       case 'CANCELLED':
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
-            <XCircle className="w-3.5 h-3.5 text-[#C73535]" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
+            <XCircle className="w-3.5 h-3.5 text-[#B91C1C]" />
             Đã Hủy
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#F7F7F7] text-[#777777] border border-[#E5E5E5]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-semibold bg-[#F5F5F5] text-[#777777] border border-[#E5E5E5]">
             {status}
           </span>
         );
@@ -452,8 +494,8 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-stone-50 text-stone-500 uppercase font-bold border-b border-stone-200 text-[11px] tracking-wider">
+            <table className="w-full text-left text-xs border-collapse hv-table">
+              <thead className="hv-table-head">
                 <tr>
                   <th className="py-3 px-4">Mã Đặt Chỗ</th>
                   <th className="py-3 px-4">Khách Hàng</th>
@@ -629,7 +671,7 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
                               <button
                                 onClick={() => handleCheckIn(res)}
                                 disabled={actionLoading || !canCheckInNow}
-                                className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#78202C] disabled:bg-stone-300 disabled:text-stone-600 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
+                                className="px-3 py-1.5 bg-[#8F2635] hover:bg-[#70202D] disabled:bg-stone-300 disabled:text-stone-600 disabled:cursor-not-allowed text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
                                 title={waitTitle}
                               >
                                 <UserCheck className="w-3.5 h-3.5" />
@@ -638,16 +680,30 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
                             );
                           })()}
 
-                          {/* Confirm Button for PENDING */}
+                          {/* Confirm Button / Deposit Verification for PENDING */}
                           {isPending && (
                             <button
-                              onClick={() => handleConfirmReservation(res.id)}
+                              onClick={() => handleConfirmReservation(res)}
                               disabled={actionLoading}
-                              className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer"
-                              title="Xác nhận duyệt đặt bàn"
+                              className={`px-2.5 py-1.5 text-white font-bold rounded-xl text-xs flex items-center gap-1 shadow-xs transition-all cursor-pointer ${
+                                Number(res.depositAmount || 0) > 0 && !res.depositPaid
+                                  ? 'bg-amber-600 hover:bg-amber-500'
+                                  : 'bg-emerald-600 hover:bg-emerald-500'
+                              }`}
+                              title={
+                                Number(res.depositAmount || 0) > 0 && !res.depositPaid
+                                  ? 'Xác nhận tiền cọc hoặc duyệt ngoại lệ'
+                                  : 'Xác nhận duyệt đặt bàn'
+                              }
                             >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>Duyệt</span>
+                              {Number(res.depositAmount || 0) > 0 && !res.depositPaid ? (
+                                <CreditCard className="w-3.5 h-3.5" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                              <span>
+                                {Number(res.depositAmount || 0) > 0 && !res.depositPaid ? 'Xác nhận cọc' : 'Duyệt'}
+                              </span>
                             </button>
                           )}
 
@@ -812,7 +868,7 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
                     type="button"
                     onClick={() => handleCheckIn(detailModalRes)}
                     disabled={actionLoading}
-                    className="px-5 py-2 bg-[#8F2635] hover:bg-[#78202C] text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                    className="px-5 py-2 bg-[#8F2635] hover:bg-[#70202D] text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                   >
                     <UserCheck className="w-4 h-4" />
                     <span>Nhận Bàn Ngay</span>
@@ -918,6 +974,109 @@ export const ReceptionReservationList: React.FC<ReceptionReservationListProps> =
                   className="px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-sm transition-all"
                 >
                   {actionLoading ? 'Đang hủy...' : 'Đồng Ý Hủy Đặt Chỗ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 8. MODAL: XÁC NHẬN TIỀN CỌC / DUYỆT NGOẠI LỆ */}
+      {depositModalRes && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl border border-stone-200 space-y-4">
+            <div className="flex items-start justify-between border-b border-stone-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-[#8F2635]" />
+                  <span>Xác Nhận Cọc — {depositModalRes.reservationCode}</span>
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {depositModalRes.guestName} ({depositModalRes.guestCount} khách) • Cọc:{' '}
+                  <strong className="text-[#8F2635]">
+                    {Number(depositModalRes.depositAmount || 0).toLocaleString('vi-VN')}đ
+                  </strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDepositModalRes(null)}
+                className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmDepositSubmit} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDepositMode('PAID')}
+                  className={`p-2.5 rounded-lg border font-bold cursor-pointer transition-colors ${
+                    depositMode === 'PAID'
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800'
+                      : 'bg-stone-50 border-stone-200 text-stone-600'
+                  }`}
+                >
+                  Đã thu tiền cọc
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDepositMode('EXCEPTION')}
+                  className={`p-2.5 rounded-lg border font-bold cursor-pointer transition-colors ${
+                    depositMode === 'EXCEPTION'
+                      ? 'bg-amber-50 border-amber-500 text-amber-800'
+                      : 'bg-stone-50 border-stone-200 text-stone-600'
+                  }`}
+                >
+                  Duyệt ngoại lệ
+                </button>
+              </div>
+
+              {depositMode === 'PAID' ? (
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Mã giao dịch / Tham chiếu thu cọc (nếu có)
+                  </label>
+                  <input
+                    type="text"
+                    value={depositRef}
+                    onChange={(e) => setDepositRef(e.target.value)}
+                    placeholder="VD: VCB-991823 / Tiền mặt tại quầy"
+                    className="w-full h-10 px-3 rounded-lg bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:border-[#8F2635]"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">
+                    Lý do duyệt ngoại lệ không cần cọc trước *
+                  </label>
+                  <textarea
+                    required
+                    minLength={5}
+                    rows={3}
+                    value={depositExceptionReason}
+                    onChange={(e) => setDepositExceptionReason(e.target.value)}
+                    placeholder="VD: Khách quen VIP xác nhận qua hotline quản lý..."
+                    className="w-full p-2.5 rounded-lg bg-stone-50 border border-stone-300 text-stone-900 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setDepositModalRes(null)}
+                  className="px-4 py-2 font-bold text-stone-600 hover:bg-stone-100 rounded-lg cursor-pointer"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoading}
+                  className="px-4 py-2 font-bold text-white bg-[#8F2635] hover:bg-[#70202D] rounded-lg cursor-pointer disabled:opacity-50"
+                >
+                  {actionLoading ? 'Đang xử lý...' : 'Xác nhận giữ bàn'}
                 </button>
               </div>
             </form>

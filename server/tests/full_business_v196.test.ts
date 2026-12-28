@@ -210,9 +210,9 @@ describe('V1.9.6 — Full Business Flow, Table Management, Customer Ordering & R
 
     it('Chống tạo đơn trùng lặp qua Idempotency Key (Return cached order, no duplicates)', async () => {
       const testKey = `idem-ord-${Date.now()}`;
-      // Lấy phiên mở hợp lệ
+      // Lấy phiên mở hợp lệ tại chi nhánh của nhân viên waiterToken (branch-001)
       const openSession = await prisma.serviceSession.findFirst({
-        where: { status: 'OPEN' },
+        where: { status: 'OPEN', branchId: 'branch-001' },
       });
       const firstMenu = await prisma.menuItem.findFirst();
 

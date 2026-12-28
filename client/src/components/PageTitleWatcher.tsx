@@ -21,8 +21,8 @@ export const PageTitleWatcher: React.FC = () => {
 
     if (pathname === '/super-admin' && tab === 'audit') {
       setPageMeta(
-        `Nhật ký kiểm toán | ${SYSTEM_SHORT_NAME}`,
-        'Theo dõi nhật ký kiểm toán hệ thống (Audit Logs), truy vết các hành động nhạy cảm.'
+        `Nhật ký hoạt động | ${SYSTEM_SHORT_NAME}`,
+        'Theo dõi lịch sử thao tác và kiểm soát hoạt động toàn hệ thống.'
       );
       return;
     }

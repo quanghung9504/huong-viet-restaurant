@@ -77,6 +77,21 @@ export class SessionController {
       next(error);
     }
   }
+
+  async transferTable(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const { id } = req.params;
+      const { targetTableId, reason } = req.body || {};
+      const result = await sessionService.transferTable(id, targetTableId, req.user!, reason);
+      res.json({
+        success: true,
+        message: `Đã chuyển bàn thành công từ ${result.fromTable.code} sang ${result.toTable.code}`,
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const sessionController = new SessionController();

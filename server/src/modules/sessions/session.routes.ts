@@ -1,7 +1,14 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { sessionController } from './session.controller.js';
 import { authenticate, optionalAuthenticate, requireRoles } from '../../middleware/authMiddleware.js';
 import { publicBookingRateLimiter } from '../../middleware/securityMiddleware.js';
+import { validateBody } from '../../middleware/validate.js';
+
+const transferTableSchema = z.object({
+  targetTableId: z.string().trim().min(1, 'Vui lòng chọn bàn đích hợp lệ'),
+  reason: z.string().trim().max(500).optional(),
+});
 
 const router = Router();
 
@@ -14,6 +21,15 @@ router.post(
   authenticate,
   requireRoles('SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER', 'CUSTOMER'),
   sessionController.requestWalkIn
+);
+
+// Chuyển bàn khi khách đang sử dụng dịch vụ (chỉ nhân viên có quyền phục vụ/lễ tân/quản lý)
+router.post(
+  '/:id/transfer-table',
+  authenticate,
+  requireRoles('SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER'),
+  validateBody(transferTableSchema),
+  sessionController.transferTable
 );
 
 // Khách hàng gửi yêu cầu thanh toán tới thu ngân (hỗ trợ đăng nhập hoặc token phiên QR của bàn)

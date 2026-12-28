@@ -16,6 +16,7 @@ import { reportRoutes } from './modules/reports/reports.routes.js';
 import { userRoutes } from './modules/users/users.routes.js';
 import { shiftRoutes } from './modules/shifts/shifts.routes.js';
 import { auditRoutes } from './modules/audit/audit.routes.js';
+import { notificationRoutes } from './modules/notifications/notification.routes.js';
 import { searchRoutes } from './modules/search/search.routes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -104,6 +105,7 @@ app.get('/api/v1/ready', async (_req, res) => {
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/audit-logs', auditRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/branches', branchRoutes);
 app.use('/api/v1/tables', tableRoutes);
 app.use('/api/v1/reservations', publicBookingRateLimiter, reservationRoutes);

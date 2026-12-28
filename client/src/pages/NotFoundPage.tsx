@@ -41,7 +41,7 @@ export const NotFoundPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[75vh] flex items-center justify-center px-4 py-16 bg-[#F7F7F7] text-[#292929]">
+    <div className="min-h-[75vh] flex items-center justify-center px-4 py-16 bg-[#F5F5F5] text-[#292929]">
       <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E5E5E5] rounded p-6 text-center shadow-none">
         <div className="w-12 h-12 bg-[#8F2635]/10 text-[#8F2635] rounded-full flex items-center justify-center mx-auto mb-3">
           <Compass className="w-6 h-6" />
@@ -70,7 +70,7 @@ export const NotFoundPage: React.FC = () => {
 
           <button
             onClick={() => navigate('/')}
-            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#8F2635] hover:bg-[#781f2c] text-white transition-colors"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#8F2635] hover:bg-[#70202D] text-white transition-colors"
           >
             <Home className="w-3.5 h-3.5" />
             Về trang chủ
@@ -78,7 +78,7 @@ export const NotFoundPage: React.FC = () => {
 
           <button
             onClick={() => navigate(-1)}
-            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] hover:bg-[#F7F7F7] transition-colors"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] hover:bg-[#F5F5F5] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Quay lại trang trước

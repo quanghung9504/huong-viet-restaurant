@@ -122,12 +122,17 @@ export const ReceptionPage: React.FC = () => {
     }
   };
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [showAreasOverlay, setShowAreasOverlay] = useState<boolean>(true);
 
   // Active selected table (defaults to B05 to match input_file_0.png)
   const [selectedCode, setSelectedCode] = useState<string>('B05');
   const [showTableDetailModal, setShowTableDetailModal] = useState<boolean>(false);
+  const [showTransferModal, setShowTransferModal] = useState<boolean>(false);
+  const [transferTargetTableId, setTransferTargetTableId] = useState<string>('');
+  const [transferReason, setTransferReason] = useState<string>('');
+  const [transferringTable, setTransferringTable] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Character Simulation Controls & Visibility States
@@ -265,12 +270,27 @@ export const ReceptionPage: React.FC = () => {
       });
     };
 
+    const handleSessionTransferred = (payload: any) => {
+      if (payload?.fromTableCode && payload?.toTableCode) {
+        showToast(`Đã chuyển phiên bàn ${payload.fromTableCode} sang ${payload.toTableCode}.`);
+      }
+      loadData();
+    };
+
+    const handleReservationUpdated = () => {
+      loadData();
+    };
+
     socket.on('table:status_changed', handleStatusChanged);
     socket.on('table:layout_updated', handleLayoutUpdated);
+    socket.on('session:table_transferred', handleSessionTransferred);
+    socket.on('reservation:updated', handleReservationUpdated);
 
     return () => {
       socket.off('table:status_changed', handleStatusChanged);
       socket.off('table:layout_updated', handleLayoutUpdated);
+      socket.off('session:table_transferred', handleSessionTransferred);
+      socket.off('reservation:updated', handleReservationUpdated);
     };
   }, [user?.branchId]);
 
@@ -465,10 +485,13 @@ export const ReceptionPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [simActive, simPaused, simSpeed, isTabHidden]);
 
-  // Filtered tables by standardized area and search query
+  // Filtered tables by standardized area, status, and search query
   const displayedTables = useMemo(() => {
     return allVisualTables.filter((tbl) => {
       if (selectedArea !== 'all' && tbl.area !== selectedArea) {
+        return false;
+      }
+      if (statusFilter !== 'ALL' && tbl.effectiveStatus !== statusFilter) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -477,7 +500,7 @@ export const ReceptionPage: React.FC = () => {
       }
       return true;
     });
-  }, [allVisualTables, selectedArea, searchQuery]);
+  }, [allVisualTables, selectedArea, statusFilter, searchQuery]);
 
   // Statistics
   const stats = useMemo(() => {
@@ -579,17 +602,17 @@ export const ReceptionPage: React.FC = () => {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'AVAILABLE':
-        return { label: 'Trống', bg: 'bg-[#16a34a]', text: 'text-[#16a34a]', badgeBg: 'bg-emerald-100 text-emerald-800' };
+        return { label: 'Trống', bg: 'bg-emerald-600', text: 'text-emerald-700', badgeBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200' };
       case 'OCCUPIED':
-        return { label: 'Đang phục vụ', bg: 'bg-[#ea580c]', text: 'text-[#ea580c]', badgeBg: 'bg-amber-100 text-amber-800' };
+        return { label: 'Đang sử dụng', bg: 'bg-red-600', text: 'text-red-700', badgeBg: 'bg-red-50 text-red-800 border border-red-200' };
       case 'RESERVED':
-        return { label: 'Đã đặt trước', bg: 'bg-[#2563eb]', text: 'text-[#2563eb]', badgeBg: 'bg-blue-100 text-blue-800' };
+        return { label: 'Đã đặt trước', bg: 'bg-blue-600', text: 'text-blue-700', badgeBg: 'bg-blue-50 text-blue-800 border border-blue-200' };
       case 'CLEANING':
-        return { label: 'Đang dọn', bg: 'bg-[#9333ea]', text: 'text-[#9333ea]', badgeBg: 'bg-purple-100 text-purple-800' };
+        return { label: 'Đang dọn', bg: 'bg-purple-600', text: 'text-purple-700', badgeBg: 'bg-purple-50 text-purple-800 border border-purple-200' };
       case 'MAINTENANCE':
-        return { label: 'Bảo trì', bg: 'bg-[#e11d48]', text: 'text-[#e11d48]', badgeBg: 'bg-rose-100 text-rose-800' };
+        return { label: 'Bảo trì', bg: 'bg-gray-500', text: 'text-gray-700', badgeBg: 'bg-gray-100 text-gray-700 border border-gray-300' };
       default:
-        return { label: 'Trống', bg: 'bg-[#16a34a]', text: 'text-[#16a34a]', badgeBg: 'bg-emerald-100 text-emerald-800' };
+        return { label: 'Trống', bg: 'bg-emerald-600', text: 'text-emerald-700', badgeBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200' };
     }
   };
 
@@ -669,6 +692,41 @@ export const ReceptionPage: React.FC = () => {
     }
   };
 
+  const handleOpenTransferModal = () => {
+    const activeSession = currentTable?.serviceSessions?.[0];
+    if (!activeSession || activeSession.status !== 'OPEN') {
+      showToast('Chỉ có thể chuyển bàn khi bàn đang có phiên phục vụ OPEN.');
+      return;
+    }
+    setTransferTargetTableId('');
+    setTransferReason('');
+    setShowTransferModal(true);
+  };
+
+  const handleConfirmTransferTable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const activeSession = currentTable?.serviceSessions?.[0];
+    if (!activeSession || !transferTargetTableId || transferringTable) return;
+    try {
+      setTransferringTable(true);
+      const res = await api.transferSessionTable(
+        activeSession.id,
+        transferTargetTableId,
+        transferReason.trim() || undefined
+      );
+      const destCode = res?.toTable?.code || '';
+      setShowTransferModal(false);
+      setShowTableDetailModal(false);
+      if (destCode) setSelectedCode(destCode);
+      showToast(`Đã chuyển bàn ${currentTable.code} sang ${destCode || 'bàn mới'} thành công.`);
+      await loadData();
+    } catch (err: any) {
+      showToast(`Lỗi chuyển bàn: ${err?.message || 'Không thể chuyển bàn'}`);
+    } finally {
+      setTransferringTable(false);
+    }
+  };
+
   const canEditLayout = user?.role === 'SUPER_ADMIN' || user?.role === 'MANAGER' || user?.role === 'ADMIN' || user?.role === 'RESTAURANT_MANAGER';
 
   return (
@@ -689,27 +747,30 @@ export const ReceptionPage: React.FC = () => {
       </div>
 
       {/* 2. Page Header Bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 bg-[#FFFFFF] rounded-lg border border-[#E5E5E5] shadow-sm">
         <div>
           <div className="flex items-center gap-2.5">
-            <Calendar className="w-6 h-6 text-[#8F2635]" />
-            <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] tracking-tight">
-              Sơ Đồ Bàn & Tiếp Đón Khách
+            <Calendar className="w-5 h-5 text-[#8F2635]" />
+            <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929] tracking-tight">
+              Sơ đồ bàn & Tiếp đón khách
             </h1>
           </div>
+          <p className="text-xs text-[#777777] mt-0.5">
+            Theo dõi trạng thái bàn theo khu vực, check-in nhận bàn, ghép bàn và quản lý sổ đặt chỗ.
+          </p>
         </div>
 
         {/* Date Selector & Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="h-10 flex items-center gap-2 bg-[#F7F7F7] px-3.5 rounded border border-[#E5E5E5] text-sm">
-            <span className="font-semibold text-[#292929]">📅 Hôm nay</span>
+          <div className="h-10 flex items-center gap-2 bg-[#F7F7F7] px-3.5 rounded-md border border-[#E5E5E5] text-sm">
+            <span className="font-semibold text-[#292929]">Hôm nay</span>
             <span className="text-[#E5E5E5]">|</span>
             <span className="font-mono text-[#777777]">{new Date().toLocaleDateString('vi-VN')}</span>
           </div>
 
           <Link
             to="/reservation"
-            className="h-10 flex items-center gap-2 px-4 rounded bg-[#8F2635] hover:bg-[#78202C] text-sm font-semibold text-[#FFFFFF] shadow-xs transition-colors"
+            className="btn-rms-primary h-10 flex items-center gap-2 px-4 rounded-md text-sm font-semibold"
           >
             <Plus className="w-4 h-4" />
             <span>Tiếp nhận đặt bàn</span>
@@ -718,10 +779,10 @@ export const ReceptionPage: React.FC = () => {
           {canEditLayout && (
             <button
               onClick={() => setIsEditMode(!isEditMode)}
-              className={`h-10 flex items-center gap-2 px-4 rounded text-sm font-semibold transition-colors cursor-pointer ${
+              className={`h-10 flex items-center gap-2 px-4 rounded-md text-sm font-semibold transition-colors cursor-pointer ${
                 isEditMode
-                  ? 'bg-[#D69A24] text-[#FFFFFF] border border-[#D69A24]'
-                  : 'bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] border border-[#E5E5E5]'
+                  ? 'bg-amber-600 text-white border border-amber-700'
+                  : 'btn-rms-secondary'
               }`}
             >
               <Move className="w-4 h-4" />
@@ -757,7 +818,7 @@ export const ReceptionPage: React.FC = () => {
             <button
               onClick={handleSaveLayout}
               disabled={savingLayout}
-              className="px-4 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-white rounded-xl font-bold flex items-center gap-1 shadow-xs disabled:opacity-50"
+              className="px-4 py-1.5 bg-[#8F2635] hover:bg-[#70202D] text-white rounded-xl font-bold flex items-center gap-1 shadow-xs disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               {savingLayout ? 'Đang lưu...' : 'Lưu bố cục'}
@@ -768,57 +829,57 @@ export const ReceptionPage: React.FC = () => {
 
       {/* 2. STATS OVERVIEW CARDS */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-stone-100 flex items-center justify-center text-stone-600 shrink-0">
-            <UtensilsCrossed className="w-5 h-5" />
+        <div className="rounded-xl border border-[#263B35]/20 border-t-2 border-t-[#263B35] bg-[#263B35]/[0.04] p-4 shadow-sm flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-[#263B35]/10 border border-[#263B35]/20 flex items-center justify-center text-[#263B35] shrink-0">
+            <UtensilsCrossed className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs font-medium text-stone-500 block">Tổng số bàn</span>
-            <span className="text-2xl font-extrabold text-stone-900 font-mono">{stats.total}</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Tổng số bàn</span>
+            <span className="text-[28px] font-bold text-[#263B35] font-mono tabular-nums leading-tight">{stats.total}</span>
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 flex items-center justify-center text-[#16a34a] shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
+        <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-emerald-50/55 p-4 shadow-sm flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+            <CheckCircle2 className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs font-medium text-stone-500 block">Trống sẵn sàng</span>
-            <span className="text-2xl font-extrabold text-[#16a34a] font-mono">{stats.available}</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Trống sẵn sàng</span>
+            <span className="text-[28px] font-bold text-emerald-800 font-mono tabular-nums leading-tight">{stats.available}</span>
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center text-[#ea580c] shrink-0">
-            <Users className="w-5 h-5" />
+        <div className="rounded-xl border border-red-200 border-t-2 border-t-[#8F2635] bg-red-50/55 p-4 shadow-sm flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-red-100 border border-red-200 flex items-center justify-center text-[#8F2635] shrink-0">
+            <Users className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs font-medium text-stone-500 block">Đang dùng bữa</span>
-            <span className="text-2xl font-extrabold text-[#ea580c] font-mono">{stats.occupied}</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Đang sử dụng</span>
+            <span className="text-[28px] font-bold text-[#8F2635] font-mono tabular-nums leading-tight">{stats.occupied}</span>
           </div>
         </div>
 
-        <div className="bg-white p-4 rounded-xl border border-stone-200/80 shadow-2xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center text-[#2563eb] shrink-0">
-            <Clock className="w-5 h-5" />
+        <div className="rounded-xl border border-amber-200 border-t-2 border-t-amber-600 bg-amber-50/60 p-4 shadow-sm flex items-center gap-3.5">
+          <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+            <Clock className="w-6 h-6" />
           </div>
           <div>
-            <span className="text-xs font-medium text-stone-500 block">Đã đặt trước</span>
-            <span className="text-2xl font-extrabold text-[#2563eb] font-mono">{stats.reserved}</span>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Đã đặt trước</span>
+            <span className="text-[28px] font-bold text-amber-800 font-mono tabular-nums leading-tight">{stats.reserved}</span>
           </div>
         </div>
       </div>
 
       {/* 3. CONTROLS BAR: FILTER, VIEW MODE, SEARCH, ZOOM, SIMULATION */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-stone-200/80 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-[#E5E7EB] shadow-sm">
         {/* Left: Area Filter & View mode */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2 bg-stone-50 h-10 px-3.5 rounded-lg border border-stone-200 text-sm">
-            <MapIcon className="w-4 h-4 text-stone-500" />
+          <div className="flex items-center gap-2 bg-[#F7F7F7] h-10 px-3.5 rounded-lg border border-[#E5E7EB] text-sm">
+            <MapIcon className="w-4 h-4 text-[#263B35]" />
             <select
               value={selectedArea}
               onChange={(e) => setSelectedArea(e.target.value)}
-              className="bg-transparent font-bold text-stone-800 focus:outline-none cursor-pointer"
+              className="bg-transparent font-semibold text-[#263238] focus:outline-none cursor-pointer"
             >
               <option value="all">Tất cả khu vực</option>
               <option value="Sảnh Trệt (Trong nhà)">Sảnh Trệt (Trong nhà)</option>
@@ -827,13 +888,11 @@ export const ReceptionPage: React.FC = () => {
             </select>
           </div>
 
-          <div className="flex items-center bg-stone-100 p-1 rounded-lg">
+          <div className="hv-tab-bar">
             <button
               onClick={() => handleViewModeChange('2d')}
-              className={`flex items-center gap-2 h-9 px-3.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
-                viewMode === '2d'
-                  ? 'bg-[#8F2635] text-[#FFFFFF]'
-                  : 'text-[#777777] hover:text-[#292929]'
+              className={`hv-tab-btn cursor-pointer ${
+                viewMode === '2d' ? 'hv-tab-active-brand' : ''
               }`}
             >
               <MapIcon className="w-4 h-4" />
@@ -841,10 +900,8 @@ export const ReceptionPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleViewModeChange('grid')}
-              className={`flex items-center gap-2 h-9 px-3.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-[#8F2635] text-[#FFFFFF]'
-                  : 'text-[#777777] hover:text-[#292929]'
+              className={`hv-tab-btn cursor-pointer ${
+                viewMode === 'grid' ? 'hv-tab-active-brand' : ''
               }`}
             >
               <LayoutGrid className="w-4 h-4" />
@@ -852,10 +909,8 @@ export const ReceptionPage: React.FC = () => {
             </button>
             <button
               onClick={() => handleViewModeChange('reservations')}
-              className={`flex items-center gap-2 h-9 px-3.5 rounded text-sm font-semibold transition-colors cursor-pointer ${
-                viewMode === 'reservations'
-                  ? 'bg-[#8F2635] text-[#FFFFFF]'
-                  : 'text-[#777777] hover:text-[#292929]'
+              className={`hv-tab-btn cursor-pointer ${
+                viewMode === 'reservations' ? 'hv-tab-active-brand' : ''
               }`}
             >
               <CalendarCheck className="w-4 h-4" />
@@ -990,6 +1045,33 @@ export const ReceptionPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Status Quick Filter Pills (Dễ lọc bàn theo trạng thái trên 2D & Thẻ lưới) */}
+      {viewMode !== 'reservations' && (
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { key: 'ALL', label: `Tất cả (${allVisualTables.length})`, active: 'bg-[#263B35] text-white border-[#263B35]' },
+            { key: 'AVAILABLE', label: 'Trống', active: 'bg-emerald-600 text-white border-emerald-600' },
+            { key: 'OCCUPIED', label: 'Đang sử dụng', active: 'bg-red-600 text-white border-red-600' },
+            { key: 'RESERVED', label: 'Đã đặt trước', active: 'bg-blue-600 text-white border-blue-600' },
+            { key: 'CLEANING', label: 'Đang dọn', active: 'bg-purple-600 text-white border-purple-600' },
+            { key: 'MAINTENANCE', label: 'Bảo trì', active: 'bg-gray-600 text-white border-gray-600' },
+          ].map((st) => (
+            <button
+              key={st.key}
+              type="button"
+              onClick={() => setStatusFilter(st.key)}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+                statusFilter === st.key
+                  ? st.active
+                  : 'bg-white text-[#292929] border-[#E5E5E5] hover:bg-[#F7F7F7]'
+              }`}
+            >
+              {st.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* 4. MAIN WORKSPACE: SPLIT SCREEN (2D FLOOR PLAN + RIGHT DETAIL PANEL) OR DEDICATED RESERVATION LIST */}
       {viewMode === 'reservations' ? (
         <ReceptionReservationList
@@ -1003,7 +1085,7 @@ export const ReceptionPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT / CENTER: 2D FLOOR PLAN OR GRID VIEW */}
-        <div className="lg:col-span-8 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-2.5 sm:p-4 overflow-hidden flex flex-col">
+        <div className="lg:col-span-8 bg-white rounded-lg border border-[#E5E5E5] shadow-sm p-3 sm:p-4 overflow-hidden flex flex-col">
           {viewMode === '2d' ? (
             <div className="overflow-x-auto pb-1">
               {/* Floor Plan Container (cho phép vuốt ngang dễ nhìn trên màn hình điện thoại) */}
@@ -1032,45 +1114,45 @@ export const ReceptionPage: React.FC = () => {
                     {/* 1. Sân Vườn Sinh Thái: Khu vườn cây xanh góc trên */}
                     <div
                       style={{ top: '6%', left: '20%' }}
-                      className="absolute bg-emerald-950/85 backdrop-blur-md text-emerald-200 text-[11px] font-bold px-3 py-1 rounded-xl border border-emerald-500/30 shadow-lg pointer-events-none flex items-center gap-1.5"
+                      className="absolute bg-[#263B35]/90 text-white text-[11px] font-semibold px-3 py-1 rounded-md border border-white/20 shadow pointer-events-none flex items-center gap-1.5"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                       <span>Sân Vườn Sinh Thái</span>
                     </div>
 
                     {/* 2. Phòng VIP Hoàng Gia 1: Phòng VIP bên trái (Bàn tròn 8 chỗ) */}
                     <div
-                      style={{ top: '32%', left: '12.8%', transform: 'translateX(-50%)' }}
-                      className="absolute bg-amber-950/85 backdrop-blur-md text-amber-200 text-[11px] font-bold px-2.5 py-1 rounded-xl border border-amber-500/30 shadow-lg pointer-events-none flex items-center gap-1"
+                      style={{ top: '29%', left: '12.8%', transform: 'translateX(-50%)' }}
+                      className="absolute bg-[#292929]/90 text-amber-200 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-amber-400/40 shadow pointer-events-none flex items-center gap-1 whitespace-nowrap"
                     >
-                      <Crown className="w-3 h-3 text-amber-400" />
-                      <span>Phòng VIP Hoàng Gia (VIP-01)</span>
+                      <Crown className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>Phòng VIP 1 (VIP-01)</span>
                     </div>
 
                     {/* 3. Phòng VIP Hoàng Gia 2: Phòng VIP giữa (Bàn chữ nhật 12 chỗ) */}
                     <div
-                      style={{ top: '32%', left: '29.5%', transform: 'translateX(-50%)' }}
-                      className="absolute bg-amber-950/85 backdrop-blur-md text-amber-200 text-[11px] font-bold px-2.5 py-1 rounded-xl border border-amber-500/30 shadow-lg pointer-events-none flex items-center gap-1"
+                      style={{ top: '36%', left: '29.5%', transform: 'translateX(-50%)' }}
+                      className="absolute bg-[#292929]/90 text-amber-200 text-[11px] font-semibold px-2.5 py-1 rounded-md border border-amber-400/40 shadow pointer-events-none flex items-center gap-1 whitespace-nowrap"
                     >
-                      <Crown className="w-3 h-3 text-amber-400" />
-                      <span>Phòng VIP Hoàng Gia (VIP-02)</span>
+                      <Crown className="w-3 h-3 text-amber-400 shrink-0" />
+                      <span>Phòng VIP 2 (VIP-02)</span>
                     </div>
 
                     {/* 4. Sảnh Trệt (Trong nhà): Gian trung tâm gỗ cao cấp */}
                     <div
-                      style={{ top: '32%', left: '65%', transform: 'translateX(-50%)' }}
-                      className="absolute bg-stone-900/85 backdrop-blur-md text-white text-[11px] font-bold px-3 py-1 rounded-xl border border-white/20 shadow-lg pointer-events-none flex items-center gap-1.5"
+                      style={{ top: '31%', left: '65%', transform: 'translateX(-50%)' }}
+                      className="absolute bg-[#292929]/90 text-white text-[11px] font-semibold px-3 py-1 rounded-md border border-white/20 shadow pointer-events-none flex items-center gap-1.5 whitespace-nowrap"
                     >
-                      <UtensilsCrossed className="w-3 h-3 text-amber-400" />
+                      <UtensilsCrossed className="w-3 h-3 text-white" />
                       <span>Sảnh Trệt (Trong nhà)</span>
                     </div>
 
                     {/* 5. Khu Bếp & Chế Biến: Khu bếp inox chế biến góc dưới bên trái */}
                     <div
                       style={{ top: '72%', left: '18%', transform: 'translateX(-50%)' }}
-                      className="absolute bg-stone-900/85 backdrop-blur-md text-orange-200 text-[11px] font-bold px-3 py-1 rounded-xl border border-orange-500/30 shadow-lg pointer-events-none flex items-center gap-1.5"
+                      className="absolute bg-[#292929]/90 text-white text-[11px] font-semibold px-3 py-1 rounded-md border border-white/20 shadow pointer-events-none flex items-center gap-1.5 whitespace-nowrap"
                     >
-                      <Coffee className="w-3 h-3 text-orange-400" />
+                      <Coffee className="w-3 h-3 text-amber-300" />
                       <span>Khu Bếp & Chế Biến</span>
                     </div>
 
@@ -1364,36 +1446,45 @@ export const ReceptionPage: React.FC = () => {
               {displayedTables.map((tbl) => {
                 const st = getStatusColor(tbl.effectiveStatus);
                 const isSelected = selectedCode === tbl.code;
+                const isVIP = tbl.code.startsWith('VIP') || tbl.area.toLowerCase().includes('vip');
 
                 return (
                   <div
                     key={tbl.code}
                     onClick={() => setSelectedCode(tbl.code)}
-                    className={`rounded-2xl border transition-all cursor-pointer overflow-hidden ${
+                    className={`group card-rms-hover rounded-lg overflow-hidden cursor-pointer ${
                       isSelected
-                        ? 'border-[#8F2635] ring-2 ring-[#8F2635]/30 bg-amber-50/40 shadow-sm'
-                        : 'border-stone-200 bg-white hover:border-stone-300'
+                        ? 'border-[#8F2635] ring-2 ring-[#8F2635]/25'
+                        : ''
                     }`}
                   >
-                    <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden">
+                    <div className="relative aspect-[4/3] bg-[#F7F7F7] overflow-hidden">
                       <img
                         src={tbl.image}
                         alt={tbl.code}
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute top-2.5 left-2.5 bg-stone-900/80 backdrop-blur-xs text-white text-xs font-mono font-bold px-2 py-0.5 rounded-md">
-                        {tbl.code}
+                      <div className="absolute top-2 left-2 flex items-center gap-1">
+                        <span className="bg-[#292929]/85 text-white text-xs font-mono font-bold px-2 py-0.5 rounded">
+                          {tbl.code}
+                        </span>
+                        {isVIP && (
+                          <span className="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded inline-flex items-center gap-0.5">
+                            <Crown className="w-2.5 h-2.5" />
+                            VIP
+                          </span>
+                        )}
                       </div>
-                      <div className={`absolute top-2.5 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full text-white ${st.bg}`}>
+                      <div className={`absolute top-2 right-2 text-[10px] font-bold px-2 py-0.5 rounded-full text-white ${st.bg}`}>
                         {st.label}
                       </div>
                     </div>
 
                     <div className="p-3">
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-bold text-xs text-stone-900">{tbl.area}</span>
-                        <span className="text-[10px] font-semibold text-stone-500 flex items-center gap-1">
-                          <Users className="w-3 h-3" />
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="font-bold text-xs text-stone-900 truncate">{tbl.area}</span>
+                        <span className="text-[11px] font-semibold text-stone-500 flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <Users className="w-3 h-3 shrink-0" />
                           {tbl.capacity} chỗ
                         </span>
                       </div>
@@ -1417,28 +1508,28 @@ export const ReceptionPage: React.FC = () => {
           )}
         </div>
 
-        {/* RIGHT COLUMN: TABLE DETAIL PANEL (Matching input_file_0.png) */}
+        {/* RIGHT COLUMN: TABLE DETAIL PANEL */}
         {currentTable ? (
-          <div className="lg:col-span-4 bg-white rounded-3xl border border-stone-200/90 shadow-sm p-5 space-y-4">
+          <div className="lg:col-span-4 bg-white rounded-lg border border-[#E5E5E5] shadow-sm p-5 space-y-4">
             {/* Panel Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-stone-400" />
-                <h2 className="font-sans font-bold text-base text-stone-900">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-stone-100">
+              <div className="flex items-center gap-2 min-w-0">
+                <Calendar className="w-4 h-4 text-stone-400 shrink-0" />
+                <h2 className="font-sans font-bold text-base text-stone-900 truncate">
                   Chi tiết bàn {currentTable.code}
                 </h2>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowTableDetailModal(true)}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded bg-[#8F2635] hover:bg-[#78202C] text-white flex items-center gap-1 cursor-pointer transition-colors"
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded bg-[#8F2635] hover:bg-[#70202D] text-white flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                 >
-                  <Eye className="w-3 h-3" />
+                  <Eye className="w-3 h-3 shrink-0" />
                   <span>Xem chi tiết</span>
                 </button>
                 <span
-                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
                     getStatusColor(currentTable.effectiveStatus).badgeBg
                   }`}
                 >
@@ -1446,7 +1537,7 @@ export const ReceptionPage: React.FC = () => {
                 </span>
                 <button
                   onClick={() => setSelectedCode('')}
-                  className="text-stone-400 hover:text-stone-700 p-0.5 rounded"
+                  className="text-stone-400 hover:text-stone-700 p-0.5 rounded shrink-0"
                   title="Đóng"
                 >
                   <X className="w-4 h-4" />
@@ -1780,8 +1871,9 @@ export const ReceptionPage: React.FC = () => {
                         </div>
                       )}
                       {!win.canCheckIn && (
-                        <div className="text-[10px] text-amber-700 font-medium pt-0.5">
-                          ⏳ {win.message}
+                        <div className="text-[10px] text-amber-700 font-medium pt-0.5 flex items-center gap-1">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>{win.message}</span>
                         </div>
                       )}
                     </div>
@@ -1804,35 +1896,48 @@ export const ReceptionPage: React.FC = () => {
               ? getCheckInWindowState(nextPendingRes.reservationTime)
               : { canCheckIn: true, message: '' };
             return (
-              <div className="pt-2 grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowTableDetailModal(true)}
-                  className="py-2.5 px-2 bg-[#8F2635] hover:bg-[#78202C] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Chi tiết bàn</span>
-                </button>
+              <div className="pt-2 space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowTableDetailModal(true)}
+                    className="py-2.5 px-2 bg-[#8F2635] hover:bg-[#70202D] text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Chi tiết bàn</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleCreateOrderAction}
-                  className="py-2.5 px-2 bg-white hover:bg-stone-50 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold shadow-2xs transition-all flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <FilePlus className="w-3.5 h-3.5 text-stone-500" />
-                  <span>Tạo đơn</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleCreateOrderAction}
+                    className="py-2.5 px-2 bg-white hover:bg-stone-50 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold shadow-2xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <FilePlus className="w-3.5 h-3.5 text-stone-500" />
+                    <span>Tạo đơn</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleCheckInAction}
-                  disabled={Boolean(nextPendingRes && !checkInWin.canCheckIn)}
-                  title={nextPendingRes && !checkInWin.canCheckIn ? checkInWin.message : 'Nhận bàn đón khách'}
-                  className="py-2.5 px-2 bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Nhận bàn</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleCheckInAction}
+                    disabled={Boolean(nextPendingRes && !checkInWin.canCheckIn)}
+                    title={nextPendingRes && !checkInWin.canCheckIn ? checkInWin.message : 'Nhận bàn đón khách'}
+                    className="py-2.5 px-2 bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" />
+                    <span>Nhận bàn</span>
+                  </button>
+                </div>
+
+                {currentTable.serviceSessions?.[0]?.status === 'OPEN' && (
+                  <button
+                    type="button"
+                    onClick={handleOpenTransferModal}
+                    className="w-full py-2 px-3 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Chuyển bàn đang phục vụ</span>
+                  </button>
+                )}
               </div>
             );
           })()}
@@ -1992,8 +2097,9 @@ export const ReceptionPage: React.FC = () => {
                             </div>
                           )}
                           {!win.canCheckIn && (
-                            <div className="sm:col-span-2 text-[11px] text-amber-700 font-medium">
-                              ⏳ {win.message}
+                            <div className="sm:col-span-2 text-[11px] text-amber-700 font-medium flex items-center gap-1">
+                              <Clock className="w-3 h-3 shrink-0" />
+                              <span>{win.message}</span>
                             </div>
                           )}
                         </div>
@@ -2071,9 +2177,9 @@ export const ReceptionPage: React.FC = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {([
                     { code: 'AVAILABLE', label: 'Trống', active: 'bg-emerald-600 text-white border-emerald-600' },
-                    { code: 'OCCUPIED', label: 'Phục vụ', active: 'bg-amber-600 text-white border-amber-600' },
+                    { code: 'OCCUPIED', label: 'Đang sử dụng', active: 'bg-red-600 text-white border-red-600' },
                     { code: 'CLEANING', label: 'Đang dọn', active: 'bg-purple-600 text-white border-purple-600' },
-                    { code: 'MAINTENANCE', label: 'Bảo trì', active: 'bg-rose-600 text-white border-rose-600' },
+                    { code: 'MAINTENANCE', label: 'Bảo trì', active: 'bg-gray-600 text-white border-gray-600' },
                   ] as const).map((s) => (
                     <button
                       key={s.code}
@@ -2124,15 +2230,121 @@ export const ReceptionPage: React.FC = () => {
                 >
                   Mở gọi món
                 </button>
+                {activeSession?.status === 'OPEN' && (
+                  <button
+                    type="button"
+                    onClick={handleOpenTransferModal}
+                    className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    <span>Chuyển bàn</span>
+                  </button>
+                )}
               </div>
               <button
                 type="button"
                 onClick={() => setShowTableDetailModal(false)}
-                className="px-4 py-2 bg-[#8F2635] hover:bg-[#78202C] text-white rounded text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 bg-[#8F2635] hover:bg-[#70202D] text-white rounded text-xs font-semibold cursor-pointer"
               >
                 Đóng
               </button>
             </div>
+          </div>
+        </div>
+      );
+    })()}
+
+    {/* MODAL CHUYỂN BÀN ĐANG PHỤC VỤ */}
+    {showTransferModal && currentTable && (() => {
+      const activeSession = currentTable.serviceSessions?.[0];
+      const guestNeed = activeSession?.guestCount || 2;
+      const eligibleTargets = allVisualTables.filter(
+        (t) => t.dbId && t.dbId !== currentTable.dbId && t.effectiveStatus === 'AVAILABLE' && t.capacity >= guestNeed
+      );
+      return (
+        <div
+          className="fixed inset-0 z-[60] bg-[#292929]/55 flex items-center justify-center p-4"
+          onClick={() => !transferringTable && setShowTransferModal(false)}
+        >
+          <div
+            className="bg-white border border-[#E5E5E5] rounded-xl shadow-xl w-full max-w-md p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
+              <div className="flex items-center gap-2">
+                <ArrowRightLeft className="w-4 h-4 text-[#8F2635]" />
+                <h3 className="text-base font-bold text-[#292929]">
+                  Chuyển bàn {currentTable.code} sang bàn mới
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTransferModal(false)}
+                className="p-1 text-[#777777] hover:text-[#292929] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmTransferTable} className="space-y-3.5 text-xs">
+              <div className="p-3 rounded-lg bg-[#F7F7F7] border border-[#E5E5E5] text-[#292929]">
+                Giữ nguyên phiên phục vụ (<strong>{guestNeed} khách</strong>), toàn bộ món đã gọi và hóa đơn tạm tính. Bàn <strong>{currentTable.code}</strong> sẽ chuyển sang trạng thái <strong>Đang dọn</strong>.
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#292929] mb-1">
+                  Chọn bàn đích trống (đủ {guestNeed}+ khách) *
+                </label>
+                {eligibleTargets.length === 0 ? (
+                  <p className="text-rose-700 bg-rose-50 border border-rose-200 rounded p-2.5">
+                    Hiện không có bàn trống khác đủ sức chứa {guestNeed} khách.
+                  </p>
+                ) : (
+                  <select
+                    required
+                    value={transferTargetTableId}
+                    onChange={(e) => setTransferTargetTableId(e.target.value)}
+                    className="w-full h-10 px-3 bg-white border border-[#E5E5E5] rounded-lg text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+                  >
+                    <option value="">-- Chọn bàn đích --</option>
+                    {eligibleTargets.map((t) => (
+                      <option key={t.dbId} value={t.dbId}>
+                        Bàn {t.code} ({t.capacity} chỗ • {t.area})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#292929] mb-1">Lý do chuyển bàn</label>
+                <input
+                  type="text"
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  placeholder="VD: Khách muốn đổi sang khu vực yên tĩnh / VIP..."
+                  className="w-full h-10 px-3 bg-white border border-[#E5E5E5] rounded-lg text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E5E5]">
+                <button
+                  type="button"
+                  disabled={transferringTable}
+                  onClick={() => setShowTransferModal(false)}
+                  className="px-4 py-2 rounded-lg border border-[#E5E5E5] bg-white text-[#292929] font-medium cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={transferringTable || !transferTargetTableId || eligibleTargets.length === 0}
+                  className="btn-rms-primary px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {transferringTable ? 'Đang chuyển bàn...' : 'Xác nhận chuyển bàn'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       );

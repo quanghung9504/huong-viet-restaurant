@@ -103,7 +103,7 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
 
         <button
           onClick={onPrintReport}
-          className="px-3.5 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
+          className="btn-rms-primary px-4 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
         >
           <Printer className="w-3.5 h-3.5" />
           <span>In Báo Cáo Quyết Toán Ca</span>
@@ -126,7 +126,7 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
         </div>
 
         {/* Thông tin ca làm việc */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] text-xs">
           <div>
             <span className="text-[#777777] block">Thu ngân lập báo cáo:</span>
             <span className="font-semibold text-[#292929]">{currentUserName}</span>
@@ -137,17 +137,17 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
           </div>
           <div>
             <span className="text-[#777777] block">Trạng thái két:</span>
-            <span className="font-semibold text-[#27834A]">Đã chốt sổ giao dịch</span>
+            <span className="font-semibold text-[#1E6F43]">Đã chốt sổ giao dịch</span>
           </div>
         </div>
 
         {/* Bảng phân tích chi tiết cơ cấu doanh thu */}
-        <div className="border border-[#E5E5E5] rounded overflow-hidden">
-          <div className="bg-[#F7F7F7] px-3.5 py-2 border-b border-[#E5E5E5] text-xs font-semibold text-[#777777]">
+        <div className="border border-[#E5E5E5] rounded-xl overflow-hidden">
+          <div className="bg-[#F5F5F5] px-3.5 py-2.5 border-b border-[#E5E5E5] text-xs font-semibold text-[#263B35]">
             CƠ CẤU DOANH THU THEO PHƯƠNG THỨC THANH TOÁN
           </div>
-          <table className="w-full text-left text-xs border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-xs border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Phương thức thanh toán</th>
                 <th className="py-2.5 px-3 text-center">Số giao dịch</th>
@@ -156,9 +156,9 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E5E5]">
-              <tr className="hover:bg-[#F7F7F7]">
+              <tr className="hover:bg-[#F5F5F5]">
                 <td className="py-2.5 px-3 font-medium text-[#292929] flex items-center gap-2">
-                  <Banknote className="w-3.5 h-3.5 text-[#27834A]" />
+                  <Banknote className="w-3.5 h-3.5 text-[#1E6F43]" />
                   <span>Tiền mặt tại két (CASH)</span>
                 </td>
                 <td className="py-2.5 px-3 text-center font-mono">{cashPayments.count}</td>
@@ -169,7 +169,7 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
                   {totalRevenue > 0 ? Math.round((cashPayments.amount / totalRevenue) * 100) : 0}%
                 </td>
               </tr>
-              <tr className="hover:bg-[#F7F7F7]">
+              <tr className="hover:bg-[#F5F5F5]">
                 <td className="py-2.5 px-3 font-medium text-[#292929] flex items-center gap-2">
                   <QrCode className="w-3.5 h-3.5 text-[#2563eb]" />
                   <span>Chuyển khoản ngân hàng</span>
@@ -182,7 +182,7 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
                   {totalRevenue > 0 ? Math.round((qrPayments.amount / totalRevenue) * 100) : 0}%
                 </td>
               </tr>
-              <tr className="hover:bg-[#F7F7F7]">
+              <tr className="hover:bg-[#F5F5F5]">
                 <td className="py-2.5 px-3 font-medium text-[#292929] flex items-center gap-2">
                   <CreditCard className="w-3.5 h-3.5 text-[#777777]" />
                   <span>Quẹt thẻ máy POS (CREDIT_CARD)</span>
@@ -195,7 +195,7 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
                   {totalRevenue > 0 ? Math.round((cardPayments.amount / totalRevenue) * 100) : 0}%
                 </td>
               </tr>
-              <tr className="hover:bg-[#F7F7F7]">
+              <tr className="hover:bg-[#F5F5F5]">
                 <td className="py-2.5 px-3 font-medium text-[#292929] flex items-center gap-2">
                   <CreditCard className="w-3.5 h-3.5 text-[#8F2635]" />
                   <span>Cổng thanh toán online (VNPay / MoMo)</span>
@@ -209,7 +209,7 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
                 </td>
               </tr>
             </tbody>
-            <tfoot className="bg-[#F7F7F7] font-semibold border-t border-[#E5E5E5]">
+            <tfoot className="bg-[#F5F5F5] font-semibold border-t border-[#E5E5E5]">
               <tr>
                 <td className="py-2.5 px-3 text-[#292929]">TỔNG THỰC THU TRONG CA</td>
                 <td className="py-2.5 px-3 text-center font-mono">{paidInvoices.length} HĐ</td>
@@ -223,16 +223,16 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
         </div>
 
         {/* Chỉ số hoàn tiền & Điều chỉnh */}
-        <div className="grid grid-cols-2 gap-3 p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-xs">
+        <div className="grid grid-cols-2 gap-3 p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] text-xs">
           <div>
             <span className="text-[#777777] block">Hóa đơn hoàn tiền (REFUNDED):</span>
-            <span className="font-mono font-bold text-[#C73535]">
+            <span className="font-mono font-bold text-[#B91C1C]">
               {refundedInvoices.length} HĐ ({refundedTotal.toLocaleString('vi-VN')} đ)
             </span>
           </div>
           <div>
             <span className="text-[#777777] block">Số hóa đơn thành công:</span>
-            <span className="font-mono font-bold text-[#27834A]">
+            <span className="font-mono font-bold text-[#1E6F43]">
               {paidInvoices.length} hóa đơn hợp lệ
             </span>
           </div>

@@ -70,23 +70,23 @@ export const HomePage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
+    <div className="min-h-screen bg-[#F5F5F5] text-[#292929]">
       {/* 1. SLIDESHOW GIỚI THIỆU NHÀ HÀNG (10 Ảnh - 2.000ms chuyển mượt mà) */}
       <HomeHeroSlideshow />
 
       {/* Authenticated Role Shortcut Strip */}
       {user && (
-        <div className="bg-stone-900 border-b border-amber-900/40 py-3 px-4">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-sm text-stone-300">
+        <div className="bg-[#263B35] border-b border-[#314B44] py-2.5 px-4">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 text-sm text-[#C5D2CE]">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-400" />
+              <Sparkles className="w-4 h-4 text-white" />
               <span>
                 Xin chào: <strong className="text-white">{user.fullName || user.email}</strong>
               </span>
             </div>
             <Link
               to={getWorkspacePath(user.role)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs transition-colors"
+              className="btn-rms-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium text-xs"
             >
               <span>Vào không gian {user.role === 'CUSTOMER' ? 'Khách hàng' : 'Nghiệp vụ'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -96,15 +96,15 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* 2. GIỚI THIỆU NGẮN VỀ HƯƠNG VIỆT */}
-      <section className="py-10 sm:py-16 bg-white border-b border-stone-200">
+      <section className="py-10 sm:py-14 bg-white border-b border-[#E5E5E5]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 sm:gap-12 items-center">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-semibold uppercase tracking-wider mb-4">
-                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                Về Chúng Tôi • Tinh Hoa Ẩm Thực
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-[#8F2635]/10 border border-[#8F2635]/20 text-[#8F2635] text-xs font-semibold uppercase tracking-wider mb-3">
+                <Sparkles className="w-3.5 h-3.5 text-[#8F2635]" />
+                Về Chúng Tôi • Hương Việt – Ẩm thực Tinh hoa
               </div>
-              <h2 className="text-3xl sm:text-4xl font-bold font-display text-stone-900 mb-6 leading-tight">
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#292929] mb-4 leading-tight">
                 Hương Việt — Trọn Vị Ẩm Thực Việt, Đậm Tình Sum Họp
               </h2>
               <p className="text-stone-600 text-base leading-relaxed mb-6 font-light">
@@ -132,16 +132,16 @@ export const HomePage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   to="/reservation"
-                  className="px-5 py-2.5 bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs rounded transition-colors flex items-center gap-1.5"
+                  className="btn-rms-primary px-5 py-2.5 text-sm font-medium rounded-md flex items-center gap-2"
                 >
-                  <CalendarCheck className="w-3.5 h-3.5" />
+                  <CalendarCheck className="w-4 h-4" />
                   Đặt Bàn Ngay
                 </Link>
                 <Link
                   to="/menu"
-                  className="px-5 py-2.5 bg-[#F7F7F7] hover:bg-[#E5E5E5] text-[#292929] border border-[#E5E5E5] font-medium text-xs rounded transition-colors flex items-center gap-1.5"
+                  className="btn-rms-secondary px-5 py-2.5 text-sm font-medium rounded-md flex items-center gap-2"
                 >
-                  <BookOpen className="w-3.5 h-3.5" />
+                  <BookOpen className="w-4 h-4" />
                   Khám Phá Thực Đơn
                 </Link>
               </div>
@@ -170,7 +170,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 3. DANH MỤC & MÓN ĂN NỔI BẬT (Lọc bỏ ITEM-*) */}
-      <section className="py-20 bg-stone-50">
+      <section className="py-20 bg-[#F5F5F5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-12">
             <div>
@@ -273,7 +273,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 4. KHÔNG GIAN NHÀ HÀNG: TRONG NHÀ, SÂN VƯỜN & PHÒNG VIP */}
-      <section className="py-20 bg-stone-100">
+      <section className="py-20 bg-[#F5F5F5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-16">
             <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
@@ -367,7 +367,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 5. CÁC TIỆN ÍCH HOẶC DỊCH VỤ ĐẶT BÀN */}
-      <section className="py-10 sm:py-16 bg-white border-y border-stone-200">
+      <section className="py-10 sm:py-16 bg-white border-y border-[#E5E5E5]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-12">
             <span className="text-xs font-bold text-brand-600 uppercase tracking-widest block mb-2">
@@ -415,31 +415,30 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 6. KHU VỰC KÊU GỌI ĐẶT BÀN (FORM ĐẶT BÀN NHANH) */}
-      <section className="py-12 sm:py-20 bg-gradient-to-br from-stone-950 via-stone-900 to-amber-950 text-white relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:16px_16px]" />
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 relative z-10">
-          <div className="text-center mb-6 sm:mb-10">
-            <span className="text-xs font-bold text-amber-400 uppercase tracking-widest block mb-2">
+      <section className="py-12 sm:py-16 bg-[#263B35] text-white">
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="text-center mb-6 sm:mb-8">
+            <span className="text-xs font-semibold text-white/80 uppercase tracking-wider block mb-2">
               Đặt Bàn Trực Tuyến
             </span>
-            <h2 className="text-2xl sm:text-4xl font-bold font-display text-white mb-3 sm:mb-4">
-              Sẵn Sàng Cho Bữa Tiệc Ẩm Thực Tinh Hoa
+            <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3">
+              Sẵn Sàng Cho Bữa Tiệc Ẩm Thực Hương Việt
             </h2>
-            <p className="text-stone-300 text-xs sm:text-sm max-w-xl mx-auto">
-              Đặt bàn trước để được ưu tiên sắp xếp vị trí ngắm cảnh đẹp nhất và phục vụ chu đáo nhất.
+            <p className="text-white/85 text-xs sm:text-sm max-w-xl mx-auto">
+              Đặt bàn trước để được ưu tiên sắp xếp vị trí phù hợp và phục vụ chu đáo nhất.
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 sm:p-8 shadow-lg text-stone-900 border border-stone-200">
+          <div className="bg-white rounded-lg p-4 sm:p-6 shadow-sm text-[#292929] border border-[#E5E5E5]">
             <form onSubmit={handleQuickBook} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
               <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                <label className="block text-xs font-semibold text-[#292929] mb-1.5 text-left">
                   Chi Nhánh
                 </label>
                 <select
                   value={quickBranch}
                   onChange={(e) => setQuickBranch(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  className="w-full h-10 px-3 text-sm rounded-md bg-[#F5F5F5] border border-[#E5E5E5] text-[#292929] focus:outline-none focus:border-[#8F2635]"
                 >
                   {branches.length > 0 ? (
                     branches.map((b) => (
@@ -454,7 +453,7 @@ export const HomePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                <label className="block text-xs font-semibold text-[#292929] mb-1.5 text-left">
                   Ngày Đến
                 </label>
                 <input
@@ -467,12 +466,12 @@ export const HomePage: React.FC = () => {
                     day: '2-digit',
                   }).format(new Date())}
                   onChange={(e) => setQuickDate(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  className="w-full h-10 px-3 text-sm rounded-md bg-[#F5F5F5] border border-[#E5E5E5] text-[#292929] focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                <label className="block text-xs font-semibold text-[#292929] mb-1.5 text-left">
                   Giờ Đến (08:00–22:30)
                 </label>
                 <input
@@ -481,18 +480,18 @@ export const HomePage: React.FC = () => {
                   min="08:00"
                   max="22:30"
                   onChange={(e) => setQuickTime(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  className="w-full h-10 px-3 text-sm rounded-md bg-[#F5F5F5] border border-[#E5E5E5] text-[#292929] focus:outline-none focus:border-[#8F2635]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1.5 text-left">
+                <label className="block text-xs font-semibold text-[#292929] mb-1.5 text-left">
                   Số Lượng Khách
                 </label>
                 <select
                   value={quickGuests}
                   onChange={(e) => setQuickGuests(e.target.value)}
-                  className="w-full h-11 px-3 text-sm rounded-xl bg-stone-50 border border-stone-200 text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  className="w-full h-10 px-3 text-sm rounded-md bg-[#F5F5F5] border border-[#E5E5E5] text-[#292929] focus:outline-none focus:border-[#8F2635]"
                 >
                   <option value="2">2 Khách (Bàn Đôi)</option>
                   <option value="4">4 Khách (Gia đình)</option>
@@ -505,7 +504,7 @@ export const HomePage: React.FC = () => {
               <div>
                 <button
                   type="submit"
-                  className="w-full h-11 px-4 bg-[#8F2635] hover:bg-[#781f2c] text-white font-medium text-xs rounded transition-colors flex items-center justify-center gap-1.5"
+                  className="btn-rms-primary w-full h-10 px-4 font-medium text-sm rounded-md flex items-center justify-center gap-1.5"
                 >
                   Tìm Bàn Trống
                   <ChevronRight className="w-4 h-4" />
@@ -517,16 +516,16 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 7. FOOTER CHỨA THÔNG TIN LIÊN HỆ THỰC TẾ */}
-      <footer className="bg-stone-900 text-stone-400 py-12 border-t border-stone-800 text-sm">
+      <footer className="bg-[#1E302B] text-[#C5D2CE] py-10 border-t border-[#314B44] text-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8">
           <div>
-            <h3 className="text-white font-display text-lg font-bold mb-3">
-              Hương Việt — Ẩm Thực Tinh Hoa
+            <h3 className="text-white text-lg font-bold mb-3">
+              Hương Việt – Ẩm thực Tinh hoa
             </h3>
-            <p className="text-xs text-stone-400 leading-relaxed mb-4">
-              Không gian ẩm thực truyền thống kết hợp chuẩn mực dịch vụ đương đại. Trọn vị quê hương, ấm tình sum vầy.
+            <p className="text-xs text-white/75 leading-relaxed mb-4">
+              Hệ thống Quản lý Nhà hàng & Đặt bàn Trực tuyến. Không gian ẩm thực truyền thống kết hợp vận hành hiện đại.
             </p>
-            <div className="text-xs text-stone-500">
+            <div className="text-xs text-white/70">
               © 2026 Nhà hàng Hương Việt. Bản quyền được bảo lưu.
             </div>
           </div>
@@ -535,15 +534,15 @@ export const HomePage: React.FC = () => {
             <h4 className="text-white font-semibold text-sm mb-3">Thông Tin Liên Hệ</h4>
             <ul className="space-y-2 text-xs">
               <li className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
-                <span>Quận 12, TP. Hồ Chí Minh</span>
+                <MapPin className="w-4 h-4 text-white shrink-0" />
+                <span>136 Nguyễn Du, Quận 1, TP. Hồ Chí Minh</span>
               </li>
               <li className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-amber-500 shrink-0" />
+                <Phone className="w-4 h-4 text-white shrink-0" />
                 <span>Hotline Đặt Bàn: 0333937297</span>
               </li>
               <li className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-amber-500 shrink-0" />
+                <Mail className="w-4 h-4 text-white shrink-0" />
                 <span>Email: quanghung@gmail.com</span>
               </li>
             </ul>
@@ -551,23 +550,23 @@ export const HomePage: React.FC = () => {
 
           <div>
             <h4 className="text-white font-semibold text-sm mb-3">Thời Gian Hoạt Động</h4>
-            <p className="text-xs text-stone-400 mb-2">
-              Thứ Hai — Chủ Nhật: <strong>10:00 — 22:30</strong>
+            <p className="text-xs text-white/85 mb-2">
+              Thứ Hai — Chủ Nhật: <strong>08:00 — 22:30</strong>
             </p>
-            <p className="text-xs text-stone-500 mb-4">
+            <p className="text-xs text-white/70 mb-4">
               (Bao gồm các ngày lễ và Tết nguyên đán)
             </p>
             <div className="flex gap-3">
               <Link
                 to="/reservation"
-                className="text-xs font-semibold text-amber-400 hover:text-amber-300 underline"
+                className="text-xs font-semibold text-white hover:underline"
               >
                 Đặt bàn giữ chỗ
               </Link>
               <span>•</span>
               <Link
                 to="/menu"
-                className="text-xs font-semibold text-amber-400 hover:text-amber-300 underline"
+                className="text-xs font-semibold text-white hover:underline"
               >
                 Xem thực đơn
               </Link>

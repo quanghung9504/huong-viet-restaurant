@@ -4,6 +4,7 @@ import { TokenPayload } from '../../lib/jwt.js';
 import { Prisma } from '@prisma/client';
 import { acquireBranchAdvisoryLock, lockBranchInventoryRows } from './inventory-lock.helper.js';
 import { realtimeEvents } from '../../realtime/socket.js';
+import { notificationService } from '../notifications/notification.service.js';
 
 export interface CreateStocktakeInput {
   branchId?: string;
@@ -704,6 +705,20 @@ export class StocktakeService {
           });
         } catch {
           // Non-blocking realtime notification
+        }
+
+        const varianceCount = session.items.filter((it: any) => Number(it.varianceQuantity || 0) !== 0).length;
+        if (varianceCount > 0) {
+          void notificationService.dispatch({
+            branchId: session.branchId,
+            roles: ['MANAGER', 'SUPER_ADMIN', 'INVENTORY_MANAGER'],
+            excludeUserId: user.userId,
+            type: 'INVENTORY',
+            title: `Kiểm kê có chênh lệch: ${session.sessionNumber}`,
+            message: `Phiếu kiểm kê ${session.sessionNumber} có ${varianceCount} nguyên liệu chênh lệch tồn thực tế cần duyệt.`,
+            link: `/inventory?tab=audit`,
+            dedupKey: `stocktake-var:${session.id}`,
+          });
         }
 
         return this.getStocktakeSessionById(id, user);

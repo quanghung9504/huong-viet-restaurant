@@ -44,9 +44,14 @@ export const ShiftSchedulerPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Filter
+  // Filter & Calendar View Mode
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [selectedShiftType, setSelectedShiftType] = useState<string>('all');
+  const [calendarMode, setCalendarMode] = useState<'week' | 'month'>('week');
+  const [monthCursor, setMonthCursor] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -66,8 +71,15 @@ export const ShiftSchedulerPage: React.FC = () => {
     return d;
   });
 
-  const startDateStr = weekDays[0].toISOString().split('T')[0];
-  const endDateStr = weekDays[6].toISOString().split('T')[0];
+  const calendarDays =
+    calendarMode === 'week'
+      ? weekDays
+      : Array.from({
+          length: new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 0).getDate(),
+        }).map((_, i) => new Date(monthCursor.getFullYear(), monthCursor.getMonth(), i + 1));
+
+  const startDateStr = calendarDays[0].toISOString().split('T')[0];
+  const endDateStr = calendarDays[calendarDays.length - 1].toISOString().split('T')[0];
 
   const loadShiftsAndEmployees = async () => {
     setLoading(true);
@@ -145,6 +157,8 @@ export const ShiftSchedulerPage: React.FC = () => {
   const handleShiftPresetChange = (preset: string) => {
     if (preset === 'Ca Sáng') {
       setFormData((prev) => ({ ...prev, shiftName: preset, startTime: '08:00', endTime: '16:00' }));
+    } else if (preset === 'Ca Chiều') {
+      setFormData((prev) => ({ ...prev, shiftName: preset, startTime: '14:00', endTime: '22:00' }));
     } else if (preset === 'Ca Tối') {
       setFormData((prev) => ({ ...prev, shiftName: preset, startTime: '16:00', endTime: '23:00' }));
     } else if (preset === 'Ca Gãy') {
@@ -223,19 +237,19 @@ export const ShiftSchedulerPage: React.FC = () => {
         );
       case 'ACTIVE':
         return (
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
             Đang làm
           </span>
         );
       case 'COMPLETED':
         return (
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30">
             Hoàn tất
           </span>
         );
       case 'ABSENT':
         return (
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
             Vắng
           </span>
         );
@@ -249,30 +263,24 @@ export const ShiftSchedulerPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] p-4 sm:p-6 space-y-4">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-[#777777]">
-        <Home className="w-3.5 h-3.5" />
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span>Hệ thống quản lý</span>
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span className="text-[#292929] font-medium">Lịch phân ca nhân viên</span>
-      </div>
-
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] space-y-4">
       {/* Header */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] flex items-center gap-2.5">
-            <Calendar className="w-6 h-6 text-[#8F2635]" />
-            Lịch phân ca tuần
+          <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929] flex items-center gap-2.5">
+            <Calendar className="w-5 h-5 text-[#8F2635]" />
+            Phân ca làm việc nhân viên
           </h1>
+          <p className="text-xs text-[#777777] mt-0.5">
+            Lịch làm việc theo tuần/tháng, ca sáng, chiều, tối và theo dõi trạng thái ca làm.
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5">
           <button
             onClick={loadShiftsAndEmployees}
             disabled={loading}
-            className="h-10 px-4 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#F7F7F7] flex items-center gap-2 transition-colors"
+            className="btn-rms-secondary h-10 px-4 rounded-md text-sm font-medium flex items-center gap-2"
             title="Làm mới"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -280,7 +288,7 @@ export const ShiftSchedulerPage: React.FC = () => {
           </button>
           <button
             onClick={() => handleOpenCreateModal()}
-            className="h-10 px-4 bg-[#8F2635] text-white rounded text-sm font-medium hover:bg-[#781f2c] flex items-center gap-2 transition-colors"
+            className="btn-rms-primary h-10 px-4 rounded-md text-sm font-medium flex items-center gap-2"
           >
             <Plus className="w-4 h-4" />
             Phân ca mới
@@ -288,40 +296,101 @@ export const ShiftSchedulerPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Summary KPI Bar */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl border border-[#263B35]/20 border-t-2 border-t-[#263B35] bg-[#263B35]/[0.04] p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Tổng số ca</div>
+          <div className="text-[28px] font-bold font-mono text-[#263B35] mt-1 tabular-nums">{filteredShifts.length}</div>
+        </div>
+        <div className="rounded-xl border border-blue-200 border-t-2 border-t-blue-600 bg-blue-50/55 p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Đã xếp lịch</div>
+          <div className="text-[28px] font-bold font-mono text-blue-900 mt-1 tabular-nums">
+            {filteredShifts.filter((s) => s.status === 'SCHEDULED').length}
+          </div>
+        </div>
+        <div className="rounded-xl border border-amber-200 border-t-2 border-t-amber-600 bg-amber-50/60 p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Đang làm việc</div>
+          <div className="text-[28px] font-bold font-mono text-amber-800 mt-1 tabular-nums">
+            {filteredShifts.filter((s) => s.status === 'ACTIVE').length}
+          </div>
+        </div>
+        <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-emerald-50/55 p-4 sm:p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wide text-[#6B7280]">Hoàn tất</div>
+          <div className="text-[28px] font-bold font-mono text-emerald-800 mt-1 tabular-nums">
+            {filteredShifts.filter((s) => s.status === 'COMPLETED').length}
+          </div>
+        </div>
+      </div>
+
       {/* Success Alert */}
       {successMsg && (
-        <div className="p-3.5 bg-[#27834A]/10 border border-[#27834A]/30 text-[#27834A] rounded flex items-center gap-2 text-sm">
+        <div className="p-3.5 bg-[#1E6F43]/10 border border-[#1E6F43]/30 text-[#1E6F43] rounded flex items-center gap-2 text-sm">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* Week Navigator & Filters */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
-        <div className="flex items-center gap-2">
+      {/* Week / Month Navigator & Filters */}
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="hv-tab-bar mr-1">
+            <button
+              type="button"
+              onClick={() => setCalendarMode('week')}
+              className={`hv-tab-btn cursor-pointer ${
+                calendarMode === 'week' ? 'hv-tab-active' : ''
+              }`}
+            >
+              Theo tuần
+            </button>
+            <button
+              type="button"
+              onClick={() => setCalendarMode('month')}
+              className={`hv-tab-btn cursor-pointer ${
+                calendarMode === 'month' ? 'hv-tab-active' : ''
+              }`}
+            >
+              Theo tháng
+            </button>
+          </div>
+
           <button
-            onClick={handlePrevWeek}
-            className="h-10 w-10 flex items-center justify-center bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
-            title="Tuần trước"
+            onClick={() => {
+              if (calendarMode === 'week') handlePrevWeek();
+              else setMonthCursor(new Date(monthCursor.getFullYear(), monthCursor.getMonth() - 1, 1));
+            }}
+            className="h-10 w-10 flex items-center justify-center bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
+            title="Trước"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
-            onClick={handleCurrentWeek}
-            className="h-10 px-4 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
+            onClick={() => {
+              if (calendarMode === 'week') handleCurrentWeek();
+              else {
+                const now = new Date();
+                setMonthCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+              }
+            }}
+            className="h-10 px-4 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm font-medium text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
           >
-            Tuần này
+            {calendarMode === 'week' ? 'Tuần này' : 'Tháng này'}
           </button>
           <button
-            onClick={handleNextWeek}
-            className="h-10 w-10 flex items-center justify-center bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
-            title="Tuần sau"
+            onClick={() => {
+              if (calendarMode === 'week') handleNextWeek();
+              else setMonthCursor(new Date(monthCursor.getFullYear(), monthCursor.getMonth() + 1, 1));
+            }}
+            className="h-10 w-10 flex items-center justify-center bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-[#292929] hover:bg-[#E5E5E5]/50 transition-colors"
+            title="Sau"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
 
-          <span className="font-semibold text-sm text-[#292929] ml-2">
-            {weekDays[0].toLocaleDateString('vi-VN')} – {weekDays[6].toLocaleDateString('vi-VN')}
+          <span className="font-semibold text-sm text-[#292929] ml-1">
+            {calendarMode === 'week'
+              ? `${weekDays[0].toLocaleDateString('vi-VN')} – ${weekDays[6].toLocaleDateString('vi-VN')}`
+              : `Tháng ${monthCursor.getMonth() + 1}/${monthCursor.getFullYear()}`}
           </span>
         </div>
 
@@ -334,7 +403,7 @@ export const ShiftSchedulerPage: React.FC = () => {
           <select
             value={selectedEmployeeId}
             onChange={(e) => setSelectedEmployeeId(e.target.value)}
-            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
           >
             <option value="all">Tất cả nhân viên ({employees.length})</option>
             {employees.map((emp) => (
@@ -347,28 +416,35 @@ export const ShiftSchedulerPage: React.FC = () => {
           <select
             value={selectedShiftType}
             onChange={(e) => setSelectedShiftType(e.target.value)}
-            className="h-8 px-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-xs text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
           >
             <option value="all">Tất cả ca</option>
             <option value="Ca Sáng">Ca Sáng (08:00 - 16:00)</option>
+            <option value="Ca Chiều">Ca Chiều (14:00 - 22:00)</option>
             <option value="Ca Tối">Ca Tối (16:00 - 23:00)</option>
             <option value="Ca Gãy">Ca Gãy</option>
           </select>
         </div>
       </div>
 
-      {/* 7-Day Grid Calendar */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-3">
-        {weekDays.map((dayDate, dayIdx) => {
+      {/* 7-Day Week Grid or Month Grid Calendar */}
+      <div className={`grid gap-3 ${calendarMode === 'week' ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-7' : 'grid-cols-2 sm:grid-cols-4 lg:grid-cols-7'}`}>
+        {calendarDays.map((dayDate, dayIdx) => {
           const dateStr = dayDate.toISOString().split('T')[0];
           const isToday = new Date().toISOString().split('T')[0] === dateStr;
           const dayShifts = filteredShifts.filter((s) => s.date === dateStr);
+          const weekdayLabel =
+            calendarMode === 'week'
+              ? getDayName(dayIdx)
+              : ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][dayDate.getDay()];
 
           return (
             <div
               key={dateStr}
-              className={`bg-[#FFFFFF] border rounded flex flex-col min-h-[380px] shadow-none ${
-                isToday ? 'border-[#8F2635]' : 'border-[#E5E5E5]'
+              className={`bg-[#FFFFFF] border rounded-lg flex flex-col shadow-sm ${
+                calendarMode === 'week' ? 'min-h-[380px]' : 'min-h-[160px]'
+              } ${
+                isToday ? 'border-[#8F2635] ring-1 ring-[#8F2635]/20' : 'border-[#E5E5E5]'
               }`}
             >
               {/* Day Header */}
@@ -382,7 +458,7 @@ export const ShiftSchedulerPage: React.FC = () => {
                     isToday ? 'text-[#8F2635]' : 'text-[#777777]'
                   }`}
                 >
-                  {getDayName(dayIdx)}
+                  {weekdayLabel}
                 </div>
                 <div
                   className={`text-base font-semibold ${
@@ -432,7 +508,7 @@ export const ShiftSchedulerPage: React.FC = () => {
 
                         <button
                           onClick={() => handleDeleteShift(shift.id)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 text-[#777777] hover:text-[#C73535] rounded transition-opacity"
+                          className="p-0.5 text-[#777777] hover:text-red-700 rounded transition-colors cursor-pointer"
                           title="Hủy ca"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -444,7 +520,7 @@ export const ShiftSchedulerPage: React.FC = () => {
                         {shift.shiftName.includes('Tối') ? (
                           <Moon className="w-3 h-3 text-[#8F2635]" />
                         ) : (
-                          <Sun className="w-3 h-3 text-[#D69A24]" />
+                          <Sun className="w-3 h-3 text-[#D97706]" />
                         )}
                         <span>{shift.shiftName}</span>
                         <span className="font-mono text-[#777777] text-[10px]">
@@ -546,8 +622,8 @@ export const ShiftSchedulerPage: React.FC = () => {
                 <label className="block text-[11px] font-medium text-[#777777] uppercase mb-1">
                   Mẫu ca làm việc
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {['Ca Sáng', 'Ca Tối', 'Ca Gãy'].map((preset) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {['Ca Sáng', 'Ca Chiều', 'Ca Tối', 'Ca Gãy'].map((preset) => (
                     <button
                       key={preset}
                       type="button"
@@ -614,7 +690,7 @@ export const ShiftSchedulerPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c]"
+                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#70202D]"
                 >
                   Xác nhận phân ca
                 </button>

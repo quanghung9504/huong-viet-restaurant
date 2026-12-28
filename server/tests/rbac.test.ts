@@ -213,6 +213,20 @@ describe('RBAC & Security Authorization Verification', () => {
   it('9. Ngăn chặn leo thang đặc quyền: Đăng ký công khai với role SUPER_ADMIN chỉ được tạo vai trò CUSTOMER', async () => {
     const randomEmail = `hacker_attempt_${Date.now()}@gmail.com`;
     const randomPhone = `098${Math.floor(1000000 + Math.random() * 9000000)}`;
+
+    const sendRes = await request(app)
+      .post('/api/v1/auth/register/send-code')
+      .send({ channel: 'EMAIL', target: randomEmail });
+    expect(sendRes.status).toBe(200);
+
+    const verifyRes = await request(app)
+      .post('/api/v1/auth/register/verify-code')
+      .send({
+        challengeToken: sendRes.body.data.challengeToken,
+        otp: sendRes.body.data.sandboxOtp,
+      });
+    expect(verifyRes.status).toBe(200);
+
     const res = await request(app)
       .post('/api/v1/auth/register')
       .send({
@@ -220,6 +234,7 @@ describe('RBAC & Security Authorization Verification', () => {
         password: 'Password@123',
         fullName: 'Hacker Privilege Escalation',
         phone: randomPhone,
+        verificationToken: verifyRes.body.data.verificationToken,
         role: 'SUPER_ADMIN', // Attacker injects SUPER_ADMIN
       });
 

@@ -57,19 +57,19 @@ export const ForbiddenPage: React.FC = () => {
   const targetPath = getRoleLandingPath(user?.role);
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-12 bg-[#F7F7F7] text-[#292929]">
+    <div className="min-h-[80vh] flex items-center justify-center px-4 py-12 bg-[#F5F5F5] text-[#292929]">
       <div className="max-w-md w-full bg-[#FFFFFF] border border-[#E5E5E5] rounded p-6 text-center shadow-none">
-        <div className="w-12 h-12 bg-[#C73535]/10 text-[#C73535] rounded-full flex items-center justify-center mx-auto mb-4 border border-[#C73535]/20">
+        <div className="w-12 h-12 bg-[#B91C1C]/10 text-[#B91C1C] rounded-full flex items-center justify-center mx-auto mb-4 border border-[#B91C1C]/20">
           <ShieldAlert className="w-6 h-6" />
         </div>
 
         <h1 className="text-xl font-semibold text-[#292929] mb-1">403 — Quyền Truy Cập Bị Từ Chối</h1>
-        <p className="text-[#777777] text-xs mb-5">
-          Tài khoản của bạn không có đủ quyền hạn phân quyền (RBAC) để truy cập chức năng này.
+        <p className="text-[#6B7280] text-sm mb-5">
+          Tài khoản của bạn không có quyền truy cập chức năng này.
         </p>
 
         {user && (
-          <div className="bg-[#F7F7F7] rounded p-3 mb-5 border border-[#E5E5E5] text-left text-xs space-y-1">
+          <div className="bg-[#F5F5F5] rounded p-3 mb-5 border border-[#E5E5E5] text-left text-xs space-y-1">
             <div className="text-[10px] text-[#777777] uppercase font-medium">Tài khoản hiện tại:</div>
             <div className="font-semibold text-[#292929]">{user.fullName || user.email}</div>
             <div className="text-[#8F2635] font-medium">Vai trò: {getRoleDisplayName(user.role)}</div>
@@ -82,7 +82,7 @@ export const ForbiddenPage: React.FC = () => {
         <div className="space-y-2">
           <button
             onClick={() => navigate(targetPath)}
-            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#8F2635] hover:bg-[#781f2c] text-white transition-colors"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#8F2635] hover:bg-[#70202D] text-white transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Về không gian làm việc của bạn
@@ -90,7 +90,7 @@ export const ForbiddenPage: React.FC = () => {
 
           <button
             onClick={() => navigate('/')}
-            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] hover:bg-[#F7F7F7] transition-colors"
+            className="w-full h-8 flex items-center justify-center gap-1.5 rounded text-xs font-medium bg-[#FFFFFF] border border-[#E5E5E5] text-[#292929] hover:bg-[#F5F5F5] transition-colors"
           >
             <Home className="w-3.5 h-3.5" />
             Về trang chủ

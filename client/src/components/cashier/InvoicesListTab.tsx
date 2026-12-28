@@ -87,19 +87,19 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
     switch (status) {
       case 'PAID':
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30">
             Đã thanh toán
           </span>
         );
       case 'PENDING':
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
             Chờ xử lý
           </span>
         );
       case 'REFUNDED':
         return (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
             Đã hoàn tiền
           </span>
         );
@@ -150,7 +150,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full h-10 pl-9 pr-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635]"
+            className="w-full h-10 pl-9 pr-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635]"
           />
         </div>
 
@@ -162,7 +162,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
               setStatusFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-10 px-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="h-10 px-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Tất cả trạng thái</option>
             <option value="PAID">Đã thanh toán</option>
@@ -177,7 +177,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
               setMethodFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-10 px-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="h-10 px-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Tất cả phương thức</option>
             <option value="CASH">Tiền mặt</option>
@@ -188,10 +188,10 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
       </div>
 
       {/* 2. Bảng dữ liệu hóa đơn */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-2xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] text-xs uppercase font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-sm border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-3 px-3.5">Mã hóa đơn</th>
                 <th className="py-3 px-3.5">Bàn</th>
@@ -217,7 +217,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                 </tr>
               ) : (
                 paginatedInvoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-[#F7F7F7] transition-colors">
+                  <tr key={inv.id} className="hover:bg-[#F5F5F5] transition-colors">
                     <td className="py-2.5 px-3 font-mono font-bold text-[#8F2635]">
                       {inv.invoiceNumber}
                     </td>
@@ -242,7 +242,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                     <td className="py-2.5 px-3 text-right font-mono text-xs text-[#777777]">
                       +{(Number(inv.taxAmount || 0) + Number(inv.serviceFeeAmount || 0)).toLocaleString('vi-VN')} đ
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#27834A]">
+                    <td className="py-2.5 px-3 text-right font-mono text-xs text-[#1E6F43]">
                       {Number(inv.discountAmount || 0) + Number(inv.depositDeducted || 0) > 0
                         ? `-${(Number(inv.discountAmount || 0) + Number(inv.depositDeducted || 0)).toLocaleString('vi-VN')} đ`
                         : '—'}
@@ -265,7 +265,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                             type="button"
                             disabled={busyInvoiceId === inv.id}
                             onClick={() => onPayVNPayInvoice(inv)}
-                            className="px-2 py-1 text-[11px] font-semibold bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                            className="px-2 py-1 text-[11px] font-semibold bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
                             title="Thanh toán VNPay"
                           >
                             <CreditCard className="w-3 h-3" />
@@ -281,7 +281,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                               type="button"
                               disabled={busyInvoiceId === inv.id}
                               onClick={() => onOpenReconcileModal(inv)}
-                              className="px-2 py-1 text-[11px] font-semibold border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
+                              className="px-2 py-1 text-[11px] font-semibold border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1"
                               title="Đối soát giao dịch"
                             >
                               <RefreshCw className="w-3 h-3" />
@@ -291,7 +291,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectInvoice(inv)}
-                          className="p-1 text-[#777777] hover:text-[#8F2635] hover:bg-[#F7F7F7] rounded border border-[#E5E5E5] transition-colors cursor-pointer"
+                          className="p-1 text-[#777777] hover:text-[#8F2635] hover:bg-[#F5F5F5] rounded border border-[#E5E5E5] transition-colors cursor-pointer"
                           title="Xem chi tiết hóa đơn"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onPrintInvoice(inv)}
-                          className="p-1 text-[#777777] hover:text-[#292929] hover:bg-[#F7F7F7] rounded border border-[#E5E5E5] transition-colors cursor-pointer"
+                          className="p-1 text-[#777777] hover:text-[#292929] hover:bg-[#F5F5F5] rounded border border-[#E5E5E5] transition-colors cursor-pointer"
                           title="In phiếu thu"
                         >
                           <Printer className="w-3.5 h-3.5" />
@@ -311,7 +311,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                             <button
                               type="button"
                               onClick={() => onOpenRefundModal(inv)}
-                              className="px-2 py-1 text-[11px] font-semibold text-[#C73535] hover:bg-[#C73535]/10 rounded border border-[#C73535]/30 transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="px-2 py-1 text-[11px] font-semibold text-[#B91C1C] hover:bg-[#B91C1C]/10 rounded border border-[#B91C1C]/30 transition-colors cursor-pointer inline-flex items-center gap-1"
                               title="Hoàn tiền"
                             >
                               <RotateCcw className="w-3 h-3" />
@@ -337,7 +337,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage <= 1}
-              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F7F7F7] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F5F5F5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -347,7 +347,7 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages}
-              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F7F7F7] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F5F5F5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>

@@ -30,3 +30,18 @@ export function verifyToken(token: string): TokenPayload {
     algorithms: ['HS256'],
   }) as TokenPayload;
 }
+
+/** Ký JWT ngắn hạn phục vụ quy trình xác thực OTP đăng ký */
+export function signScopedToken<T extends object>(payload: T, expiresIn: string | number): string {
+  return jwt.sign(payload, JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: expiresIn as any,
+  });
+}
+
+/** Giải mã và kiểm tra chữ ký JWT ngắn hạn */
+export function verifyScopedToken<T extends object>(token: string): T {
+  return jwt.verify(token, JWT_SECRET, {
+    algorithms: ['HS256'],
+  }) as T;
+}

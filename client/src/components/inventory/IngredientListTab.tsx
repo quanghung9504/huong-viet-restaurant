@@ -89,6 +89,21 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
     });
   }, [ingredients, searchQuery, statusFilter, unitFilter]);
 
+  // Quick counts per status
+  const statusCounts = useMemo(() => {
+    let safe = 0;
+    let low = 0;
+    let out = 0;
+    ingredients.forEach((ing) => {
+      const stock = Number(ing.currentStock);
+      const min = Number(ing.minStockAlert);
+      if (stock <= 0) out += 1;
+      else if (stock <= min) low += 1;
+      else safe += 1;
+    });
+    return { total: ingredients.length, safe, low, out };
+  }, [ingredients]);
+
   // Pagination calculation
   const totalItems = filteredIngredients.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
@@ -105,8 +120,34 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Quick Status Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: 'ALL' as const, label: `Tất cả (${statusCounts.total})`, activeClass: 'bg-[#263B35] text-white border-[#263B35]' },
+          { key: 'SAFE' as const, label: `An toàn (${statusCounts.safe})`, activeClass: 'bg-emerald-600 text-white border-emerald-600' },
+          { key: 'LOW' as const, label: `Sắp hết (${statusCounts.low})`, activeClass: 'bg-amber-600 text-white border-amber-600' },
+          { key: 'OUT' as const, label: `Hết hàng (${statusCounts.out})`, activeClass: 'bg-red-600 text-white border-red-600' },
+        ].map((pill) => (
+          <button
+            key={pill.key}
+            type="button"
+            onClick={() => {
+              setStatusFilter(pill.key);
+              setCurrentPage(1);
+            }}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+              statusFilter === pill.key
+                ? pill.activeClass
+                : 'bg-white text-[#292929] border-[#E5E5E5] hover:bg-[#F7F7F7]'
+            }`}
+          >
+            {pill.label}
+          </button>
+        ))}
+      </div>
+
       {/* 1. Filter Bar & Search */}
-      <div className="bg-[#FFFFFF] p-4 rounded border border-[#E5E5E5] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-[#FFFFFF] p-4 rounded-lg border border-[#E5E5E5] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Search Input */}
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-[#777777] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -118,7 +159,7 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            className="w-full h-10 pl-9 pr-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
+            className="w-full h-10 pl-9 pr-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
           />
         </div>
 
@@ -135,7 +176,7 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
               setStatusFilter(e.target.value as any);
               setCurrentPage(1);
             }}
-            className="h-10 px-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="h-10 px-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Tất cả ({ingredients.length})</option>
             <option value="SAFE">Tồn an toàn</option>
@@ -150,7 +191,7 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
               setUnitFilter(e.target.value);
               setCurrentPage(1);
             }}
-            className="h-10 px-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="h-10 px-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Đơn vị: Tất cả</option>
             {allUnits.map((u) => (
@@ -167,7 +208,7 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
               setPageSize(Number(e.target.value));
               setCurrentPage(1);
             }}
-            className="h-10 px-3 text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="h-10 px-3 text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="15">15 dòng/trang</option>
             <option value="30">30 dòng/trang</option>
@@ -177,10 +218,10 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
       </div>
 
       {/* 2. Main Ingredients Table */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] text-xs uppercase font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-sm border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-3 px-3.5 w-14 text-center">STT</th>
                 <th className="py-3 px-3.5">Mã NL</th>
@@ -221,7 +262,7 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
                   const group = getIngredientGroup(ing.name);
 
                   return (
-                    <tr key={ing.id} className="hover:bg-[#F7F7F7] transition-colors">
+                    <tr key={ing.id} className="hover:bg-[#F5F5F5] transition-colors">
                       <td className="py-2.5 px-3 text-center font-mono text-xs text-[#777777]">
                         {itemIndex}
                       </td>
@@ -241,9 +282,9 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
                         <span
                           className={
                             isZero
-                              ? 'text-[#C73535]'
+                              ? 'text-[#B91C1C]'
                               : isLow
-                              ? 'text-[#D69A24]'
+                              ? 'text-[#D97706]'
                               : 'text-[#292929]'
                           }
                         >
@@ -264,23 +305,23 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         {isZero ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
                             Hết hàng
                           </span>
                         ) : isLow ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
                             Sắp hết
                           </span>
                         ) : (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
-                            Đầy đủ
+                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            An toàn
                           </span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right">
                         <button
                           onClick={() => onSelectIngredient(ing)}
-                          className="py-1 px-2.5 bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#8F2635] border border-[#E5E5E5] rounded text-xs font-semibold shadow-2xs transition-colors inline-flex items-center gap-1 cursor-pointer"
+                          className="btn-rms-secondary py-1 px-2.5 text-[#8F2635] rounded text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Chi tiết</span>
@@ -299,14 +340,14 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
           <div>
             Hiển thị <strong>{Math.min(filteredIngredients.length, (currentPage - 1) * pageSize + 1)}</strong> –{' '}
             <strong>{Math.min(filteredIngredients.length, currentPage * pageSize)}</strong> trong tổng số{' '}
-            <strong>{filteredIngredients.length}</strong> nguyên liệu (Database: {ingredients.length})
+            <strong>{filteredIngredients.length}</strong> nguyên liệu ({ingredients.length} toàn danh mục)
           </div>
 
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => handlePageChange(currentPage - 1)}
               disabled={currentPage <= 1}
-              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F7F7F7] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
+              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F5F5F5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
               title="Trang trước"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -319,7 +360,7 @@ export const IngredientListTab: React.FC<IngredientListTabProps> = ({
             <button
               onClick={() => handlePageChange(currentPage + 1)}
               disabled={currentPage >= totalPages}
-              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F7F7F7] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
+              className="p-1.5 border border-[#E5E5E5] rounded hover:bg-[#F5F5F5] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-[#292929]"
               title="Trang sau"
             >
               <ChevronRight className="w-4 h-4" />

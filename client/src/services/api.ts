@@ -145,10 +145,45 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return data.data !== undefined ? data.data : data;
 }
 
+async function requestFull<T = any>(endpoint: string, options: RequestInit = {}): Promise<{ data: T; meta?: any }> {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) {
+      removeToken();
+      unauthorizedListeners.forEach((cb) => {
+        try {
+          cb();
+        } catch {}
+      });
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event('auth:unauthorized'));
+    }
+    throw new Error(json.message || 'Đã xảy ra lỗi khi giao tiếp với máy chủ');
+  }
+  return { data: json.data !== undefined ? json.data : json, meta: json.meta };
+}
+
 export const api = {
   // Auth
   login: (data: any) => request<any>('/auth/login', { method: 'POST', body: JSON.stringify(data) }),
-  register: (data: any) => request<any>('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  sendRegistrationCode: (data: { channel: 'EMAIL' | 'PHONE'; target: string }) =>
+    request<any>('/auth/register/send-code', { method: 'POST', body: JSON.stringify(data) }),
+  verifyRegistrationCode: (data: { challengeToken: string; otp: string }) =>
+    request<any>('/auth/register/verify-code', { method: 'POST', body: JSON.stringify(data) }),
+  register: (data: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+    verificationToken: string;
+  }) => request<any>('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  logout: () => request<any>('/auth/logout', { method: 'POST' }),
   getMe: () => request<any>('/auth/me'),
 
   // Restaurant & Branches
@@ -190,8 +225,21 @@ export const api = {
       body: JSON.stringify({ phone, cancellationReason }),
     }),
   checkInReservation: (id: string) => request<any>(`/reservations/${id}/check-in`, { method: 'POST' }),
+  confirmReservationDeposit: (
+    id: string,
+    payload: { mode: 'PAID' | 'EXCEPTION'; paymentReference?: string; reason?: string }
+  ) =>
+    request<any>(`/reservations/${id}/confirm-deposit`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   updateReservationStatus: (id: string, data: any) =>
     request<any>(`/reservations/${id}/status`, { method: 'PATCH', body: JSON.stringify(data) }),
+  transferSessionTable: (sessionId: string, targetTableId: string, reason?: string) =>
+    request<any>(`/sessions/${sessionId}/transfer-table`, {
+      method: 'POST',
+      body: JSON.stringify({ targetTableId, reason }),
+    }),
 
   // Menu
   getMenuCategories: () => request<any[]>('/menu/categories'),
@@ -383,6 +431,14 @@ export const api = {
     const q = qs.toString();
     return request<any>(`/reports/summary${q ? `?${q}` : ''}`);
   },
+  getOperationalOverview: (params?: { branchId?: string; startDate?: string; endDate?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.branchId) qs.set('branchId', params.branchId);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const q = qs.toString();
+    return request<any>(`/reports/operations${q ? `?${q}` : ''}`);
+  },
   exportReportCsv: async (params?: { branchId?: string; startDate?: string; endDate?: string }): Promise<Blob> => {
     const token = getToken();
     const qs = new URLSearchParams();
@@ -426,6 +482,54 @@ export const api = {
 
   // Audit Logs
   getAuditLogs: (limit?: number) => request<any[]>(limit ? `/audit-logs?limit=${limit}` : '/audit-logs'),
+  queryAuditLogs: (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    role?: string;
+    branchId?: string;
+    action?: string;
+    entity?: string;
+    outcome?: string;
+    startDate?: string;
+    endDate?: string;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.search) qs.set('search', params.search);
+    if (params?.role && params.role !== 'ALL') qs.set('role', params.role);
+    if (params?.branchId) qs.set('branchId', params.branchId);
+    if (params?.action && params.action !== 'ALL') qs.set('action', params.action);
+    if (params?.entity && params.entity !== 'ALL') qs.set('entity', params.entity);
+    if (params?.outcome && params.outcome !== 'ALL') qs.set('outcome', params.outcome);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const q = qs.toString();
+    return requestFull<any[]>(`/audit-logs${q ? `?${q}` : ''}`);
+  },
+
+  // Notifications Center
+  getNotifications: (params?: { page?: number; limit?: number; type?: string; unreadOnly?: boolean }) => {
+    const qs = new URLSearchParams();
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    if (params?.type && params.type !== 'ALL') qs.set('type', params.type);
+    if (params?.unreadOnly) qs.set('unreadOnly', 'true');
+    const q = qs.toString();
+    return request<{
+      items: any[];
+      total: number;
+      unreadCount: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }>(`/notifications${q ? `?${q}` : ''}`);
+  },
+  markNotificationRead: (id: string) =>
+    request<any>(`/notifications/${id}/read`, { method: 'PATCH' }),
+  markAllNotificationsRead: () =>
+    request<any>('/notifications/read-all', { method: 'PATCH' }),
 
   // Customer Self-Service (Anti-IDOR)
   getMyReservations: () => request<any[]>('/reservations/my'),

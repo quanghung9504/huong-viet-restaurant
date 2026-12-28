@@ -345,7 +345,7 @@ export const InventoryPage: React.FC = () => {
       label: 'Cảnh báo',
       icon: AlertTriangle,
       badge: ingredients.filter((i) => Number(i.currentStock) <= Number(i.minStockAlert)).length,
-      badgeColor: 'text-[#C73535] bg-[#C73535]/10',
+      badgeColor: 'text-[#B91C1C] bg-[#B91C1C]/10',
     },
   ];
 
@@ -356,7 +356,7 @@ export const InventoryPage: React.FC = () => {
     return (
       <div className="min-h-[500px] flex items-center justify-center p-6 bg-[#F7F7F7]">
         <div className="bg-[#FFFFFF] p-8 rounded border border-[#E5E5E5] max-w-md w-full text-center space-y-3 shadow-xs">
-          <ShieldAlert className="w-10 h-10 text-[#C73535] mx-auto" />
+          <ShieldAlert className="w-10 h-10 text-[#B91C1C] mx-auto" />
           <h2 className="text-base font-bold text-[#292929]">Quyền truy cập bị từ chối</h2>
           <p className="text-xs text-[#777777] leading-relaxed">
             Tài khoản hiện tại ({user?.fullName || 'Người dùng'} - vai trò: <strong>{user?.role}</strong>) không được cấp quyền quản lý phân hệ kho và nguyên liệu (`inventory.read`).
@@ -378,8 +378,8 @@ export const InventoryPage: React.FC = () => {
         <div
           className={`fixed top-18 right-6 z-50 text-xs font-semibold px-4 py-2.5 rounded shadow-md border animate-in fade-in slide-in-from-top-2 flex items-center gap-2 ${
             toastMsg.type === 'success'
-              ? 'bg-[#FFFFFF] text-[#27834A] border-[#27834A]/30'
-              : 'bg-[#FFFFFF] text-[#C73535] border-[#C73535]/30'
+              ? 'bg-[#FFFFFF] text-[#1E6F43] border-[#1E6F43]/30'
+              : 'bg-[#FFFFFF] text-[#B91C1C] border-[#B91C1C]/30'
           }`}
         >
           {toastMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
@@ -399,12 +399,20 @@ export const InventoryPage: React.FC = () => {
         <span className="font-semibold text-[#292929]">{currentTabLabel}</span>
       </nav>
 
-      {/* 2. Top Header Bar (Simple Business UI) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E5E5E5]">
-        <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold text-[#292929] tracking-tight">
-            Quản lý kho và nguyên liệu
-          </h1>
+      {/* 2. Top Header Bar */}
+      <div className="bg-[#FFFFFF] p-5 rounded-lg border border-[#E5E5E5] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[#263B35]/10 text-[#263B35] flex items-center justify-center shrink-0">
+            <Boxes className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929] tracking-tight">
+              Quản lý kho và nguyên liệu
+            </h1>
+            <p className="text-xs text-[#777777] mt-0.5">
+              Giám sát tồn kho an toàn, cảnh báo sắp hết/hết hàng, phiếu nhập xuất, kiểm kê và thẻ kho.
+            </p>
+          </div>
         </div>
 
         {/* Global Toolbar Buttons */}
@@ -431,7 +439,7 @@ export const InventoryPage: React.FC = () => {
 
           <button
             onClick={() => setCreatePOModalOpen(true)}
-            className="h-10 px-4 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+            className="btn-rms-primary h-10 px-4 rounded-md text-sm font-semibold flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Tạo phiếu nhập</span>
@@ -439,7 +447,7 @@ export const InventoryPage: React.FC = () => {
 
           <button
             onClick={() => loadData(false)}
-            className="h-10 w-10 flex items-center justify-center border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded transition-colors cursor-pointer"
+            className="btn-rms-secondary h-10 w-10 flex items-center justify-center rounded-md cursor-pointer"
             title="Đồng bộ dữ liệu cơ sở dữ liệu"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -449,7 +457,7 @@ export const InventoryPage: React.FC = () => {
 
       {/* Error state alert if API fails */}
       {errorMsg && (
-        <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center justify-between">
+        <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 flex-shrink-0" />
             <span>{errorMsg}</span>
@@ -463,8 +471,8 @@ export const InventoryPage: React.FC = () => {
         </div>
       )}
 
-      {/* 3. Sub-Navigation Tabs (1 hàng gọn gàng trên màn hình trình chiếu) */}
-      <div className="border-b border-[#E5E5E5] overflow-x-auto flex flex-nowrap items-center justify-between gap-1 bg-[#FFFFFF] px-2 rounded-t">
+      {/* 3. Sub-Navigation Tabs */}
+      <div className="hv-tab-bar w-full">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -473,18 +481,18 @@ export const InventoryPage: React.FC = () => {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`py-3 px-2.5 text-[13px] font-semibold border-b-2 flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
-                isActive
-                  ? 'border-[#8F2635] text-[#8F2635] bg-[#8F2635]/5'
-                  : 'border-transparent text-[#777777] hover:text-[#292929] hover:bg-[#F7F7F7]'
+              className={`hv-tab-btn whitespace-nowrap cursor-pointer shrink-0 ${
+                isActive ? 'hv-tab-active' : ''
               }`}
             >
-              <Icon className={`w-4 h-4 ${isActive ? 'text-[#8F2635]' : 'text-[#777777]'}`} />
+              <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-[#6B7280]'}`} />
               <span>{tab.label}</span>
               {typeof tab.badge === 'number' && (
                 <span
-                  className={`text-xs px-2 py-0.5 rounded font-mono font-bold ${
-                    tab.badgeColor || (isActive ? 'bg-[#8F2635] text-[#FFFFFF]' : 'bg-[#E5E5E5] text-[#777777]')
+                  className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : tab.badgeColor || 'bg-white text-[#263238] border border-[#E5E7EB]'
                   }`}
                 >
                   {tab.badge}

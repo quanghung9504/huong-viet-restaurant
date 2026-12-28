@@ -13,6 +13,8 @@ import {
   normalizeExactDecimalString,
   formatVNPayDateGMT7,
 } from './paymentGateway.js';
+import { notificationService } from '../notifications/notification.service.js';
+import { awardLoyaltyPointsInTx, clawbackLoyaltyPointsOnRefundInTx } from './loyaltyHelper.js';
 
 const reconcileLastCallByTxn = new Map<string, number>();
 
@@ -165,6 +167,12 @@ export class InvoiceService {
 
     // Voucher discount (preview — kiểm tra cả maxUsage)
     let discountAmount = 0;
+    let voucherDetail: {
+      code: string;
+      type: 'PERCENT' | 'FIXED_AMOUNT';
+      discountPercent: number | null;
+      discountAmount: number | null;
+    } | null = null;
     if (voucherCode) {
       const codeUpper = voucherCode.trim().toUpperCase();
       try {
@@ -186,8 +194,20 @@ export class InvoiceService {
               Math.round((subtotal * dbVoucher.discountPercent) / 100),
               dbVoucher.maxDiscount ? Number(dbVoucher.maxDiscount) : Infinity
             );
+            voucherDetail = {
+              code: dbVoucher.code,
+              type: 'PERCENT',
+              discountPercent: dbVoucher.discountPercent,
+              discountAmount,
+            };
           } else if (dbVoucher.discountAmount) {
             discountAmount = Number(dbVoucher.discountAmount);
+            voucherDetail = {
+              code: dbVoucher.code,
+              type: 'FIXED_AMOUNT',
+              discountPercent: null,
+              discountAmount,
+            };
           }
         }
       } catch (err: any) {
@@ -202,8 +222,20 @@ export class InvoiceService {
               Math.round((subtotal * voucher.discountPercent) / 100),
               voucher.maxDiscount || Infinity
             );
+            voucherDetail = {
+              code: voucher.code,
+              type: 'PERCENT',
+              discountPercent: voucher.discountPercent,
+              discountAmount,
+            };
           } else if (voucher.discountAmount) {
             discountAmount = voucher.discountAmount;
+            voucherDetail = {
+              code: voucher.code,
+              type: 'FIXED_AMOUNT',
+              discountPercent: null,
+              discountAmount,
+            };
           }
         }
       }
@@ -218,11 +250,18 @@ export class InvoiceService {
       sessionId,
       tableCode,
       subtotal,
+      taxRate: Number(rates.taxRate.toString()),
+      taxBase: subtotal,
       taxAmount,
+      serviceFeeRate: Number(rates.serviceFeeRate.toString()),
+      serviceFeeBase: subtotal,
       serviceFeeAmount,
       discountAmount,
+      voucherDetail,
       depositDeducted,
       finalAmount,
+      formulaNote:
+        'Thanh toán = Tiền món + VAT (Tiền món × Thuế suất) + Phí phục vụ (Tiền món × Phí DV) - Giảm giá - Tiền cọc',
     };
   }
 
@@ -610,6 +649,14 @@ export class InvoiceService {
           });
         }
 
+        // Wave 5: Tự động cộng điểm thành viên nguyên tử & idempotent trong cùng transaction
+        const loyaltyResult = await awardLoyaltyPointsInTx(tx, {
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          sessionId: data.sessionId,
+          eligibleAmountVnd: Number(inv.finalAmount),
+        });
+
         // Ghi AuditLog nguyên tử cho giao dịch POS thành công
         await tx.auditLog.create({
           data: {
@@ -621,7 +668,15 @@ export class InvoiceService {
             newValues: {
               invoiceNumber: inv.invoiceNumber,
               paymentMethod: data.paymentMethod,
+              subtotal: Number(inv.subtotal),
+              taxRate: Number(rates.taxRate.toString()),
+              taxAmount: Number(inv.taxAmount),
+              serviceFeeRate: Number(rates.serviceFeeRate.toString()),
+              serviceFeeAmount: Number(inv.serviceFeeAmount),
+              discountAmount: Number(inv.discountAmount),
+              depositDeducted: Number(inv.depositDeducted),
               finalAmount: Number(inv.finalAmount),
+              loyaltyAwarded: loyaltyResult?.pointsDelta || 0,
               branchId: lockedSession.branchId,
             },
           },
@@ -636,6 +691,18 @@ export class InvoiceService {
         tableId: session.tableId,
         tableCode,
         userId: session.openedById,
+      });
+
+      void notificationService.dispatch({
+        branchId: session.branchId,
+        roles: ['CASHIER', 'WAITER', 'MANAGER'],
+        recipientUserIds: session.openedById ? [session.openedById] : [],
+        excludeUserId: data.cashierId || null,
+        type: 'PAYMENT',
+        title: `Thanh toán thành công: ${invoice.invoiceNumber}`,
+        message: `Bàn ${tableCode} đã thanh toán ${Number(invoice.finalAmount).toLocaleString('vi-VN')} đ (${data.paymentMethod}).`,
+        link: `/cashier`,
+        dedupKey: `pay-ok:${invoice.id}`,
       });
 
       return invoice;
@@ -810,6 +877,16 @@ export class InvoiceService {
           data: { status: 'REFUNDED' },
         });
 
+        // Wave 5: Tự động thu hồi điểm thành viên đã tích từ hóa đơn bị hoàn tiền (chống thu hồi lặp & chạm sàn 0)
+        const loyaltyClawback = await clawbackLoyaltyPointsOnRefundInTx(tx, {
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          refundedAmountVnd: Number(existing.finalAmount),
+          originalFinalAmountVnd: Number(existing.finalAmount),
+          reason,
+          refundReference: `POS-REFUND-${inv.id}`,
+        });
+
         // Wave 2C: Ghi AuditLog nguyên tử TRONG CÙNG prisma.$transaction (lỗi AuditLog -> rollback toàn bộ hoàn tiền)
         let validCallerId: string | null = null;
         if (callerUserId) {
@@ -824,7 +901,12 @@ export class InvoiceService {
             entity: 'Invoice',
             entityId: id,
             oldValues: { status: existing.status, finalAmount: Number(existing.finalAmount) },
-            newValues: { status: 'REFUNDED', reason, branchId: existing.branchId },
+            newValues: {
+              status: 'REFUNDED',
+              reason,
+              branchId: existing.branchId,
+              loyaltyPointsAdjusted: loyaltyClawback?.pointsDelta || 0,
+            },
           },
         });
 
@@ -832,7 +914,19 @@ export class InvoiceService {
           updated: inv,
           existingStatus: existing.status,
           existingAmount: Number(existing.finalAmount),
+          branchId: existing.branchId,
         };
+      });
+
+      void notificationService.dispatch({
+        branchId: (updated as any).branchId || callerBranchId || null,
+        roles: ['CASHIER', 'MANAGER', 'SUPER_ADMIN'],
+        excludeUserId: callerUserId,
+        type: 'PAYMENT',
+        title: `Hoàn tiền hóa đơn ${updated.invoiceNumber}`,
+        message: `Hóa đơn ${updated.invoiceNumber} (${Number(updated.finalAmount).toLocaleString('vi-VN')} đ) đã được hoàn tiền. Lý do: ${reason}`,
+        link: `/cashier?tab=refunds`,
+        dedupKey: `pay-refund:${updated.id}`,
       });
 
       return updated;
@@ -1166,6 +1260,14 @@ export class InvoiceService {
             });
           }
 
+          // Wave 5: Tự động cộng điểm thành viên trong cùng transaction webhook PAID (idempotent khi webhook lặp)
+          const loyaltyResult = await awardLoyaltyPointsInTx(tx, {
+            invoiceId: lockedInv.id,
+            invoiceNumber: lockedInv.invoiceNumber,
+            sessionId: lockedInv.sessionId,
+            eligibleAmountVnd: receivedVND,
+          });
+
           // D-1 & D-2: Ghi AuditLog nguyên tử TRONG CÙNG prisma.$transaction với actor hệ thống (không giả mạo user, không chứa secret)
           await tx.auditLog.create({
             data: {
@@ -1181,6 +1283,7 @@ export class InvoiceService {
                 invoiceNumber: lockedInv.invoiceNumber,
                 branchId: lockedSession?.branchId || null,
                 amount: receivedVND,
+                loyaltyAwarded: loyaltyResult?.pointsDelta || 0,
                 status: 'SUCCESS',
                 pendingKitchenItemCount,
                 timestamp: new Date().toISOString(),
@@ -1235,6 +1338,26 @@ export class InvoiceService {
           tableId: outcome.tableId,
           tableCode: outcome.tableCode,
           userId: outcome.openedById,
+        });
+        void notificationService.dispatch({
+          branchId: outcome.branchId,
+          roles: ['CASHIER', 'WAITER', 'MANAGER'],
+          recipientUserIds: outcome.openedById ? [outcome.openedById] : [],
+          type: 'PAYMENT',
+          title: `VNPay thanh toán thành công: ${outcome.invoice?.invoiceNumber}`,
+          message: `Giao dịch VNPay bàn ${outcome.tableCode} (${Number(outcome.invoice?.finalAmount || 0).toLocaleString('vi-VN')} đ) đã được xác nhận.`,
+          link: `/cashier?tab=transactions`,
+          dedupKey: `vnpay-ok:${outcome.invoice?.id}`,
+        });
+      } else if (!outcome.notify && outcome.response?.invoiceId) {
+        void notificationService.dispatch({
+          branchId: null,
+          roles: ['CASHIER', 'MANAGER'],
+          type: 'PAYMENT',
+          title: `Giao dịch VNPay thất bại`,
+          message: `Hóa đơn ${outcome.response.invoiceId} thanh toán VNPay thất bại hoặc cần đối soát lại.`,
+          link: `/cashier?tab=transactions`,
+          dedupKey: `vnpay-fail:${outcome.response.invoiceId}`,
         });
       }
 
@@ -1471,6 +1594,14 @@ export class InvoiceService {
             where: { id: payment.invoiceId },
             data: { status: 'REFUNDED' },
           });
+          const loyaltyClawback = await clawbackLoyaltyPointsOnRefundInTx(tx, {
+            invoiceId: payment.invoiceId,
+            invoiceNumber: payment.invoice.invoiceNumber,
+            refundedAmountVnd: parsedAmt.amountVND,
+            originalFinalAmountVnd: Number(payment.invoice.finalAmount),
+            reason: 'Đối soát xác nhận hoàn tiền VNPay',
+            refundReference: `RECON-RFD-${payment.transactionCode}`,
+          });
           await tx.auditLog.create({
             data: {
               userId: validUserId,
@@ -1484,6 +1615,7 @@ export class InvoiceService {
                 transactionCode: payment.transactionCode,
                 invoiceNumber: payment.invoice.invoiceNumber,
                 amount: parsedAmt.amountVND,
+                loyaltyPointsAdjusted: loyaltyClawback?.pointsDelta || 0,
                 status: 'REFUNDED',
                 timestamp: new Date().toISOString(),
               },
@@ -1843,6 +1975,14 @@ export class InvoiceService {
         if (u) validUserId = u.id;
       }
 
+      // Wave 5: Cộng điểm thành viên khi QueryDR chốt hóa đơn PAID
+      const loyaltyResult = await awardLoyaltyPointsInTx(tx, {
+        invoiceId: payment.invoiceId,
+        invoiceNumber: lockedInv.invoiceNumber,
+        sessionId: lockedSession.id,
+        eligibleAmountVnd: parsedGatewayAmount.amountVND,
+      });
+
       // D-2: Ghi AuditLog nguyên tử TRONG CÙNG transaction (lỗi AuditLog -> rollback toàn bộ tài chính)
       await tx.auditLog.create({
         data: {
@@ -1858,6 +1998,7 @@ export class InvoiceService {
             invoiceNumber: lockedInv.invoiceNumber,
             branchId: lockedSession.branchId,
             amount: parsedGatewayAmount.amountVND,
+            loyaltyAwarded: loyaltyResult?.pointsDelta || 0,
             status: 'SUCCESS',
             pendingKitchenItemCount,
             timestamp: new Date().toISOString(),
@@ -2734,6 +2875,14 @@ export class InvoiceService {
           where: { id: reserved.invoiceId },
           data: { status: 'REFUNDED' },
         });
+        const loyaltyClawback = await clawbackLoyaltyPointsOnRefundInTx(tx, {
+          invoiceId: reserved.invoiceId,
+          invoiceNumber: reserved.invoiceNumber,
+          refundedAmountVnd: reserved.amountVND,
+          originalFinalAmountVnd: reserved.amountVND,
+          reason,
+          refundReference: reserved.refundRequestId,
+        });
         await tx.auditLog.create({
           data: {
             userId: validUserId,
@@ -2749,6 +2898,7 @@ export class InvoiceService {
               transactionCode: reserved.transactionCode,
               branchId: reserved.branchId,
               amount: reserved.amountVND,
+              loyaltyPointsAdjusted: loyaltyClawback?.pointsDelta || 0,
               reason,
               status: 'REFUNDED',
               timestamp: new Date().toISOString(),

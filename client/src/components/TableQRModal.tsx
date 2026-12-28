@@ -56,11 +56,11 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
           <title>Mã QR Bàn ${tableCode} - Hương Việt</title>
           <style>
             body { font-family: Arial, sans-serif; text-align: center; padding: 32px; color: #292929; }
-            .card { border: 2px solid #8F2635; border-radius: 12px; padding: 24px; max-width: 340px; margin: 0 auto; }
+            .card { border: 2px solid #8F2635; border-radius: 8px; padding: 24px; max-width: 340px; margin: 0 auto; }
             h1 { margin: 0 0 6px; font-size: 20px; color: #8F2635; }
             h2 { margin: 0 0 14px; font-size: 26px; }
             p { font-size: 13px; color: #555; margin: 10px 0 0; }
-            .qr { display: inline-block; padding: 10px; background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; }
+            .qr { display: inline-block; padding: 10px; background: #fff; border: 1px solid #E5E5E5; border-radius: 8px; }
           </style>
         </head>
         <body>
@@ -92,9 +92,9 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
   }
 
   return (
-    <div className={`border border-[#E5E5E5] rounded bg-[#FFFFFF] ${compact ? 'p-3' : 'p-4'}`}>
+    <div className={`border border-[#E5E5E5] rounded-lg bg-white ${compact ? 'p-3' : 'p-4'}`}>
       <div className="flex flex-col sm:flex-row items-center gap-4">
-        <div className="p-2.5 bg-[#FFFFFF] border border-[#E5E5E5] rounded shrink-0 shadow-2xs">
+        <div className="p-2.5 bg-white border border-[#E5E5E5] rounded-md shrink-0">
           <QRCodeSVG
             id={`qr-svg-${tableCode}`}
             value={qrUrl}
@@ -106,11 +106,11 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
 
         <div className="flex-1 min-w-0 space-y-2.5 text-xs w-full">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-[#292929] flex items-center gap-1.5">
+            <span className="font-semibold text-[#292929] flex items-center gap-1.5">
               <QrCode className="w-4 h-4 text-[#8F2635]" />
               <span>Mã QR gọi món — Bàn {tableCode}</span>
             </span>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium">
               Quét gọi ngay
             </span>
           </div>
@@ -119,7 +119,7 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
             Khách tại bàn quét mã QR bằng camera điện thoại (hoặc mở link bên dưới) để gọi món và yêu cầu thanh toán mà <strong>không cần đăng nhập</strong>.
           </p>
 
-          <div className="p-2 rounded bg-[#F7F7F7] border border-[#E5E5E5] font-mono text-[11px] text-[#292929] break-all select-all">
+          <div className="p-2 rounded bg-[#F5F5F5] border border-[#E5E5E5] font-mono text-[11px] text-[#292929] break-all select-all">
             {qrUrl}
           </div>
 
@@ -127,7 +127,7 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
             <button
               type="button"
               onClick={handleCopy}
-              className="px-3 py-1.5 rounded border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Đã sao chép' : 'Sao chép link'}</span>
@@ -137,7 +137,7 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
               href={qrUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded bg-[#8F2635] hover:bg-[#78202C] text-white font-semibold flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded bg-[#8F2635] hover:bg-[#70202D] text-white font-semibold flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Mở trang gọi món</span>
@@ -146,7 +146,7 @@ export const TableQRCard: React.FC<TableQRCardProps> = ({
             <button
               type="button"
               onClick={handlePrintQR}
-              className="px-3 py-1.5 rounded border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] font-semibold flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>In mã QR</span>
@@ -186,7 +186,7 @@ export const TableQRModal: React.FC<TableQRModalProps> = ({
         className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg shadow-xl w-full max-w-lg overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-3.5 border-b border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-between">
+        <div className="px-5 py-3.5 border-b border-[#E5E5E5] bg-[#F5F5F5] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <QrCode className="w-4 h-4 text-[#8F2635]" />
             <h3 className="text-sm font-bold text-[#292929]">

@@ -616,6 +616,9 @@ describe('HƯƠNG VIỆT — Business Rules Audit & Hardening Regression Suite (
       expect(rBadDates.status).toBe(400);
 
       // I3: Same DD/MM in prior year MUST NOT collide into current 7-day chart
+      const reportBefore = await reportsService.getDashboardSummary(branchQ1Id);
+      const beforeTodayBucket = reportBefore.revenueHistory[reportBefore.revenueHistory.length - 1];
+
       const lastYearToday = new Date();
       lastYearToday.setFullYear(lastYearToday.getFullYear() - 1);
       const oldSes = await prisma.serviceSession.create({
@@ -638,7 +641,7 @@ describe('HƯƠNG VIỆT — Business Rules Audit & Hardening Regression Suite (
 
       const reportNow = await reportsService.getDashboardSummary(branchQ1Id);
       const todayBucket = reportNow.revenueHistory[reportNow.revenueHistory.length - 1];
-      expect(todayBucket.revenue).toBeLessThan(10170000);
+      expect(todayBucket.revenue - beforeTodayBucket.revenue).toBeLessThan(10170000);
     });
   });
 });

@@ -17,6 +17,37 @@ export class AuthController {
     }
   }
 
+  async sendRegisterCode(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { channel, target } = req.body;
+      const result = await authService.sendRegistrationCode(channel, target);
+      res.json({
+        success: true,
+        message:
+          result.channel === 'EMAIL'
+            ? 'Đã gửi mã OTP xác thực đến Email của bạn'
+            : 'Đã gửi mã OTP xác thực đến Số điện thoại của bạn',
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async verifyRegisterCode(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { challengeToken, otp } = req.body;
+      const result = await authService.verifyRegistrationCode(challengeToken, otp);
+      res.json({
+        success: true,
+        message: 'Xác thực thành công. Bạn có thể hoàn tất đăng ký tài khoản.',
+        data: result,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async register(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await authService.register(req.body);
@@ -36,6 +67,18 @@ export class AuthController {
       res.json({
         success: true,
         data: user,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async logout(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      await authService.logout(req.user!);
+      res.json({
+        success: true,
+        message: 'Đăng xuất thành công',
       });
     } catch (error) {
       next(error);

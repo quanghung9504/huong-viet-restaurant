@@ -216,7 +216,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
         );
       case 'SUBMITTED':
         return (
-          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
             Chờ duyệt
           </span>
         );
@@ -228,20 +228,20 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
         );
       case 'PARTIALLY_RECEIVED':
         return (
-          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
             Nhận một phần (Chờ đợt tiếp)
           </span>
         );
       case 'RECEIVED':
       case 'COMPLETED':
         return (
-          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30">
+          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30">
             Đã nhận hàng (Hoàn tất)
           </span>
         );
       case 'CANCELLED':
         return (
-          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
             Đã hủy
           </span>
         );
@@ -262,7 +262,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
               placeholder="Tìm theo mã phiếu, nhà cung cấp, người tạo..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
+              className="w-full pl-9 pr-3 py-1.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
             />
           </div>
         </div>
@@ -275,7 +275,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="py-1 px-2.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="py-1 px-2.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Tất cả trạng thái ({orders.length})</option>
             <option value="SUBMITTED">Chờ duyệt</option>
@@ -288,7 +288,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
 
           <button
             onClick={onOpenCreateModal}
-            className="px-3.5 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer ml-2"
+            className="btn-rms-primary px-4 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer ml-2"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tạo phiếu nhập mới</span>
@@ -297,10 +297,10 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
       </div>
 
       {/* 2. Orders Table */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-[13px] border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Mã phiếu</th>
                 <th className="py-2.5 px-3">Nhà cung cấp</th>
@@ -324,7 +324,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                 </tr>
               ) : (
                 filteredOrders.map((order) => (
-                  <tr key={order.id} className="hover:bg-[#F7F7F7] transition-colors">
+                  <tr key={order.id} className="hover:bg-[#F5F5F5] transition-colors">
                     <td className="py-2.5 px-3 font-mono font-bold text-[#8F2635]">
                       {order.code}
                     </td>
@@ -352,7 +352,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                     <td className="py-2.5 px-3 text-right">
                       <button
                         onClick={() => handleOpenDetail(order)}
-                        className="py-1 px-2.5 bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#8F2635] border border-[#E5E5E5] rounded text-xs font-semibold shadow-2xs transition-colors inline-flex items-center gap-1 cursor-pointer"
+                        className="py-1 px-2.5 bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#8F2635] border border-[#E5E5E5] rounded text-xs font-semibold shadow-2xs transition-colors inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Xử lý</span>
@@ -371,7 +371,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] w-full max-w-3xl max-h-[92vh] flex flex-col shadow-lg overflow-hidden animate-in fade-in">
             {/* Modal Header */}
-            <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F7F7F7]">
+            <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F5F5F5]">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xs font-bold text-[#8F2635] bg-[#8F2635]/10 px-2 py-0.5 rounded border border-[#8F2635]/20">
@@ -425,12 +425,12 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                     <span
                       className={`font-semibold px-2 py-1 rounded ${
                         isFinalDone
-                          ? 'bg-[#27834A] text-[#FFFFFF]'
+                          ? 'bg-[#1E6F43] text-[#FFFFFF]'
                           : isCurrent
                           ? 'bg-[#8F2635] text-[#FFFFFF]'
                           : isPassed
-                          ? 'bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30'
-                          : 'bg-[#F7F7F7] text-[#777777]'
+                          ? 'bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30'
+                          : 'bg-[#F5F5F5] text-[#777777]'
                       }`}
                     >
                       {step.label}
@@ -444,14 +444,14 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
             {/* Modal Body */}
             <div className="p-5 overflow-y-auto flex-1 space-y-4 text-[13px]">
               {actionError && (
-                <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center gap-2">
+                <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{actionError}</span>
                 </div>
               )}
 
               {/* Status summary banner */}
-              <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div>
                   <span className="text-[#777777]">Người lập phiếu: </span>
                   <strong>{selectedOrder.createdByName}</strong>
@@ -461,9 +461,9 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                 <div>
                   <span className="text-[#777777]">Trạng thái kho: </span>
                   {selectedOrder.isInventoryUpdated ? (
-                    <span className="font-bold text-[#27834A]">✓ Đã ghi tăng tồn kho</span>
+                    <span className="font-bold text-[#1E6F43]">✓ Đã ghi tăng tồn kho</span>
                   ) : (
-                    <span className="font-bold text-[#D69A24]">Chưa ghi tăng tồn kho</span>
+                    <span className="font-bold text-[#D97706]">Chưa ghi tăng tồn kho</span>
                   )}
                 </div>
               </div>
@@ -471,7 +471,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
               {/* Line items table with Expected vs Received qty */}
               <div className="border border-[#E5E5E5] rounded overflow-hidden">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+                  <thead className="bg-[#F5F5F5] text-[#777777] font-semibold border-b border-[#E5E5E5]">
                     <tr>
                       <th className="py-2.5 px-3">Mã NL</th>
                       <th className="py-2.5 px-3">Tên nguyên liệu</th>
@@ -494,7 +494,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                       const curReceived = receivedQtyMap[item.ingredientId] ?? remainingQty;
 
                       return (
-                        <tr key={item.ingredientId} className="hover:bg-[#F7F7F7]">
+                        <tr key={item.ingredientId} className="hover:bg-[#F5F5F5]">
                           <td className="py-2.5 px-3 font-mono font-medium text-[#292929]">
                             {item.code}
                           </td>
@@ -507,7 +507,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                           <td className="py-2.5 px-3 text-right font-mono text-[#777777]">
                             {item.expectedQty} {item.unit}
                             {item.receivedQty > 0 && (
-                              <div className="text-[10px] text-[#27834A]">
+                              <div className="text-[10px] text-[#1E6F43]">
                                 Đã nhận: {item.receivedQty}
                               </div>
                             )}
@@ -530,23 +530,23 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                                   }}
                                   className={`w-20 h-7 px-1.5 text-right font-mono text-xs bg-[#FFFFFF] border rounded text-[#292929] ${
                                     curReceived > remainingQty || curReceived < 0
-                                      ? 'border-[#C73535] text-[#C73535] focus:border-[#C73535]'
+                                      ? 'border-[#B91C1C] text-[#B91C1C] focus:border-[#B91C1C]'
                                       : 'border-[#E5E5E5] focus:border-[#8F2635]'
                                   }`}
                                 />
                                 {curReceived > remainingQty && (
-                                  <div className="text-[10px] text-[#C73535] mt-0.5 whitespace-nowrap">
+                                  <div className="text-[10px] text-[#B91C1C] mt-0.5 whitespace-nowrap">
                                     Vượt SL còn lại ({remainingQty})
                                   </div>
                                 )}
                                 {curReceived < 0 && (
-                                  <div className="text-[10px] text-[#C73535] mt-0.5 whitespace-nowrap">
+                                  <div className="text-[10px] text-[#B91C1C] mt-0.5 whitespace-nowrap">
                                     Không được &lt; 0
                                   </div>
                                 )}
                               </div>
                             ) : (
-                              <span className="font-mono font-bold text-[#27834A]">
+                              <span className="font-mono font-bold text-[#1E6F43]">
                                 {item.receivedQty} {item.unit}
                               </span>
                             )}
@@ -565,7 +565,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
               </div>
 
               {/* Total summary */}
-              <div className="flex items-center justify-between p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] text-xs">
+              <div className="flex items-center justify-between p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] text-xs">
                 <span className="text-[#777777]">{selectedOrder.notes || 'Không có ghi chú thêm.'}</span>
                 <div className="text-right">
                   <span className="text-[#777777] mr-2">Tổng giá trị thanh toán:</span>
@@ -584,7 +584,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                     type="button"
                     onClick={() => handleCancelOrder(selectedOrder)}
                     disabled={processingId === selectedOrder.id}
-                    className="text-xs text-[#C73535] hover:underline font-semibold cursor-pointer"
+                    className="text-xs text-[#B91C1C] hover:underline font-semibold cursor-pointer"
                   >
                     Hủy bỏ phiếu này
                   </button>
@@ -595,7 +595,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedOrder(null)}
-                  className="px-4 py-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-semibold cursor-pointer"
+                  className="px-4 py-2 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded text-xs font-semibold cursor-pointer"
                 >
                   Đóng
                 </button>
@@ -606,7 +606,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                     type="button"
                     onClick={() => handleSubmitDraft(selectedOrder)}
                     disabled={processingId === selectedOrder.id}
-                    className="px-4 py-2 bg-[#D69A24] hover:bg-[#b8831b] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="px-4 py-2 bg-[#D97706] hover:bg-[#D97706] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <ArrowRight className="w-4 h-4" />
                     <span>Gửi duyệt phiếu</span>
@@ -631,7 +631,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                     );
                   }
                   return (
-                    <span className="px-3 py-2 bg-[#F7F7F7] border border-[#E5E5E5] text-[#777777] rounded text-xs font-medium">
+                    <span className="px-3 py-2 bg-[#F5F5F5] border border-[#E5E5E5] text-[#777777] rounded text-xs font-medium">
                       {isSelfCreated
                         ? 'Chờ Quản lý khác phê duyệt (kiểm soát 4 mắt)'
                         : 'Đang chờ Quản lý phê duyệt'}
@@ -645,7 +645,7 @@ export const PurchaseOrdersTab: React.FC<PurchaseOrdersTabProps> = ({
                     type="button"
                     onClick={() => handleConfirmReceive(selectedOrder)}
                     disabled={processingId === selectedOrder.id || hasInvalidReceivedQty}
-                    className="px-4 py-2 bg-[#27834A] hover:bg-[#206c3d] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="px-4 py-2 bg-[#1E6F43] hover:bg-[#175734] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     title={hasInvalidReceivedQty ? 'Vui lòng kiểm tra lại số lượng thực nhận (0 <= SL <= SL còn lại)' : ''}
                   >
                     <CheckCircle2 className="w-4 h-4" />

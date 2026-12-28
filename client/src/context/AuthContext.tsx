@@ -22,7 +22,13 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (credentials: { email: string; password: string }) => Promise<AuthUser>;
-  register: (payload: { fullName: string; email: string; phone: string; password: string }) => Promise<AuthUser>;
+  register: (payload: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+    verificationToken: string;
+  }) => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<AuthUser | null>;
 }
@@ -113,6 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     email: string;
     phone: string;
     password: string;
+    verificationToken: string;
   }): Promise<AuthUser> => {
     const res = await api.register(payload);
     saveTokenStorage(res.token);
@@ -124,6 +131,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    if (getToken()) {
+      void api.logout().catch(() => {});
+    }
     clearTokenStorage();
     setToken(null);
     setUser(null);

@@ -8,6 +8,7 @@ import {
   assertBranchNotFrozen,
 } from './inventory-lock.helper.js';
 import { realtimeEvents } from '../../realtime/socket.js';
+import { notificationService } from '../notifications/notification.service.js';
 
 export interface CreatePOItemInput {
   ingredientId: string;
@@ -404,6 +405,16 @@ export class PurchaseOrderService {
       } catch {
         // Non-blocking realtime notification
       }
+      void notificationService.dispatch({
+        branchId: po.branchId,
+        roles: ['MANAGER', 'SUPER_ADMIN', 'INVENTORY_MANAGER'],
+        excludeUserId: user.userId,
+        type: 'INVENTORY',
+        title: `Phiếu nhập kho chờ duyệt: ${updated.poNumber}`,
+        message: `Phiếu nhập từ ${updated.supplierName} đã được gửi lên để quản lý phê duyệt.`,
+        link: `/inventory?tab=po`,
+        dedupKey: `po-submit:${updated.id}`,
+      });
       return updated;
     }
 

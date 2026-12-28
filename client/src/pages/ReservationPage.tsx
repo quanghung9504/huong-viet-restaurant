@@ -140,6 +140,29 @@ export const ReservationPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedReservation, setConfirmedReservation] = useState<any | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [depositPolicy, setDepositPolicy] = useState<{
+    depositRequiredGuest: number;
+    defaultDepositAmount: number;
+    depositHoldMinutes: number;
+  }>({
+    depositRequiredGuest: 6,
+    defaultDepositAmount: 200000,
+    depositHoldMinutes: 30,
+  });
+
+  useEffect(() => {
+    api.getRestaurantInfo()
+      .then((info) => {
+        if (info) {
+          setDepositPolicy((prev) => ({
+            depositRequiredGuest: Number(info.depositRequiredGuest) || prev.depositRequiredGuest,
+            defaultDepositAmount: Number(info.defaultDepositAmount) || prev.defaultDepositAmount,
+            depositHoldMinutes: Number(info.depositHoldMinutes) || prev.depositHoldMinutes,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     api.getBranches()
@@ -248,8 +271,19 @@ export const ReservationPage: React.FC = () => {
     return false;
   };
 
-  const requiresDeposit = guestCount >= 6;
-  const depositAmount = requiresDeposit ? 200000 : 0;
+  const effectiveGuestThreshold =
+    Number(capacityResult?.depositRequiredGuest) || depositPolicy.depositRequiredGuest;
+  const effectiveDefaultDeposit =
+    Number(capacityResult?.defaultDepositAmount) || depositPolicy.defaultDepositAmount;
+  const effectiveDepositHoldMin =
+    Number(capacityResult?.depositHoldMinutes) || depositPolicy.depositHoldMinutes;
+  const requiresDeposit =
+    typeof capacityResult?.depositRequired === 'boolean'
+      ? capacityResult.depositRequired
+      : guestCount >= effectiveGuestThreshold;
+  const depositAmount = requiresDeposit
+    ? Number(capacityResult?.depositAmount) || effectiveDefaultDeposit
+    : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -342,7 +376,7 @@ export const ReservationPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] py-4 sm:py-12 px-1 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F5F5F5] py-4 sm:py-12 px-1 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
         <div className="text-center mb-6 sm:mb-10">
@@ -377,7 +411,7 @@ export const ReservationPage: React.FC = () => {
             </p>
 
             {/* Code Box */}
-            <div className="bg-[#F7F7F7] border-2 border-dashed border-stone-300 rounded-2xl p-6 max-w-md mx-auto mb-8 relative">
+            <div className="bg-[#F5F5F5] border-2 border-dashed border-stone-300 rounded-2xl p-6 max-w-md mx-auto mb-8 relative">
               <div className="text-xs text-stone-500 font-medium mb-1 uppercase tracking-wider">
                 Mã Đặt Bàn Của Bạn
               </div>
@@ -428,6 +462,24 @@ export const ReservationPage: React.FC = () => {
             </div>
 
             {/* Policy notice */}
+            {Number(confirmedReservation.depositAmount || 0) > 0 && !confirmedReservation.depositPaid && (
+              <div className="flex items-start gap-3 bg-[#8F2635]/5 text-[#70202D] p-4 rounded-xl text-xs text-left max-w-xl mx-auto mb-4 border border-[#8F2635]/20">
+                <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-[#8F2635]" />
+                <span>
+                  Đơn nhóm từ <strong>{effectiveGuestThreshold} khách</strong> yêu cầu đặt cọc{' '}
+                  <strong>{Number(confirmedReservation.depositAmount).toLocaleString('vi-VN')}đ</strong>.
+                  Trạng thái hiện tại là <strong>Chờ xác nhận cọc (PENDING)</strong>. Vui lòng hoàn tất chuyển khoản/thanh toán tại quầy{' '}
+                  {confirmedReservation.depositDeadline
+                    ? `trước ${new Date(confirmedReservation.depositDeadline).toLocaleTimeString('vi-VN', {
+                        timeZone: 'Asia/Ho_Chi_Minh',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })} (trong ${confirmedReservation.depositHoldMinutes || effectiveDepositHoldMin} phút)`
+                    : `trong vòng ${effectiveDepositHoldMin} phút`} để hệ thống xác nhận giữ bàn chính thức.
+                </span>
+              </div>
+            )}
+
             <div className="flex items-start gap-3 bg-amber-50 text-amber-800 p-4 rounded-xl text-xs text-left max-w-xl mx-auto mb-8 border border-amber-200/60">
               <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
               <span>
@@ -438,7 +490,7 @@ export const ReservationPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center gap-4">
               <button
                 onClick={() => navigate(`/lookup?code=${confirmedReservation.reservationCode}`)}
-                className="px-6 py-3 rounded-xl bg-[#8F2635] hover:bg-[#781f2c] text-white font-semibold text-sm shadow-md transition-all flex items-center gap-2"
+                className="px-6 py-3 rounded-xl bg-[#8F2635] hover:bg-[#70202D] text-white font-semibold text-sm shadow-md transition-all flex items-center gap-2"
               >
                 Tra Cứu / Quản Lý Đặt Bàn
                 <ArrowRight className="w-4 h-4" />
@@ -717,8 +769,9 @@ export const ReservationPage: React.FC = () => {
                               </div>
                             </div>
                             {tbl.reason && (
-                              <p className="text-[11px] text-stone-600 bg-white/80 p-2 rounded-xl border border-stone-200/60 leading-tight">
-                                💡 {tbl.reason}
+                              <p className="text-[11px] text-stone-600 bg-white/80 p-2 rounded-xl border border-stone-200/60 leading-tight flex items-start gap-1.5">
+                                <Info className="w-3.5 h-3.5 text-[#8F2635] shrink-0 mt-0.5" />
+                                <span>{tbl.reason}</span>
                               </p>
                             )}
                           </div>
@@ -766,8 +819,9 @@ export const ReservationPage: React.FC = () => {
                               <div className="text-[11px] text-stone-500 mb-2">{merged.areaName} • Bàn liền kề thuận tiện di chuyển</div>
                             </div>
                             {merged.reason && (
-                              <p className="text-[11px] text-stone-600 bg-white/80 p-2 rounded-xl border border-stone-200/60 leading-tight">
-                                💡 {merged.reason}
+                              <p className="text-[11px] text-stone-600 bg-white/80 p-2 rounded-xl border border-stone-200/60 leading-tight flex items-start gap-1.5">
+                                <Info className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                                <span>{merged.reason}</span>
                               </p>
                             )}
                           </div>
@@ -803,9 +857,10 @@ export const ReservationPage: React.FC = () => {
                               key={altTime}
                               type="button"
                               onClick={() => setTime(altTime)}
-                              className="px-3 py-1.5 text-xs font-semibold bg-white hover:bg-rose-100 text-rose-800 rounded-lg border border-rose-300 transition-all shadow-xs"
+                              className="px-3 py-1.5 text-xs font-semibold bg-white hover:bg-rose-100 text-rose-800 rounded-lg border border-rose-300 transition-all shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              🕒 Đổi sang {altTime}
+                              <Clock className="w-3.5 h-3.5 text-rose-700" />
+                              <span>Đổi sang {altTime}</span>
                             </button>
                           ))}
                         </div>
@@ -830,12 +885,12 @@ export const ReservationPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Section 3: Chọn Món Ăn Đặt Trước (Tùy Chọn) */}
+              {/* Section 4: Chọn Món Ăn Đặt Trước (Tùy Chọn) */}
               <div className="pt-6 border-t border-stone-100">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
                     <UtensilsCrossed className="w-5 h-5 text-[#8F2635]" />
-                    3. Chọn Món Ăn Đặt Trước (Tùy Chọn)
+                    4. Chọn Món Ăn Đặt Trước (Tùy Chọn)
                   </h3>
                   <button
                     type="button"
@@ -984,11 +1039,11 @@ export const ReservationPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Section 4: Thông tin liên hệ */}
+              {/* Section 5: Thông tin liên hệ */}
               <div className="pt-6 border-t border-stone-100">
                 <h3 className="text-lg font-bold text-stone-900 mb-4 flex items-center gap-2">
                   <CalendarCheck className="w-5 h-5 text-[#8F2635]" />
-                  4. Thông Tin Liên Hệ Khách Hàng
+                  5. Thông Tin Liên Hệ Khách Hàng
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
@@ -1048,12 +1103,29 @@ export const ReservationPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Deposit Notice for Large Groups */}
+              {requiresDeposit && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
+                  <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block font-bold mb-0.5">
+                      Chính sách đặt cọc đoàn từ {effectiveGuestThreshold} khách:{' '}
+                      {depositAmount.toLocaleString('vi-VN')} đ
+                    </strong>
+                    <span>
+                      Đơn đặt bàn sẽ giữ chỗ tạm thời ở trạng thái <strong>Chờ xác nhận (PENDING)</strong> trong{' '}
+                      <strong>{effectiveDepositHoldMin} phút</strong> và chuyển sang <strong>Đã xác nhận</strong> ngay sau khi thu ngân/lễ tân xác nhận khoản cọc hợp lệ.
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {/* Submit Button */}
               <div className="pt-4">
                 <button
                   type="submit"
                   disabled={loading || (capacityResult?.planType === 'C' && guestCount < 15)}
-                  className="w-full h-14 rounded-xl bg-gradient-to-r from-[#8F2635] to-amber-700 hover:from-[#781f2c] hover:to-amber-800 text-white font-bold text-base shadow-lg shadow-[#8F2635]/30 transition-all flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+                  className="w-full h-12 rounded-xl bg-[#8F2635] hover:bg-[#70202D] text-white font-semibold text-base shadow-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {loading ? 'Hệ Thống Đang Xử Lý & Khóa Chỗ...' : (
                     guestCount >= 15

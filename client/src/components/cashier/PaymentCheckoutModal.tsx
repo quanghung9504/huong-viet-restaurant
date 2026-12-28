@@ -183,7 +183,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
             </div>
           ) : !session ? (
             <div className="py-12 text-center text-xs text-[#777777]">
-              <AlertTriangle className="w-8 h-8 text-[#D69A24] mx-auto mb-2" />
+              <AlertTriangle className="w-8 h-8 text-[#D97706] mx-auto mb-2" />
               <p className="font-semibold text-[#292929]">Không tìm thấy phiên phục vụ mở tại bàn {tableCode}</p>
               <p className="mt-1">Bàn này có thể đã được dọn dẹp hoặc chưa có món ăn nào được gọi.</p>
             </div>
@@ -191,7 +191,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Cột trái: Chi tiết món & Bảng kê số tiền */}
               <div className="space-y-3">
-                <div className="border border-[#E5E5E5] rounded p-3 bg-[#F7F7F7]">
+                <div className="border border-[#E5E5E5] rounded p-3 bg-[#F5F5F5]">
                   <div className="flex items-center justify-between pb-2 border-b border-[#E5E5E5] text-xs font-semibold text-[#777777]">
                     <span>DANH SÁCH MÓN BÀN {tableCode}</span>
                     <span>{orderedItems.length} món</span>
@@ -244,7 +244,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                     </div>
 
                     {Number(bill.discountAmount || 0) > 0 && (
-                      <div className="flex justify-between text-[#27834A]">
+                      <div className="flex justify-between text-[#1E6F43]">
                         <span>Giảm giá mã ưu đãi:</span>
                         <span className="font-mono font-bold">
                           -{Number(bill.discountAmount || 0).toLocaleString('vi-VN')} đ
@@ -271,7 +271,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                 )}
 
                 {/* Ô nhập mã giảm giá / Voucher */}
-                <div className="border border-[#E5E5E5] rounded p-3 bg-[#F7F7F7] space-y-2 text-xs">
+                <div className="border border-[#E5E5E5] rounded p-3 bg-[#F5F5F5] space-y-2 text-xs">
                   <div className="flex items-center gap-1.5 text-[#777777] font-semibold">
                     <Tag className="w-4 h-4 text-[#8F2635]" />
                     <span>Mã giảm giá</span>
@@ -287,16 +287,16 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                     <button
                       type="button"
                       onClick={handleApplyVoucher}
-                      className="h-10 px-4 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-sm font-semibold transition-colors cursor-pointer"
+                      className="h-10 px-4 bg-[#8F2635] hover:bg-[#70202D] text-[#FFFFFF] rounded text-sm font-semibold transition-colors cursor-pointer"
                     >
                       Áp dụng
                     </button>
                   </div>
                   {voucherMessage && (
-                    <span className="text-[11px] text-[#27834A] block">{voucherMessage}</span>
+                    <span className="text-[11px] text-[#1E6F43] block">{voucherMessage}</span>
                   )}
                   {voucherError && (
-                    <span className="text-[11px] text-[#C73535] block">{voucherError}</span>
+                    <span className="text-[11px] text-[#B91C1C] block">{voucherError}</span>
                   )}
                 </div>
               </div>
@@ -321,7 +321,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                         className={`p-2.5 rounded border text-left transition-colors cursor-pointer ${
                           isActive
                             ? 'bg-[#8F2635]/5 border-[#8F2635] text-[#8F2635]'
-                            : 'bg-[#FFFFFF] border-[#E5E5E5] text-[#292929] hover:bg-[#F7F7F7]'
+                            : 'bg-[#FFFFFF] border-[#E5E5E5] text-[#292929] hover:bg-[#F5F5F5]'
                         }`}
                       >
                         <div className="flex items-center gap-1.5 mb-0.5">
@@ -353,7 +353,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                         value={customerCash}
                         onChange={(e) => setCustomerCash(Number(e.target.value) || 0)}
                         className={`w-full px-3 py-2 text-sm font-mono font-bold text-right border rounded bg-[#FFFFFF] ${
-                          isCashInsufficient ? 'border-[#C73535] text-[#C73535]' : 'border-[#E5E5E5] text-[#292929]'
+                          isCashInsufficient ? 'border-[#B91C1C] text-[#B91C1C]' : 'border-[#E5E5E5] text-[#292929]'
                         }`}
                       />
                     </div>
@@ -372,7 +372,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                           key={idx}
                           type="button"
                           onClick={() => setCustomerCash(btn.val)}
-                          className="px-2 py-1 text-[11px] font-mono border border-[#E5E5E5] bg-[#F7F7F7] hover:bg-[#E5E5E5] text-[#292929] rounded cursor-pointer"
+                          className="px-2 py-1 text-[11px] font-mono border border-[#E5E5E5] bg-[#F5F5F5] hover:bg-[#E5E5E5] text-[#292929] rounded cursor-pointer"
                         >
                           {btn.label}
                         </button>
@@ -381,7 +381,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
 
                     <div className="pt-2 border-t border-[#E5E5E5] flex justify-between items-center">
                       <span className="font-semibold text-[#292929]">Tiền thừa trả khách:</span>
-                      <span className={`font-mono font-bold text-sm ${isCashInsufficient ? 'text-[#C73535]' : 'text-[#27834A]'}`}>
+                      <span className={`font-mono font-bold text-sm ${isCashInsufficient ? 'text-[#B91C1C]' : 'text-[#1E6F43]'}`}>
                         {isCashInsufficient
                           ? `Thiếu ${(bill.finalAmount - customerCash).toLocaleString('vi-VN')} đ`
                           : `${changeAmount.toLocaleString('vi-VN')} đ`}
@@ -426,7 +426,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                           className={`flex items-center gap-2 px-2.5 py-2 rounded border cursor-pointer transition-colors ${
                             vnpayBankCode === opt.value
                               ? 'border-[#8F2635] bg-[#8F2635]/5 text-[#292929] font-medium'
-                              : 'border-[#E5E5E5] text-[#555555] hover:bg-[#F7F7F7]'
+                              : 'border-[#E5E5E5] text-[#5C4D40] hover:bg-[#F5F5F5]'
                           }`}
                         >
                           <input
@@ -444,7 +444,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                 )}
 
                 {errorMessage && (
-                  <div className="p-2.5 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs">
+                  <div className="p-2.5 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs">
                     {errorMessage}
                   </div>
                 )}
@@ -471,7 +471,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={processing}
-              className="h-10 px-4 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              className="h-10 px-4 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               Hủy
             </button>
@@ -485,7 +485,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                 orderedItems.filter((i: any) => i.status !== 'CANCELLED').length === 0 ||
                 (paymentMethod === 'CASH' && isCashInsufficient)
               }
-              className="h-10 px-5 bg-[#27834A] hover:bg-[#206c3d] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="h-10 px-5 bg-[#1E6F43] hover:bg-[#175734] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>

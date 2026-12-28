@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   AlertCircle,
   FileText,
+  X,
 } from 'lucide-react';
 import { Ingredient, InventoryMovement } from '../../types';
 
@@ -129,7 +130,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
               placeholder="Tìm theo mã NL, tên hoặc lý do xuất kho..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
+              className="w-full pl-9 pr-3 py-1.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929] placeholder-[#777777]"
             />
           </div>
         </div>
@@ -142,7 +143,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="py-1 px-2.5 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
+            className="py-1 px-2.5 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded text-[#292929] focus:outline-none focus:border-[#8F2635] cursor-pointer"
           >
             <option value="ALL">Tất cả ({exportMovements.length})</option>
             <option value="EXPORT_RECIPE">Xuất chế biến bếp</option>
@@ -151,7 +152,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
 
           <button
             onClick={() => handleOpenModal()}
-            className="px-3.5 py-1.5 bg-[#8F2635] hover:bg-[#78202C] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer ml-2"
+            className="btn-rms-primary px-4 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer ml-2"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Lập phiếu xuất kho</span>
@@ -160,10 +161,10 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
       </div>
 
       {/* 2. Export Ledger Table */}
-      <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] shadow-xs overflow-hidden">
+      <div className="bg-[#FFFFFF] rounded-xl border border-[#E5E5E5] shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-[13px] border-collapse">
-            <thead className="bg-[#F7F7F7] text-[#777777] font-semibold border-b border-[#E5E5E5]">
+          <table className="w-full text-left text-[13px] border-collapse hv-table">
+            <thead className="hv-table-head">
               <tr>
                 <th className="py-2.5 px-3">Thời gian</th>
                 <th className="py-2.5 px-3">Mã NL</th>
@@ -188,7 +189,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                 exportMovements.map((m) => {
                   const isSpoilage = m.type === 'EXPORT_SPOILAGE';
                   return (
-                    <tr key={m.id} className="hover:bg-[#F7F7F7] transition-colors">
+                    <tr key={m.id} className="hover:bg-[#F5F5F5] transition-colors">
                       <td className="py-2.5 px-3 text-xs text-[#777777]">
                         {new Date(m.createdAt).toLocaleString('vi-VN')}
                       </td>
@@ -200,7 +201,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         {isSpoilage ? (
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#C73535]/10 text-[#C73535] border border-[#C73535]/30">
+                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-[#B91C1C]/10 text-[#B91C1C] border border-[#B91C1C]/30">
                             Xuất hủy hỏng
                           </span>
                         ) : (
@@ -209,7 +210,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#C73535]">
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#B91C1C]">
                         {Number(m.quantity)} {m.ingredient?.unit}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-medium text-[#292929]">
@@ -238,22 +239,23 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-[#FFFFFF] rounded border border-[#E5E5E5] w-full max-w-md shadow-lg overflow-hidden animate-in fade-in">
             {/* Header */}
-            <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F7F7F7]">
+            <div className="p-4 border-b border-[#E5E5E5] flex items-center justify-between bg-[#F5F5F5]">
               <div className="flex items-center gap-2">
-                <ArrowUpRight className="w-5 h-5 text-[#C73535]" />
+                <ArrowUpRight className="w-5 h-5 text-[#B91C1C]" />
                 <h3 className="text-base font-bold text-[#292929]">Tạo phiếu xuất kho</h3>
               </div>
               <button
                 onClick={() => setModalOpen(false)}
                 className="p-1 text-[#777777] hover:text-[#292929] rounded hover:bg-[#E5E5E5] cursor-pointer"
+                aria-label="Đóng"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleSubmitExport} className="p-5 space-y-4 text-[13px]">
               {formError && (
-                <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 text-[#C73535] rounded text-xs flex items-center gap-2">
+                <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] rounded text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 flex-shrink-0" />
                   <span>{formError}</span>
                 </div>
@@ -267,7 +269,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                 <select
                   value={selectedIngId}
                   onChange={(e) => setSelectedIngId(e.target.value)}
-                  className="w-full h-9 px-3 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+                  className="w-full h-9 px-3 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
                 >
                   {ingredients.map((ing) => (
                     <option key={ing.id} value={ing.id}>
@@ -278,7 +280,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
               </div>
 
               {/* Current Stock Banner */}
-              <div className="p-3 bg-[#F7F7F7] rounded border border-[#E5E5E5] flex items-center justify-between text-xs">
+              <div className="p-3 bg-[#F5F5F5] rounded border border-[#E5E5E5] flex items-center justify-between text-xs">
                 <span className="text-[#777777]">Tồn kho khả dụng hiện có:</span>
                 <span className="font-mono font-bold text-sm text-[#292929]">
                   {Number(selectedIng.currentStock).toLocaleString('vi-VN')} {selectedIng.unit}
@@ -293,7 +295,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                 <select
                   value={exportType}
                   onChange={(e) => setExportType(e.target.value as any)}
-                  className="w-full h-9 px-3 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+                  className="w-full h-9 px-3 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
                 >
                   <option value="EXPORT_SPOILAGE">Xuất hủy hàng hỏng / Hết hạn sử dụng</option>
                   <option value="EXPORT_RECIPE">Xuất bếp chế biến đặc biệt</option>
@@ -303,7 +305,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
               {/* Quantity */}
               <div>
                 <label className="block text-xs font-semibold text-[#292929] mb-1">
-                  Số lượng xuất ({selectedIng.unit}) <span className="text-[#C73535]">*</span>
+                  Số lượng xuất ({selectedIng.unit}) <span className="text-[#B91C1C]">*</span>
                 </label>
                 <input
                   type="number"
@@ -312,7 +314,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                   step="any"
                   value={exportQty}
                   onChange={(e) => setExportQty(Number(e.target.value))}
-                  className="w-full h-10 px-3 font-mono text-sm bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+                  className="w-full h-10 px-3 font-mono text-sm bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
                   required
                 />
                 <span className="text-[11px] text-[#777777] mt-0.5 block">
@@ -330,7 +332,7 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                   value={exportReason}
                   onChange={(e) => setExportReason(e.target.value)}
                   placeholder="Ghi rõ tình trạng hàng hoặc mục đích..."
-                  className="w-full h-9 px-3 text-[13px] bg-[#F7F7F7] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
+                  className="w-full h-9 px-3 text-[13px] bg-[#F5F5F5] border border-[#E5E5E5] rounded focus:bg-[#FFFFFF] focus:outline-none focus:border-[#8F2635] text-[#292929]"
                   required
                 />
               </div>
@@ -340,14 +342,14 @@ export const StockExportTab: React.FC<StockExportTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-3.5 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F7F7F7] text-[#292929] rounded text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 border border-[#E5E5E5] bg-[#FFFFFF] hover:bg-[#F5F5F5] text-[#292929] rounded text-xs font-semibold cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || Number(selectedIng.currentStock) <= 0}
-                  className="px-4 py-1.5 bg-[#C73535] hover:bg-[#a82828] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
+                  className="px-4 py-1.5 bg-[#B91C1C] hover:bg-[#a82828] text-[#FFFFFF] rounded text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? 'Đang xuất...' : 'Xác nhận xuất kho'}
                 </button>

@@ -33,6 +33,8 @@ export const SuperAdminDashboardPage: React.FC = () => {
   // Filter & Search
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL');
+  const [selectedUserDetail, setSelectedUserDetail] = useState<any | null>(null);
 
   // Create User Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -74,9 +76,9 @@ export const SuperAdminDashboardPage: React.FC = () => {
     } else if (activeTab === 'branches') {
       setPageMeta(`Quản lý nhà hàng | ${SYSTEM_SHORT_NAME}`, 'Quản lý thông tin chi nhánh và hạ tầng nhà hàng.');
     } else if (activeTab === 'audit') {
-      setPageMeta(`Nhật ký kiểm toán | ${SYSTEM_SHORT_NAME}`, 'Theo dõi nhật ký kiểm toán hệ thống.');
+      setPageMeta(`Nhật ký hoạt động | ${SYSTEM_SHORT_NAME}`, 'Theo dõi lịch sử thao tác hệ thống.');
     } else if (activeTab === 'security') {
-      setPageMeta(`Cấu hình bảo mật | ${SYSTEM_SHORT_NAME}`, 'Kiểm tra chính sách bảo mật RBAC và Anti-IDOR.');
+      setPageMeta(`Phân quyền hệ thống | ${SYSTEM_SHORT_NAME}`, 'Kiểm tra chính sách phân quyền theo chi nhánh.');
     }
   }, [activeTab]);
 
@@ -138,35 +140,45 @@ export const SuperAdminDashboardPage: React.FC = () => {
     return matchSearch && matchRole;
   });
 
+  const visibleUsers = users.filter((u) => {
+    const matchRole = !roleFilter || u.role === roleFilter;
+    const isActiveUser = u.isActive !== false;
+    const matchStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'ACTIVE' && isActiveUser) ||
+      (statusFilter === 'LOCKED' && !isActiveUser);
+    const q = searchTerm.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      (u.fullName || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.phone || '').toLowerCase().includes(q);
+    return matchRole && matchStatus && matchSearch;
+  });
+
   const getRoleBadge = (role: string) => {
     return (
-      <span className="px-2 py-0.5 rounded text-[10px] font-semibold font-mono bg-[#F7F7F7] text-[#292929] border border-[#E5E5E5]">
+      <span className="px-2 py-0.5 rounded text-[11px] font-semibold font-mono bg-[#F7F7F7] text-[#292929] border border-[#E5E5E5]">
         {role}
       </span>
     );
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] p-4 sm:p-6 space-y-4">
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-2 text-xs text-[#777777]">
-        <Home className="w-3.5 h-3.5" />
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span>Hệ thống quản lý</span>
-        <ChevronRight className="w-3 h-3 text-[#CCCCCC]" />
-        <span className="text-[#292929] font-medium">Quản trị cấp cao</span>
-      </div>
-
+    <div className="min-h-screen bg-[#F7F7F7] text-[#292929] space-y-4">
       {/* Header */}
-      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-none">
+      <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded bg-[#8F2635]/10 flex items-center justify-center text-[#8F2635]">
-            <ShieldCheck className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-lg bg-[#263B35]/10 flex items-center justify-center text-[#263B35] shrink-0">
+            <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold text-[#292929]">Quản trị hệ thống</h1>
-            </div>
+            <h1 className="text-[22px] sm:text-2xl font-semibold text-[#292929]">
+              Quản trị hệ thống & Nhân sự
+            </h1>
+            <p className="text-xs text-[#777777] mt-0.5">
+              Quản lý tài khoản định danh, phân quyền 8 vai trò, danh sách chi nhánh và nhật ký hệ thống.
+            </p>
           </div>
         </div>
 
@@ -174,14 +186,14 @@ export const SuperAdminDashboardPage: React.FC = () => {
           <button
             onClick={loadAllData}
             disabled={loading}
-            className="h-10 px-4 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-sm font-medium text-[#292929] hover:bg-[#F7F7F7] flex items-center gap-2 transition-colors"
+            className="btn-rms-secondary h-10 px-4 rounded-md text-sm font-medium flex items-center gap-2"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Làm mới
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
-            className="h-10 px-4 bg-[#8F2635] text-white rounded text-sm font-medium hover:bg-[#781f2c] flex items-center gap-2 transition-colors"
+            className="btn-rms-primary h-10 px-4 rounded-md text-sm font-medium flex items-center gap-2"
           >
             <UserPlus className="w-4 h-4" />
             Tạo tài khoản mới
@@ -191,13 +203,13 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
       {/* Notifications */}
       {successMsg && (
-        <div className="p-3 bg-[#27834A]/10 border border-[#27834A]/30 rounded text-[#27834A] text-xs flex items-center gap-2">
+        <div className="p-3 bg-[#1E6F43]/10 border border-[#1E6F43]/30 rounded text-[#1E6F43] text-xs flex items-center gap-2">
           <CheckCircle className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
       {error && (
-        <div className="p-3 bg-[#C73535]/10 border border-[#C73535]/30 rounded text-[#C73535] text-xs flex items-center gap-2">
+        <div className="p-3 bg-[#B91C1C]/10 border border-[#B91C1C]/30 rounded text-[#B91C1C] text-xs flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -205,87 +217,79 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
       {/* System Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-          <div className="flex items-center justify-between text-[#777777] mb-1.5">
-            <span className="text-xs font-semibold uppercase">Tổng Chi Nhánh</span>
-            <Building2 className="w-4 h-4 text-[#777777]" />
+        <div className="rounded-xl border border-[#263B35]/20 border-t-2 border-t-[#263B35] bg-[#263B35]/[0.04] p-5 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Tổng Chi Nhánh</span>
+            <div className="text-[28px] font-bold font-mono text-[#263B35] mt-1 leading-tight">{branches.length}</div>
+            <div className="text-xs text-emerald-700 font-medium mt-1">Hoạt động bình thường</div>
           </div>
-          <div className="text-2xl font-bold font-mono text-[#292929]">{branches.length}</div>
-          <div className="text-xs text-[#27834A] mt-1">Hoạt động bình thường</div>
-        </div>
-
-        <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-          <div className="flex items-center justify-between text-[#777777] mb-1.5">
-            <span className="text-xs font-semibold uppercase">Tài Khoản Định Danh</span>
-            <Users className="w-4 h-4 text-[#777777]" />
-          </div>
-          <div className="text-2xl font-bold font-mono text-[#292929]">{users.length}</div>
-          <div className="text-xs text-[#777777] mt-1">
-            {users.filter((u) => u.isActive !== false).length} Hoạt động | {users.filter((u) => u.isActive === false).length} Bị khóa
+          <div className="w-12 h-12 rounded-xl bg-[#263B35]/10 text-[#263B35] border border-[#263B35]/20 flex items-center justify-center shrink-0">
+            <Building2 className="w-6 h-6" />
           </div>
         </div>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-          <div className="flex items-center justify-between text-[#777777] mb-1.5">
-            <span className="text-xs font-semibold uppercase">Nhật Ký Giám Sát</span>
-            <Activity className="w-4 h-4 text-[#777777]" />
+        <div className="rounded-xl border border-blue-200 border-t-2 border-t-blue-600 bg-blue-50/55 p-5 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Tài Khoản Định Danh</span>
+            <div className="text-[28px] font-bold font-mono text-blue-900 mt-1 leading-tight">{users.length}</div>
+            <div className="text-xs text-[#6B7280] mt-1">
+              {users.filter((u) => u.isActive !== false).length} Hoạt động • {users.filter((u) => u.isActive === false).length} Bị khóa
+            </div>
           </div>
-          <div className="text-2xl font-bold font-mono text-[#292929]">{auditLogs.length}</div>
-          <div className="text-xs text-[#777777] mt-1">Thao tác đã ghi nhận</div>
+          <div className="w-12 h-12 rounded-xl bg-blue-100 text-blue-700 border border-blue-200 flex items-center justify-center shrink-0">
+            <Users className="w-6 h-6" />
+          </div>
         </div>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E5E5] rounded p-5 shadow-none">
-          <div className="flex items-center justify-between text-[#777777] mb-1.5">
-            <span className="text-xs font-semibold uppercase">Chính Sách Bảo Mật</span>
-            <Lock className="w-4 h-4 text-[#777777]" />
+        <div className="rounded-xl border border-purple-200 border-t-2 border-t-purple-600 bg-purple-50/55 p-5 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Nhật Ký Hoạt Động</span>
+            <div className="text-[28px] font-bold font-mono text-purple-900 mt-1 leading-tight">{auditLogs.length}</div>
+            <div className="text-xs text-[#6B7280] mt-1">Thao tác đã ghi nhận</div>
           </div>
-          <div className="text-base font-semibold text-[#27834A]">Phân quyền theo chi nhánh</div>
-          <div className="text-xs text-[#777777] mt-1">Giới hạn dữ liệu từng chi nhánh</div>
+          <div className="w-12 h-12 rounded-xl bg-purple-100 text-purple-700 border border-purple-200 flex items-center justify-center shrink-0">
+            <Activity className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-emerald-200 border-t-2 border-t-emerald-600 bg-emerald-50/55 p-5 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wide text-[#6B7280] block">Chính Sách Bảo Mật</span>
+            <div className="text-base font-bold text-emerald-800 mt-1.5">Phân quyền chi nhánh</div>
+            <div className="text-xs text-[#6B7280] mt-1">Cô lập dữ liệu từng cơ sở</div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+            <Lock className="w-6 h-6" />
+          </div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E5E5] pb-2.5">
+      <div className="hv-tab-bar w-full sm:w-auto">
         <button
           onClick={() => setActiveTab('users')}
-          className={`flex items-center gap-2 h-10 px-4 rounded text-sm font-medium transition-colors ${
-            activeTab === 'users'
-              ? 'bg-[#8F2635] text-white'
-              : 'text-[#777777] hover:text-[#292929] hover:bg-[#E5E5E5]/50'
-          }`}
+          className={`hv-tab-btn ${activeTab === 'users' ? 'hv-tab-active-brand' : ''}`}
         >
           <Users className="w-4 h-4" />
           Tài Khoản & Phân Quyền ({users.length})
         </button>
         <button
           onClick={() => setActiveTab('branches')}
-          className={`flex items-center gap-2 h-10 px-4 rounded text-sm font-medium transition-colors ${
-            activeTab === 'branches'
-              ? 'bg-[#8F2635] text-white'
-              : 'text-[#777777] hover:text-[#292929] hover:bg-[#E5E5E5]/50'
-          }`}
+          className={`hv-tab-btn ${activeTab === 'branches' ? 'hv-tab-active-brand' : ''}`}
         >
           <Building2 className="w-4 h-4" />
           Chi Nhánh Hệ Thống ({branches.length})
         </button>
         <button
           onClick={() => setActiveTab('audit')}
-          className={`flex items-center gap-2 h-10 px-4 rounded text-sm font-medium transition-colors ${
-            activeTab === 'audit'
-              ? 'bg-[#8F2635] text-white'
-              : 'text-[#777777] hover:text-[#292929] hover:bg-[#E5E5E5]/50'
-          }`}
+          className={`hv-tab-btn ${activeTab === 'audit' ? 'hv-tab-active-brand' : ''}`}
         >
           <Activity className="w-4 h-4" />
           Nhật Ký Giám Sát
         </button>
         <button
           onClick={() => setActiveTab('security')}
-          className={`flex items-center gap-2 h-10 px-4 rounded text-sm font-medium transition-colors ${
-            activeTab === 'security'
-              ? 'bg-[#8F2635] text-white'
-              : 'text-[#777777] hover:text-[#292929] hover:bg-[#E5E5E5]/50'
-          }`}
+          className={`hv-tab-btn ${activeTab === 'security' ? 'hv-tab-active-brand' : ''}`}
         >
           <Lock className="w-4 h-4" />
           Phân Quyền Hệ Thống
@@ -307,11 +311,20 @@ export const SuperAdminDashboardPage: React.FC = () => {
                 className="w-full h-10 bg-[#F7F7F7] border border-[#E5E5E5] rounded pl-9 pr-3 text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
               />
             </div>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+              >
+                <option value="ALL">Tất cả trạng thái</option>
+                <option value="ACTIVE">Đang hoạt động</option>
+                <option value="LOCKED">Bị khóa</option>
+              </select>
               <select
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
-                className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
+                className="h-10 px-3 bg-[#F7F7F7] border border-[#E5E5E5] rounded-md text-sm text-[#292929] focus:outline-none focus:border-[#8F2635]"
               >
                 <option value="">Tất cả vai trò</option>
                 <option value="SUPER_ADMIN">SUPER_ADMIN</option>
@@ -328,8 +341,8 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
           {/* Table */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead className="bg-[#F7F7F7] text-xs uppercase text-[#777777] font-semibold border-b border-[#E5E5E5]">
+            <table className="w-full text-left text-sm border-collapse hv-table">
+              <thead className="hv-table-head">
                 <tr>
                   <th className="px-4 py-3">Họ và Tên / Email</th>
                   <th className="px-4 py-3">Vai trò</th>
@@ -340,58 +353,68 @@ export const SuperAdminDashboardPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E5E5]">
-                {filteredUsers.length === 0 ? (
+                {visibleUsers.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="text-center py-8 text-[#777777]">
                       Không tìm thấy tài khoản nào phù hợp
                     </td>
                   </tr>
                 ) : (
-                  filteredUsers.map((u) => {
+                  visibleUsers.map((u) => {
                     const branchName =
                       branches.find((b) => b.id === u.branchId)?.name ||
                       (u.branchId ? u.branchId : 'Toàn hệ thống');
                     return (
-                      <tr key={u.id} className="hover:bg-[#F7F7F7]/60 transition-colors">
-                        <td className="px-3 py-2.5">
-                          <div className="font-medium text-[#292929]">{u.fullName || 'Chưa cập nhật'}</div>
-                          <div className="text-[11px] text-[#777777] font-mono">{u.email}</div>
+                      <tr key={u.id} className="hover:bg-[#F7F7F7] transition-colors">
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-[#292929] text-sm">{u.fullName || 'Chưa cập nhật'}</div>
+                          <div className="text-xs text-[#777777] font-mono">{u.email}</div>
                         </td>
-                        <td className="px-3 py-2.5">{getRoleBadge(u.role)}</td>
-                        <td className="px-3 py-2.5 text-[11px] text-[#292929]">
+                        <td className="px-4 py-3">{getRoleBadge(u.role)}</td>
+                        <td className="px-4 py-3 text-xs text-[#292929]">
                           {u.role === 'SUPER_ADMIN' ? (
                             <span className="text-[#8F2635] font-medium">Toàn hệ thống (Global)</span>
                           ) : (
                             <span>{branchName}</span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-[11px] text-[#777777] font-mono">{u.phone || '—'}</td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-4 py-3 text-xs text-[#777777] font-mono">{u.phone || '—'}</td>
+                        <td className="px-4 py-3">
                           {u.isActive !== false ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-[#27834A] bg-[#27834A]/10 px-1.5 py-0.5 rounded border border-[#27834A]/30">
+                            <span className="inline-flex items-center gap-1 text-xs text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 font-medium">
                               <CheckCircle className="w-3 h-3" /> Hoạt động
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-[#C73535] bg-[#C73535]/10 px-1.5 py-0.5 rounded border border-[#C73535]/30">
-                              <XCircle className="w-3 h-3" /> Bị vô hiệu hóa
+                            <span className="inline-flex items-center gap-1 text-xs text-red-700 bg-red-50 px-2 py-0.5 rounded border border-red-200 font-medium">
+                              <XCircle className="w-3 h-3" /> Bị khóa
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-right">
-                          {u.role === 'SUPER_ADMIN' ? (
-                            <span className="text-[11px] text-[#777777] italic">Bảo vệ vĩnh viễn</span>
-                          ) : (
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
-                              onClick={() => handleToggleStatus(u)}
-                              className={`text-[11px] font-medium px-2 py-1 rounded border transition-colors ${
-                                u.isActive !== false
-                                  ? 'border-[#C73535]/30 text-[#C73535] hover:bg-[#C73535]/10'
-                                  : 'border-[#27834A]/30 text-[#27834A] hover:bg-[#27834A]/10'
-                              }`}
+                              type="button"
+                              onClick={() => setSelectedUserDetail(u)}
+                              className="btn-rms-secondary text-xs font-medium px-2.5 py-1 rounded cursor-pointer"
                             >
-                              {u.isActive !== false ? 'Vô hiệu hóa' : 'Kích hoạt lại'}
+                              Chi tiết
                             </button>
-                          )}
+                            {u.role === 'SUPER_ADMIN' ? (
+                              <span className="text-xs text-[#777777] italic px-1">Bảo vệ</span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleStatus(u)}
+                                className={`text-xs font-medium px-2.5 py-1 rounded border transition-colors cursor-pointer ${
+                                  u.isActive !== false
+                                    ? 'border-red-200 text-red-700 hover:bg-red-50'
+                                    : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {u.isActive !== false ? 'Khóa TK' : 'Mở khóa'}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -415,7 +438,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                   </span>
                   <h3 className="text-base font-semibold text-[#292929] mt-1">{b.name}</h3>
                 </div>
-                <span className="px-2 py-0.5 bg-[#27834A]/10 text-[#27834A] border border-[#27834A]/30 text-[10px] font-medium rounded flex items-center gap-1">
+                <span className="px-2 py-0.5 bg-[#1E6F43]/10 text-[#1E6F43] border border-[#1E6F43]/30 text-[10px] font-medium rounded flex items-center gap-1">
                   <CheckCircle className="w-3 h-3" /> Đang vận hành
                 </span>
               </div>
@@ -453,8 +476,8 @@ export const SuperAdminDashboardPage: React.FC = () => {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-[#F7F7F7] text-[11px] uppercase text-[#777777] font-semibold border-b border-[#E5E5E5]">
+            <table className="w-full text-left text-xs border-collapse hv-table">
+              <thead className="hv-table-head">
                 <tr>
                   <th className="px-3 py-2.5">Thời gian</th>
                   <th className="px-3 py-2.5">Người thực hiện</th>
@@ -480,7 +503,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         {log.userEmail || 'Hệ thống'}
                       </td>
                       <td className="px-3 py-2.5">
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-[#D69A24]/10 text-[#D69A24] border border-[#D69A24]/30">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-[#D97706]/10 text-[#D97706] border border-[#D97706]/30">
                           {log.action}
                         </span>
                       </td>
@@ -670,18 +693,93 @@ export const SuperAdminDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="h-8 px-3 bg-[#FFFFFF] border border-[#E5E5E5] rounded text-xs text-[#292929] hover:bg-[#F7F7F7]"
+                  className="btn-rms-secondary h-9 px-3.5 rounded-md text-xs font-medium"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
-                  className="h-8 px-4 bg-[#8F2635] text-white rounded text-xs font-medium hover:bg-[#781f2c]"
+                  className="btn-rms-primary h-9 px-4 rounded-md text-xs font-medium"
                 >
                   Tạo Tài Khoản
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* User Detail Modal */}
+      {selectedUserDetail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#292929]/50"
+          onClick={() => setSelectedUserDetail(null)}
+        >
+          <div
+            className="animate-modal-pop bg-[#FFFFFF] border border-[#E5E5E5] rounded-lg p-5 max-w-md w-full shadow-lg space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#E5E5E5]">
+              <h3 className="text-base font-semibold text-[#292929] flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#8F2635]" />
+                Thông tin chi tiết nhân sự
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSelectedUserDetail(null)}
+                className="p-1 text-[#777777] hover:text-[#292929] rounded"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 text-sm">
+              <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                <span className="text-[#777777]">Họ và tên</span>
+                <span className="font-semibold text-[#292929]">
+                  {selectedUserDetail.fullName || 'Chưa cập nhật'}
+                </span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                <span className="text-[#777777]">Email</span>
+                <span className="font-mono text-xs text-[#292929]">{selectedUserDetail.email}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                <span className="text-[#777777]">Số điện thoại</span>
+                <span className="font-mono text-[#292929]">{selectedUserDetail.phone || '—'}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E5E5] items-center">
+                <span className="text-[#777777]">Vai trò</span>
+                <span>{getRoleBadge(selectedUserDetail.role)}</span>
+              </div>
+              <div className="flex justify-between py-1.5 border-b border-[#E5E5E5]">
+                <span className="text-[#777777]">Chi nhánh</span>
+                <span className="font-medium text-[#292929]">
+                  {branches.find((b) => b.id === selectedUserDetail.branchId)?.name ||
+                    (selectedUserDetail.role === 'SUPER_ADMIN' ? 'Toàn hệ thống' : 'Chi nhánh chính')}
+                </span>
+              </div>
+              <div className="flex justify-between py-1.5">
+                <span className="text-[#777777]">Trạng thái tài khoản</span>
+                <span
+                  className={`font-semibold ${
+                    selectedUserDetail.isActive !== false ? 'text-emerald-700' : 'text-red-700'
+                  }`}
+                >
+                  {selectedUserDetail.isActive !== false ? 'Đang hoạt động' : 'Đang bị khóa'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E5E5E5]">
+              <button
+                type="button"
+                onClick={() => setSelectedUserDetail(null)}
+                className="btn-rms-secondary h-9 px-4 rounded-md text-xs font-medium"
+              >
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

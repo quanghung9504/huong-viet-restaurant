@@ -5,6 +5,15 @@ import { generateToken } from '../../lib/jwt.js';
 import { UnauthorizedError, BadRequestError, ConflictError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { recordAuditLog } from '../../lib/audit.js';
+import {
+  assertVerifiedRegistrationToken,
+  consumeVerifiedRegistrationToken,
+  issueRegistrationOtp,
+  normalizeEmail,
+  normalizePhone,
+  VerificationChannel,
+  verifyRegistrationOtp,
+} from './registrationVerification.js';
 
 export class AuthService {
   async login(email: string, password: string) {
@@ -121,13 +130,27 @@ export class AuthService {
         throw new UnauthorizedError('Email hoặc mật khẩu không chính xác');
       }
 
-    const memUser = inMemoryDB.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+    // Map các tài khoản 1-Click (@huongviet.vn) sang user tương ứng trong In-Memory Store
+    const demoAliasMap: Record<string, string> = {
+      'superadmin@huongviet.vn': 'admin@huongviet.com',
+      'manager.q1@huongviet.vn': 'quanly@huongviet.com',
+      'reception.q1@huongviet.vn': 'letan@huongviet.com',
+      'waiter.q1@huongviet.vn': 'phucvu@huongviet.com',
+      'chef.q1@huongviet.vn': 'bep@huongviet.com',
+      'cashier.q1@huongviet.vn': 'thungan@huongviet.com',
+      'inventory.q1@huongviet.vn': 'kho@huongviet.com',
+      'customer1@huongviet.vn': 'khachhang@gmail.com',
+    };
+    const normalizedEmail = email.trim().toLowerCase();
+    const resolvedEmail = demoAliasMap[normalizedEmail] || normalizedEmail;
+
+    const memUser = inMemoryDB.users.find((u) => u.email.toLowerCase() === resolvedEmail);
     if (!memUser) {
       throw new UnauthorizedError('Email hoặc mật khẩu không chính xác');
     }
 
-    // Default password for all demo accounts is 'Admin@123456'
-    if (password !== 'Admin@123456' && password !== '123456') {
+    // Default password for all in-memory demo accounts ('Admin@123456' or UI 1-Click 'HuongViet@2026')
+    if (password !== 'Admin@123456' && password !== 'HuongViet@2026' && password !== '123456') {
       throw new UnauthorizedError('Email hoặc mật khẩu không chính xác');
     }
 
@@ -145,12 +168,68 @@ export class AuthService {
     };
   }
 
-  async register(data: { email: string; password: string; fullName: string; phone: string }) {
+  async sendRegistrationCode(channel: VerificationChannel, rawTarget: string) {
+    const normalizedEmail = channel === 'EMAIL' ? normalizeEmail(rawTarget) : null;
+    const normalizedPhone = channel === 'PHONE' ? normalizePhone(rawTarget) : null;
+
+    try {
+      const existing = await prisma.user.findFirst({
+        where: normalizedEmail ? { email: normalizedEmail } : { phone: normalizedPhone! },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictError(
+          channel === 'EMAIL'
+            ? 'Email này đã được đăng ký tài khoản'
+            : 'Số điện thoại này đã được đăng ký tài khoản'
+        );
+      }
+    } catch (err: any) {
+      if (err instanceof ConflictError) throw err;
+      if (isPersistentDatabaseRequired()) {
+        throw new BadRequestError('Không thể kiểm tra tài khoản lúc này do lỗi kết nối cơ sở dữ liệu.');
+      }
+      const memExists = inMemoryDB.users.find((u) =>
+        normalizedEmail
+          ? normalizeEmail(u.email) === normalizedEmail
+          : u.phone && normalizePhone(u.phone) === normalizedPhone
+      );
+      if (memExists) {
+        throw new ConflictError(
+          channel === 'EMAIL'
+            ? 'Email này đã được đăng ký tài khoản'
+            : 'Số điện thoại này đã được đăng ký tài khoản'
+        );
+      }
+    }
+
+    return issueRegistrationOtp(channel, rawTarget);
+  }
+
+  async verifyRegistrationCode(challengeToken: string, otp: string) {
+    return verifyRegistrationOtp(challengeToken, otp);
+  }
+
+  async register(data: {
+    email: string;
+    password: string;
+    fullName: string;
+    phone: string;
+    verificationToken: string;
+  }) {
+    const normalizedEmail = normalizeEmail(data.email);
+    const normalizedPhone = normalizePhone(data.phone);
+    const verifiedProof = assertVerifiedRegistrationToken(
+      data.verificationToken,
+      normalizedEmail,
+      normalizedPhone
+    );
+
     const passwordHash = await bcrypt.hash(data.password, 10);
 
     try {
       const existing = await prisma.user.findFirst({
-        where: { OR: [{ email: data.email }, { phone: data.phone }] },
+        where: { OR: [{ email: normalizedEmail }, { phone: normalizedPhone }] },
       });
       if (existing) {
         throw new ConflictError('Email hoặc số điện thoại đã được đăng ký');
@@ -158,12 +237,22 @@ export class AuthService {
 
       const user = await prisma.user.create({
         data: {
-          email: data.email,
-          phone: data.phone,
+          email: normalizedEmail,
+          phone: normalizedPhone,
           passwordHash,
-          fullName: data.fullName,
+          fullName: data.fullName.trim(),
           role: 'CUSTOMER',
         },
+      });
+
+      consumeVerifiedRegistrationToken(verifiedProof.jti);
+
+      await recordAuditLog({
+        userEmail: user.email,
+        action: 'REGISTER_SUCCESS',
+        entity: 'User',
+        entityId: user.id,
+        newValues: { verifiedChannel: verifiedProof.channel, verifiedTarget: verifiedProof.target },
       });
 
       const token = generateToken({
@@ -180,30 +269,37 @@ export class AuthService {
           fullName: user.fullName,
           role: user.role,
           phone: user.phone,
+          verifiedChannel: verifiedProof.channel,
         },
         token,
       };
     } catch (err: any) {
-      if (err instanceof ConflictError) throw err;
+      if (err instanceof ConflictError || err instanceof BadRequestError) throw err;
       if (isPersistentDatabaseRequired()) {
         logger.error('Lỗi đăng ký tài khoản trên cơ sở dữ liệu bền vững: ' + err.message);
         throw new Error('Chế độ bảo đảm dữ liệu bền vững: Đăng ký bị từ chối do cơ sở dữ liệu không khả dụng.');
       }
       logger.warn('Tạo user trong bộ nhớ đệm: ' + err.message);
 
-      const memExists = inMemoryDB.users.find((u) => u.email === data.email);
-      if (memExists) throw new ConflictError('Email đã được đăng ký');
+      const memExists = inMemoryDB.users.find(
+        (u) =>
+          normalizeEmail(u.email) === normalizedEmail ||
+          (u.phone && normalizePhone(u.phone) === normalizedPhone)
+      );
+      if (memExists) throw new ConflictError('Email hoặc số điện thoại đã được đăng ký');
 
       const newUser = {
         id: `usr-${Date.now()}`,
-        email: data.email,
-        phone: data.phone,
-        fullName: data.fullName,
+        email: normalizedEmail,
+        phone: normalizedPhone,
+        fullName: data.fullName.trim(),
         role: 'CUSTOMER',
         branchId: null as string | null,
         isActive: true,
+        verifiedChannel: verifiedProof.channel,
       };
       inMemoryDB.users.push(newUser as any);
+      consumeVerifiedRegistrationToken(verifiedProof.jti);
 
       const token = generateToken({
         userId: newUser.id,
@@ -215,6 +311,17 @@ export class AuthService {
 
       return { user: newUser, token };
     }
+  }
+
+  async logout(user: { userId: string; email: string; role: string; branchId?: string | null }) {
+    await recordAuditLog({
+      userId: user.userId,
+      userEmail: user.email,
+      action: 'LOGOUT',
+      entity: 'User',
+      entityId: user.userId,
+      newValues: { role: user.role, branchId: user.branchId || null },
+    });
   }
 
   async getProfile(userId: string) {
@@ -231,6 +338,18 @@ export class AuthService {
           branch: { select: { id: true, name: true, code: true } },
           loyaltyPoints: true,
           membershipTier: true,
+          loyaltyHistories: {
+            orderBy: { createdAt: 'desc' },
+            take: 25,
+            select: {
+              id: true,
+              points: true,
+              balanceAfter: true,
+              type: true,
+              description: true,
+              createdAt: true,
+            },
+          },
           createdAt: true,
           isActive: true,
         },

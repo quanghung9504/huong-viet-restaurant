@@ -68,6 +68,15 @@ const MenuManagementPage = lazy(() =>
 const ShiftSchedulerPage = lazy(() =>
   import('./pages/ShiftSchedulerPage').then((m) => ({ default: m.ShiftSchedulerPage }))
 );
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
+);
+const AuditLogsPage = lazy(() =>
+  import('./pages/AuditLogsPage').then((m) => ({ default: m.AuditLogsPage }))
+);
+const OperationalDashboardPage = lazy(() =>
+  import('./pages/OperationalDashboardPage').then((m) => ({ default: m.OperationalDashboardPage }))
+);
 
 import { AuthProvider } from './context/AuthContext';
 
@@ -90,6 +99,30 @@ export function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forbidden" element={<ForbiddenPage />} />
+
+              {/* Authenticated Notification Center */}
+              <Route
+                path="/notifications"
+                element={
+                  <ProtectedRoute
+                    allowedRoles={[
+                      'SUPER_ADMIN',
+                      'MANAGER',
+                      'ADMIN',
+                      'RESTAURANT_MANAGER',
+                      'RECEPTIONIST',
+                      'WAITER',
+                      'CHEF',
+                      'KITCHEN_STAFF',
+                      'CASHIER',
+                      'INVENTORY_MANAGER',
+                      'CUSTOMER',
+                    ]}
+                  >
+                    <NotificationsPage />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Customer Dedicated Portal (Anti-IDOR) */}
               <Route
@@ -257,6 +290,26 @@ export function App() {
                   element={
                     <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER']}>
                       <AdminDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Nhật ký hoạt động (Audit Log) */}
+                <Route
+                  path="/audit-logs"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER']}>
+                      <AuditLogsPage />
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Dashboard vận hành tổng hợp */}
+                <Route
+                  path="/operations"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'MANAGER', 'ADMIN', 'RESTAURANT_MANAGER']}>
+                      <OperationalDashboardPage />
                     </ProtectedRoute>
                   }
                 />

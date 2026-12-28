@@ -33,3 +33,19 @@ export const updateReservationStatusSchema = z.object({
   tableId: z.string().optional().nullable(),
   cancellationReason: z.string().max(500).optional(),
 });
+
+export const confirmReservationDepositSchema = z
+  .object({
+    mode: z.enum(['PAID', 'EXCEPTION']).default('PAID'),
+    paymentReference: z.string().trim().max(120).optional(),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode === 'EXCEPTION' && (!val.reason || val.reason.trim().length < 5)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['reason'],
+        message: 'Xác nhận ngoại lệ tiền cọc bắt buộc phải nhập lý do (tối thiểu 5 ký tự)',
+      });
+    }
+  });

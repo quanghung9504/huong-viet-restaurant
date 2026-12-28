@@ -12,6 +12,13 @@ router.get(
 );
 
 router.get(
+  '/operations',
+  authenticate,
+  requirePermissions('reports.read'),
+  reportsController.getOperationalOverview
+);
+
+router.get(
   '/export-csv',
   authenticate,
   requirePermissions('reports.export'),

@@ -11,6 +11,9 @@ import {
   lockBranchInventoryRows,
   assertBranchNotFrozen,
 } from '../inventory/inventory-lock.helper.js';
+import { notificationService } from '../notifications/notification.service.js';
+import { inventoryService } from '../inventory/inventory.service.js';
+import { recordAuditLog } from '../../lib/audit.js';
 
 // Cache recent idempotent order creations (TTL 5 mins) to prevent duplicate kitchen tickets
 const orderIdempotencyCache = new Map<string, { order: any; timestamp: number }>();
@@ -185,7 +188,7 @@ export class OrderService {
 
       const idemTag = idempotencyKey ? `[IDEM:${idempotencyKey}]` : '';
       const orderNotes = [data.notes, idemTag].filter(Boolean).join(' ').trim() || null;
-      const orderNumber = `ORD-${Date.now().toString().slice(-6)}`;
+      const orderNumber = `ORD-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
       const order = await prisma.order.create({
         data: {
           sessionId: data.sessionId,
@@ -216,6 +219,30 @@ export class OrderService {
         },
         session.branchId
       );
+
+      void notificationService.dispatch({
+        branchId: session.branchId,
+        roles: ['CHEF', 'WAITER', 'MANAGER'],
+        excludeUserId: data.createdById || null,
+        type: 'ORDER',
+        title: `Đơn món mới ${order.orderNumber} (${session.table.code})`,
+        message: `Bàn ${session.table.code} vừa gửi ${order.orderItems.length} món mới xuống bếp.`,
+        link: `/kitchen`,
+        dedupKey: `order-new:${order.id}`,
+      });
+
+      await recordAuditLog({
+        userId: data.createdById || null,
+        action: 'CREATE_ORDER',
+        entity: 'Order',
+        entityId: order.id,
+        newValues: {
+          orderNumber: order.orderNumber,
+          branchId: session.branchId,
+          tableCode: session.table.code,
+          itemCount: order.orderItems.length,
+        },
+      });
 
       return order;
     } catch (err: any) {
@@ -277,9 +304,9 @@ export class OrderService {
     const orderNotes = [data.notes, idemTag].filter(Boolean).join(' ').trim() || null;
 
     const newOrder = {
-      id: `ord-${Date.now()}`,
+      id: `ord-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
       sessionId: data.sessionId,
-      orderNumber: `ORD-${Date.now().toString().slice(-6)}`,
+      orderNumber: `ORD-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
       status: 'IN_PROGRESS' as const,
       createdById: data.createdById || null,
       notes: orderNotes,
@@ -694,6 +721,28 @@ export class OrderService {
       });
 
       realtimeEvents.notifyKitchenItemUpdated(updated, currentItem.order.session?.branchId);
+      if (status === 'COOKING' || status === 'READY') {
+        const branchId = currentItem.order.session?.branchId;
+        const tblCode = updated.order?.session?.table?.code || '';
+        const sessionOwnerId = updated.order?.session?.openedById;
+        void notificationService.dispatch({
+          branchId,
+          roles: ['WAITER'],
+          recipientUserIds: status === 'READY' && sessionOwnerId ? [sessionOwnerId] : [],
+          excludeUserId: authUser?.userId,
+          type: 'KITCHEN',
+          title:
+            status === 'READY'
+              ? `Món đã sẵn sàng (${tblCode || updated.order?.orderNumber})`
+              : `Bếp đang chế biến (${tblCode || updated.order?.orderNumber})`,
+          message:
+            status === 'READY'
+              ? `${updated.itemName} (x${updated.quantity}) đã xong, sẵn sàng phục vụ bàn ${tblCode}.`
+              : `Bếp đã tiếp nhận và đang nấu ${updated.itemName} (x${updated.quantity}).`,
+          link: status === 'READY' ? `/waiter` : `/kitchen`,
+          dedupKey: `kds-item:${itemId}:${status}`,
+        });
+      }
       if ((status === 'COOKING' || status === 'CANCELLED') && currentItem.order.session?.branchId) {
         try {
           realtimeEvents.notifyInventoryUpdated(currentItem.order.session.branchId, {
@@ -701,10 +750,32 @@ export class OrderService {
             orderItemId: itemId,
             branchId: currentItem.order.session.branchId,
           });
+          if (status === 'COOKING' && currentItem.menuItem.recipeItems.length > 0) {
+            for (const r of currentItem.menuItem.recipeItems) {
+              void inventoryService.checkAndNotifyLowOrExpiringStock(
+                currentItem.order.session.branchId,
+                r.ingredientId
+              );
+            }
+          }
         } catch {
           // Non-blocking realtime notification
         }
       }
+      await recordAuditLog({
+        userId: authUser?.userId || null,
+        userEmail: authUser?.email || null,
+        action: `ORDER_ITEM_${status}`,
+        entity: 'OrderItem',
+        entityId: itemId,
+        oldValues: { status: currentItem.status },
+        newValues: {
+          status,
+          branchId: currentItem.order.session?.branchId || null,
+          itemName: updated.itemName,
+          quantity: updated.quantity,
+        },
+      });
       return updated;
     } catch (err: any) {
       if (
