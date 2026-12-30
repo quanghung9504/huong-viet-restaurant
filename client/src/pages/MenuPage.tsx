@@ -934,7 +934,7 @@ export const MenuPage: React.FC = () => {
                           type="button"
                           onClick={() => navigate(`/reservation?dishCode=${encodeURIComponent(dish.code)}&dishName=${encodeURIComponent(dish.name)}`)}
                           className="px-2.5 py-1 rounded bg-[#FFFFFF] border border-[#E5E5E5] hover:border-[#8F2635] text-[#292929] hover:text-[#8F2635] font-medium text-xs transition-colors flex items-center gap-1 shadow-none"
-                          title="Đặt bàn và chọn trước món này"
+                          title="Đặt bàn giữ chỗ tại nhà hàng"
                         >
                           <CalendarCheck className="w-3 h-3" />
                           <span>Đặt bàn</span>

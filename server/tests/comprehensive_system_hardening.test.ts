@@ -384,5 +384,20 @@ describe('COMPREHENSIVE SYSTEM AUDIT & HARDENING VERIFICATION (PDF + Security + 
     expect(canRoleAccessRoute(undefined, '/operations')).toBe(false);
     expect(canRoleAccessRoute('MANAGER', '/operations')).toBe(true);
     expect(canRoleAccessRoute('MANAGER', '/audit-logs')).toBe(true);
+
+    // 4f. Khách vãng lai (chưa đăng nhập) chỉ được đặt bàn, không được gọi món trước
+    const rWalkInPreOrder = await request(app)
+      .post('/api/v1/reservations')
+      .send({
+        branchId: branchQ1,
+        guestName: 'Khach Vang Lai Test',
+        guestPhone: '0987654321',
+        guestCount: 2,
+        reservationTime: futureIctIso(2, 18, 30),
+        durationMinutes: 90,
+        specialRequests: '[Món đặt trước: Gỏi cuốn tôm thịt x2]',
+      });
+    expect(rWalkInPreOrder.status).toBe(400);
+    expect(rWalkInPreOrder.body.message).toMatch(/không được gọi món trước/i);
   });
 });

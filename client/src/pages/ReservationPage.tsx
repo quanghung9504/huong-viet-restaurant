@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   CalendarCheck,
   MapPin,
@@ -27,6 +27,7 @@ import { api } from '../services/api';
 import { Branch, Table } from '../types';
 import { getTableImage } from './QROrderPage';
 import { useRestaurantPublicData } from '../hooks/useRestaurantPublicData';
+import { useAuth } from '../context/AuthContext';
 
 const getIctTodayString = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -58,6 +59,7 @@ const parseHHMMToMinutes = (hhmm?: string | null, fallback = 0) => {
 export const ReservationPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
 
   // Form states (DEF-FE-11: không hardcode 'branch-001' hay khu vực Q1)
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -88,11 +90,11 @@ export const ReservationPage: React.FC = () => {
   const dishCodeParam = searchParams.get('dishCode');
   const dishNameParam = searchParams.get('dishName');
 
-  // Pre-ordered dishes state (Chọn món trước trong Đặt bàn trực tuyến)
+  // Pre-ordered dishes state (CHỈ dành cho tài khoản đã đăng nhập; khách vãng lai không được gọi món trước)
   const [selectedDishes, setSelectedDishes] = useState<
     Array<{ code: string; name: string; price: number; quantity: number }>
   >(() => {
-    if (dishCodeParam) {
+    if (isAuthenticated && dishCodeParam) {
       return [
         {
           code: dishCodeParam,
@@ -110,6 +112,11 @@ export const ReservationPage: React.FC = () => {
   const { restaurantInfo: sharedRestaurantInfo } = useRestaurantPublicData();
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setSelectedDishes([]);
+      setShowDishPicker(false);
+      return;
+    }
     api.getMenuItems()
       .then((items) => {
         if (Array.isArray(items) && items.length > 0) {
@@ -133,7 +140,7 @@ export const ReservationPage: React.FC = () => {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [isAuthenticated]);
 
   const [specialRequests, setSpecialRequests] = useState('');
 
@@ -340,7 +347,7 @@ export const ReservationPage: React.FC = () => {
     );
 
     const dishSummary =
-      selectedDishes.length > 0
+      isAuthenticated && selectedDishes.length > 0
         ? `[Món đặt trước: ${selectedDishes.map((d) => `${d.name} x${d.quantity}`).join(', ')}]`
         : '';
     const finalRequests = [dishSummary, specialRequests.trim()].filter(Boolean).join(' | ');
@@ -521,7 +528,7 @@ export const ReservationPage: React.FC = () => {
               </div>
             )}
 
-            {dishCodeParam && (
+            {isAuthenticated && dishCodeParam && (
               <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <UtensilsCrossed className="w-4 h-4 text-[#8F2635]" />
@@ -887,157 +894,182 @@ export const ReservationPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Section 4: Chọn Món Ăn Đặt Trước (Tùy Chọn) */}
+              {/* Section 4: Chọn Món Ăn Đặt Trước (Chỉ mở cho tài khoản đã đăng nhập; khách vãng lai chỉ đặt bàn) */}
               <div className="pt-6 border-t border-stone-100">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="text-lg font-bold text-stone-900 flex items-center gap-2">
                     <UtensilsCrossed className="w-5 h-5 text-[#8F2635]" />
-                    4. Chọn Món Ăn Đặt Trước (Tùy Chọn)
+                    {isAuthenticated
+                      ? '4. Chọn Món Ăn Đặt Trước (Tùy Chọn)'
+                      : '4. Gọi Món Tại Bàn (Không áp dụng đặt món trước)'}
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowDishPicker(!showDishPicker)}
-                    className="text-xs font-bold text-[#8F2635] hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>{showDishPicker ? 'Thu gọn thực đơn' : '+ Chọn thêm món từ thực đơn'}</span>
-                  </button>
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDishPicker(!showDishPicker)}
+                      className="text-xs font-bold text-[#8F2635] hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{showDishPicker ? 'Thu gọn thực đơn' : '+ Chọn thêm món từ thực đơn'}</span>
+                    </button>
+                  )}
                 </div>
 
-                <p className="text-xs text-stone-500 mb-4">
-                  Quý khách có thể chọn trước các món đặc sắc để bếp trưởng chuẩn bị nguyên liệu tươi ngon nhất và phục vụ nhanh chóng ngay khi quý khách tới.
-                </p>
-
-                {/* Danh sách món đã chọn */}
-                {selectedDishes.length > 0 ? (
-                  <div className="mb-4 space-y-2 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
-                    <div className="flex items-center justify-between text-xs font-bold text-stone-700 pb-2 border-b border-stone-200">
-                      <span>Món Đã Chọn ({selectedDishes.length})</span>
-                      <span className="text-[#8F2635]">
-                        Tạm tính: {selectedDishes.reduce((acc, d) => acc + d.price * d.quantity, 0).toLocaleString('vi-VN')} đ
-                      </span>
+                {!isAuthenticated ? (
+                  <div className="mb-4 p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <strong className="block text-sm font-bold text-amber-950">
+                        Khách vãng lai chỉ thực hiện đặt bàn giữ chỗ, không gọi món trước
+                      </strong>
+                      <p className="text-amber-800">
+                        Khi đến nhà hàng và được lễ tân mở bàn, quý khách quét mã QR tại bàn hoặc nhờ nhân viên phục vụ hỗ trợ gọi món trực tiếp.
+                      </p>
                     </div>
-
-                    <div className="space-y-2 pt-1">
-                      {selectedDishes.map((dish) => (
-                        <div
-                          key={dish.code}
-                          className="flex items-center justify-between gap-3 p-2 bg-white rounded-xl text-xs border border-stone-200/60"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className="font-bold text-stone-900 block truncate">{dish.name}</span>
-                            <span className="text-red-600 font-semibold">{dish.price.toLocaleString('vi-VN')} đ</span>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedDishes((prev) =>
-                                  prev
-                                    .map((d) => (d.code === dish.code ? { ...d, quantity: d.quantity - 1 } : d))
-                                    .filter((d) => d.quantity > 0)
-                                );
-                              }}
-                              className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="w-5 text-center font-bold text-stone-900">{dish.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedDishes((prev) =>
-                                  prev.map((d) => (d.code === dish.code ? { ...d, quantity: d.quantity + 1 } : d))
-                                );
-                              }}
-                              className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedDishes((prev) => prev.filter((d) => d.code !== dish.code));
-                              }}
-                              className="p-1 text-stone-400 hover:text-red-600 ml-1"
-                              title="Xóa món"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <Link
+                      to="/login?redirect=/reservation"
+                      className="px-4 py-2 rounded-xl bg-white border border-amber-300 hover:border-[#8F2635] text-[#8F2635] font-semibold shrink-0 text-center transition-colors"
+                    >
+                      Đăng nhập thành viên
+                    </Link>
                   </div>
                 ) : (
-                  <div className="mb-4 p-3 bg-stone-50 rounded-xl text-xs text-stone-500 border border-stone-200/60 text-center">
-                    Chưa có món nào được chọn. Quý khách có thể chọn món trước hoặc để trống và gọi món trực tiếp tại bàn.
-                  </div>
-                )}
+                  <>
+                    <p className="text-xs text-stone-500 mb-4">
+                      Quý khách có thể chọn trước các món đặc sắc để bếp trưởng chuẩn bị nguyên liệu tươi ngon nhất và phục vụ nhanh chóng ngay khi quý khách tới.
+                    </p>
 
-                {/* Modal / Panel chọn món */}
-                {showDishPicker && (
-                  <div className="mb-6 p-4 rounded-2xl bg-amber-50/50 border border-amber-200/80">
-                    <div className="relative mb-3">
-                      <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
-                      <input
-                        type="text"
-                        placeholder="Tìm món ngon Hương Việt (lẩu, cá bống, bò wagyu, gà đồi...)..."
-                        value={dishSearch}
-                        onChange={(e) => setDishSearch(e.target.value)}
-                        className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-stone-200 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
-                      />
-                    </div>
+                    {/* Danh sách món đã chọn */}
+                    {selectedDishes.length > 0 ? (
+                      <div className="mb-4 space-y-2 bg-stone-50 p-4 rounded-2xl border border-stone-200/80">
+                        <div className="flex items-center justify-between text-xs font-bold text-stone-700 pb-2 border-b border-stone-200">
+                          <span>Món Đã Chọn ({selectedDishes.length})</span>
+                          <span className="text-[#8F2635]">
+                            Tạm tính: {selectedDishes.reduce((acc, d) => acc + d.price * d.quantity, 0).toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
-                      {availableDishes.filter((d) => {
-                        if (!dishSearch.trim()) return true;
-                        const q = dishSearch.toLowerCase();
-                        return d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q);
-                      })
-                        .slice(0, 12)
-                        .map((dish) => {
-                          const isPicked = selectedDishes.some((d) => d.code === dish.code);
-                          return (
+                        <div className="space-y-2 pt-1">
+                          {selectedDishes.map((dish) => (
                             <div
                               key={dish.code}
-                              className="flex items-center justify-between gap-2 p-2 bg-white rounded-xl border border-stone-200/70 text-xs hover:border-[#8F2635] transition-colors"
+                              className="flex items-center justify-between gap-3 p-2 bg-white rounded-xl text-xs border border-stone-200/60"
                             >
                               <div className="min-w-0 flex-1">
-                                <span className="font-semibold text-stone-900 block truncate">{dish.name}</span>
-                                <span className="text-[#8F2635] font-bold">{dish.price.toLocaleString('vi-VN')} đ</span>
+                                <span className="font-bold text-stone-900 block truncate">{dish.name}</span>
+                                <span className="text-red-600 font-semibold">{dish.price.toLocaleString('vi-VN')} đ</span>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedDishes((prev) => {
-                                    const idx = prev.findIndex((d) => d.code === dish.code);
-                                    if (idx >= 0) {
-                                      const next = [...prev];
-                                      next[idx].quantity += 1;
-                                      return next;
-                                    }
-                                    return [
-                                      ...prev,
-                                      { code: dish.code, name: dish.name, price: dish.price, quantity: 1 },
-                                    ];
-                                  });
-                                }}
-                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
-                                  isPicked
-                                    ? 'bg-amber-600 text-white shadow-xs'
-                                    : 'bg-stone-100 hover:bg-[#8F2635] text-stone-700 hover:text-white'
-                                }`}
-                              >
-                                <Plus className="w-3 h-3" />
-                                <span>{isPicked ? 'Thêm' : 'Chọn'}</span>
-                              </button>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedDishes((prev) =>
+                                      prev
+                                        .map((d) => (d.code === dish.code ? { ...d, quantity: d.quantity - 1 } : d))
+                                        .filter((d) => d.quantity > 0)
+                                    );
+                                  }}
+                                  className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-5 text-center font-bold text-stone-900">{dish.quantity}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedDishes((prev) =>
+                                      prev.map((d) => (d.code === dish.code ? { ...d, quantity: d.quantity + 1 } : d))
+                                    );
+                                  }}
+                                  className="w-6 h-6 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedDishes((prev) => prev.filter((d) => d.code !== dish.code));
+                                  }}
+                                  className="p-1 text-stone-400 hover:text-red-600 ml-1"
+                                  title="Xóa món"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                          );
-                        })}
-                    </div>
-                  </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mb-4 p-3 bg-stone-50 rounded-xl text-xs text-stone-500 border border-stone-200/60 text-center">
+                        Chưa có món nào được chọn. Quý khách có thể chọn món trước hoặc để trống và gọi món trực tiếp tại bàn.
+                      </div>
+                    )}
+
+                    {/* Modal / Panel chọn món */}
+                    {showDishPicker && (
+                      <div className="mb-6 p-4 rounded-2xl bg-amber-50/50 border border-amber-200/80">
+                        <div className="relative mb-3">
+                          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-3" />
+                          <input
+                            type="text"
+                            placeholder="Tìm món ngon Hương Việt (lẩu, cá bống, bò wagyu, gà đồi...)..."
+                            value={dishSearch}
+                            onChange={(e) => setDishSearch(e.target.value)}
+                            className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-stone-200 text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-[#8F2635]"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-1">
+                          {availableDishes.filter((d) => {
+                            if (!dishSearch.trim()) return true;
+                            const q = dishSearch.toLowerCase();
+                            return d.name.toLowerCase().includes(q) || d.code.toLowerCase().includes(q);
+                          })
+                            .slice(0, 12)
+                            .map((dish) => {
+                              const isPicked = selectedDishes.some((d) => d.code === dish.code);
+                              return (
+                                <div
+                                  key={dish.code}
+                                  className="flex items-center justify-between gap-2 p-2 bg-white rounded-xl border border-stone-200/70 text-xs hover:border-[#8F2635] transition-colors"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <span className="font-semibold text-stone-900 block truncate">{dish.name}</span>
+                                    <span className="text-[#8F2635] font-bold">{dish.price.toLocaleString('vi-VN')} đ</span>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedDishes((prev) => {
+                                        const idx = prev.findIndex((d) => d.code === dish.code);
+                                        if (idx >= 0) {
+                                          const next = [...prev];
+                                          next[idx].quantity += 1;
+                                          return next;
+                                        }
+                                        return [
+                                          ...prev,
+                                          { code: dish.code, name: dish.name, price: dish.price, quantity: 1 },
+                                        ];
+                                      });
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-all flex items-center gap-1 ${
+                                      isPicked
+                                        ? 'bg-amber-600 text-white shadow-xs'
+                                        : 'bg-stone-100 hover:bg-[#8F2635] text-stone-700 hover:text-white'
+                                    }`}
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    <span>{isPicked ? 'Thêm' : 'Chọn'}</span>
+                                  </button>
+                                </div>
+                              );
+                            })}
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 

@@ -414,10 +414,20 @@ export class ReservationService {
     reservationTime: string;
     durationMinutes: number;
     specialRequests?: string | null;
+    preOrderItems?: unknown;
     depositAmount?: number;
     userId?: string;
     idempotencyKey?: string | null;
   }) {
+    // Khách vãng lai (chưa đăng nhập) chỉ được đặt bàn giữ chỗ, tuyệt đối không được gọi/chọn món trước
+    const hasPreOrderArray = Array.isArray((data as any).preOrderItems) && (data as any).preOrderItems.length > 0;
+    const hasPreOrderNote =
+      typeof data.specialRequests === 'string' &&
+      /\[\s*Món\s*đặt\s*trước\s*:/i.test(data.specialRequests);
+    if (!data.userId && (hasPreOrderArray || hasPreOrderNote)) {
+      throw new BadRequestError('Khách vãng lai chỉ được đặt bàn giữ chỗ, không được gọi món trước');
+    }
+
     const cleanName = typeof data.guestName === 'string' ? data.guestName.trim() : '';
     if (!cleanName || cleanName.length < 2 || cleanName.length > 100) {
       throw new BadRequestError('Vui lòng cung cấp tên khách hàng đặt bàn (từ 2 đến 100 ký tự)');

@@ -27,6 +27,8 @@ const normalizePhoneClient = (raw: string) => {
   return cleaned.startsWith('+84') ? `0${cleaned.slice(3)}` : cleaned;
 };
 
+const REG_OTP_STORAGE_KEY = 'hv_reg_otp_state';
+
 export const RegisterPage: React.FC = () => {
   useDocumentTitle(
     `Đăng ký thành viên | ${SYSTEM_SHORT_NAME}`,
@@ -44,6 +46,7 @@ export const RegisterPage: React.FC = () => {
   // OTP Verification state
   const [channel, setChannel] = useState<VerificationChannel>('EMAIL');
   const [challengeToken, setChallengeToken] = useState('');
+  const [challengeTarget, setChallengeTarget] = useState('');
   const [otpInput, setOtpInput] = useState('');
   const [sandboxOtp, setSandboxOtp] = useState<string | null>(null);
   const [maskedTarget, setMaskedTarget] = useState('');
@@ -59,6 +62,53 @@ export const RegisterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+
+  // Khôi phục trạng thái OTP nếu trình duyệt trên điện thoại reload khi người dùng mở Gmail lấy mã
+  useEffect(() => {
+    try {
+      const savedRaw = sessionStorage.getItem(REG_OTP_STORAGE_KEY);
+      if (!savedRaw) return;
+      const saved = JSON.parse(savedRaw);
+      if (saved && saved.expiresAt && Number(saved.expiresAt) > Date.now()) {
+        if (saved.channel === 'EMAIL' || saved.channel === 'PHONE') setChannel(saved.channel);
+        if (saved.email) setEmail(saved.email);
+        if (saved.phone) setPhone(saved.phone);
+        if (saved.fullName) setFullName(saved.fullName);
+        if (saved.challengeToken) setChallengeToken(saved.challengeToken);
+        if (saved.challengeTarget) setChallengeTarget(saved.challengeTarget);
+        if (saved.maskedTarget) setMaskedTarget(saved.maskedTarget);
+        if (saved.verificationToken) setVerificationToken(saved.verificationToken);
+        if (saved.verifiedInfo) setVerifiedInfo(saved.verifiedInfo);
+      } else {
+        sessionStorage.removeItem(REG_OTP_STORAGE_KEY);
+      }
+    } catch {
+      sessionStorage.removeItem(REG_OTP_STORAGE_KEY);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!challengeToken && !verificationToken) return;
+    try {
+      sessionStorage.setItem(
+        REG_OTP_STORAGE_KEY,
+        JSON.stringify({
+          channel,
+          email,
+          phone,
+          fullName,
+          challengeToken,
+          challengeTarget,
+          maskedTarget,
+          verificationToken,
+          verifiedInfo,
+          expiresAt: Date.now() + 10 * 60 * 1000,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [channel, email, phone, fullName, challengeToken, challengeTarget, maskedTarget, verificationToken, verifiedInfo]);
 
   useEffect(() => {
     if (countdown <= 0) return;
@@ -79,11 +129,13 @@ export const RegisterPage: React.FC = () => {
       setVerificationToken('');
       setVerifiedInfo(null);
       setChallengeToken('');
+      setChallengeTarget('');
       setOtpInput('');
       setSandboxOtp(null);
       setStatusMsg('');
-    } else if (challengeToken && channel === changedChannel) {
+    } else if (challengeToken && channel === changedChannel && challengeTarget && challengeTarget !== nextNormalizedValue) {
       setChallengeToken('');
+      setChallengeTarget('');
       setOtpInput('');
       setSandboxOtp(null);
     }
@@ -95,6 +147,7 @@ export const RegisterPage: React.FC = () => {
     setErrorMsg('');
     setStatusMsg('');
     setChallengeToken('');
+    setChallengeTarget('');
     setOtpInput('');
     setSandboxOtp(null);
     // Nếu đổi kênh và chưa xác thực kênh mới thì reset verifiedToken
@@ -108,6 +161,7 @@ export const RegisterPage: React.FC = () => {
     setErrorMsg('');
     setStatusMsg('');
     const target = channel === 'EMAIL' ? email.trim() : phone.trim();
+    const normalized = channel === 'EMAIL' ? target.toLowerCase() : normalizePhoneClient(target);
 
     if (!target) {
       setErrorMsg(
@@ -122,6 +176,7 @@ export const RegisterPage: React.FC = () => {
       setSendingOtp(true);
       const res = await api.sendRegistrationCode({ channel, target });
       setChallengeToken(res.challengeToken);
+      setChallengeTarget(normalized);
       setMaskedTarget(res.maskedTarget || target);
       setCountdown(res.resendCooldownSeconds || 30);
       setSandboxOtp(res.sandboxOtp || null);
@@ -131,7 +186,7 @@ export const RegisterPage: React.FC = () => {
       setStatusMsg(
         res.deliveryMode === 'SANDBOX'
           ? `Đã tạo mã OTP xác thực cho ${res.maskedTarget}.`
-          : `Mã OTP 6 số đã được gửi tới ${res.maskedTarget} (hiệu lực 5 phút).`
+          : `Mã OTP 6 số đã được gửi tới ${res.maskedTarget} (hiệu lực 5 phút). Vui lòng nhập mã vào ô OTP bên dưới.`
       );
     } catch (err: any) {
       setErrorMsg(err.message || 'Không thể gửi mã xác thực OTP');
@@ -165,6 +220,7 @@ export const RegisterPage: React.FC = () => {
       });
       setSandboxOtp(null);
       setChallengeToken('');
+      setChallengeTarget('');
       setStatusMsg(
         `Đã xác thực ${res.verifiedChannel === 'EMAIL' ? 'Email' : 'Số điện thoại'} (${res.verifiedTarget}) thành công!`
       );
@@ -182,13 +238,43 @@ export const RegisterPage: React.FC = () => {
       verifiedInfo.target === currentChannelTarget
   );
 
+  const canCompleteRegistration =
+    isTargetCurrentlyVerified || (Boolean(challengeToken) && /^\d{6}$/.test(otpInput.trim()));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!verificationToken || !verifiedInfo) {
-      setErrorMsg('Bạn bắt buộc phải xác thực Email hoặc Số điện thoại bằng mã OTP trước khi đăng ký.');
+
+    let activeVerificationToken = isTargetCurrentlyVerified ? verificationToken : '';
+
+    // Nếu khách đã nhập đủ 6 số OTP mà bấm thẳng "Hoàn tất đăng ký" thì tự xác nhận OTP trước rồi đăng ký luôn
+    if (!activeVerificationToken && challengeToken && /^\d{6}$/.test(otpInput.trim())) {
+      try {
+        setLoading(true);
+        const verified = await api.verifyRegistrationCode({
+          challengeToken,
+          otp: otpInput.trim(),
+        });
+        activeVerificationToken = verified.verificationToken;
+        setVerificationToken(verified.verificationToken);
+        setVerifiedInfo({
+          channel: verified.verifiedChannel,
+          target: verified.verifiedTarget,
+        });
+        setChallengeToken('');
+        setChallengeTarget('');
+      } catch (err: any) {
+        setErrorMsg(err.message || 'Mã OTP không chính xác hoặc đã hết hạn');
+        setLoading(false);
+        return;
+      }
+    }
+
+    if (!activeVerificationToken) {
+      setErrorMsg('Bạn bắt buộc phải gửi và nhập đúng mã OTP 6 số để xác thực Email hoặc Số điện thoại trước khi đăng ký.');
       return;
     }
+
     try {
       setLoading(true);
       await register({
@@ -196,8 +282,9 @@ export const RegisterPage: React.FC = () => {
         email: email.trim(),
         phone: phone.trim(),
         password,
-        verificationToken,
+        verificationToken: activeVerificationToken,
       });
+      sessionStorage.removeItem(REG_OTP_STORAGE_KEY);
       navigate('/customer');
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi đăng ký tài khoản');
@@ -410,7 +497,7 @@ export const RegisterPage: React.FC = () => {
                   </div>
                 )}
 
-                {challengeToken && (
+                <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
                       <KeyRound className="w-4 h-4 text-[#777777] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -418,22 +505,32 @@ export const RegisterPage: React.FC = () => {
                         type="text"
                         inputMode="numeric"
                         maxLength={6}
-                        placeholder="Nhập 6 số OTP"
+                        disabled={!challengeToken}
+                        placeholder={
+                          challengeToken
+                            ? 'Nhập 6 số OTP từ email/SMS'
+                            : 'Bấm "Gửi mã OTP" để nhận mã rồi nhập tại đây'
+                        }
                         value={otpInput}
                         onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className="w-full h-9 pl-9 pr-3 rounded-md bg-white border border-[#E5E5E5] text-[#292929] font-mono tracking-widest text-sm focus:outline-none focus:border-[#8F2635]"
+                        className="w-full h-9 pl-9 pr-3 rounded-md bg-white border border-[#E5E5E5] text-[#292929] font-mono tracking-widest text-sm focus:outline-none focus:border-[#8F2635] disabled:bg-stone-100 disabled:text-[#777777] disabled:tracking-normal disabled:font-sans disabled:text-xs"
                       />
                     </div>
                     <button
                       type="button"
-                      disabled={verifyingOtp || otpInput.trim().length !== 6}
+                      disabled={!challengeToken || verifyingOtp || otpInput.trim().length !== 6}
                       onClick={handleVerifyOtp}
                       className="h-9 px-3.5 rounded-md bg-[#263B35] hover:bg-[#1B2A26] text-white text-xs font-medium transition-colors disabled:opacity-50"
                     >
                       {verifyingOtp ? 'Đang kiểm tra...' : 'Xác nhận OTP'}
                     </button>
                   </div>
-                )}
+                  {challengeToken && (
+                    <p className="text-[11px] text-[#777777]">
+                      Nhập 6 số OTP vừa nhận và bấm <strong>Xác nhận OTP</strong> (hoặc bấm trực tiếp nút đăng ký bên dưới).
+                    </p>
+                  )}
+                </div>
               </>
             ) : (
               <div className="p-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between gap-2">
@@ -447,7 +544,10 @@ export const RegisterPage: React.FC = () => {
                   onClick={() => {
                     setVerificationToken('');
                     setVerifiedInfo(null);
+                    setChallengeToken('');
+                    setChallengeTarget('');
                     setStatusMsg('');
+                    sessionStorage.removeItem(REG_OTP_STORAGE_KEY);
                   }}
                   className="text-[11px] underline text-emerald-700 hover:text-emerald-900"
                 >
@@ -459,14 +559,16 @@ export const RegisterPage: React.FC = () => {
 
           <button
             type="submit"
-            disabled={loading || !isTargetCurrentlyVerified}
+            disabled={loading || !canCompleteRegistration}
             className="w-full h-10 btn-rms-primary rounded-md text-sm font-medium flex items-center justify-center gap-2 mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading
               ? 'Đang tạo tài khoản...'
               : isTargetCurrentlyVerified
               ? 'Hoàn tất đăng ký thành viên'
-              : 'Vui lòng xác thực OTP trước khi đăng ký'}
+              : canCompleteRegistration
+              ? 'Xác thực OTP & Hoàn tất đăng ký'
+              : 'Vui lòng gửi và nhập OTP 6 số trước khi đăng ký'}
             {!loading && <ArrowRight className="w-4 h-4" />}
           </button>
         </form>

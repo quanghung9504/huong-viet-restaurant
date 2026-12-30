@@ -146,29 +146,32 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
     <p style="color:#666;font-size:13px">Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho người khác.</p>
   </div>`;
 
-  // Ưu tiên 1: Gmail SMTP / Custom SMTP (gửi miễn phí tới mọi địa chỉ email đăng ký)
+  // Ưu tiên 1: Gmail SMTP (GMAIL_USER + GMAIL_APP_PASSWORD), sau đó mới tới Custom SMTP
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '').trim();
   const smtpHost = process.env.SMTP_HOST?.trim();
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, '').trim();
 
-  if ((gmailUser && gmailPass) || (smtpHost && smtpUser && smtpPass)) {
-    const transporter = smtpHost
+  const hasGmailCreds = Boolean(gmailUser && gmailPass);
+  const hasCustomSmtpCreds = Boolean(smtpHost && smtpUser && smtpPass);
+
+  if (hasGmailCreds || hasCustomSmtpCreds) {
+    const transporter = hasGmailCreds
       ? nodemailer.createTransport({
+          service: 'gmail',
+          auth: { user: gmailUser, pass: gmailPass },
+        })
+      : nodemailer.createTransport({
           host: smtpHost,
           port: Number(process.env.SMTP_PORT || 587),
           secure: Number(process.env.SMTP_PORT) === 465,
           auth: { user: smtpUser, pass: smtpPass },
-        })
-      : nodemailer.createTransport({
-          service: 'gmail',
-          auth: { user: gmailUser, pass: gmailPass },
         });
 
-    const senderAddress = gmailUser || smtpUser;
+    const senderAddress = hasGmailCreds ? gmailUser : smtpUser;
     const envFrom = process.env.EMAIL_FROM?.trim();
-    const useEnvFrom = envFrom && !(!smtpHost && envFrom.includes('resend.dev'));
+    const useEnvFrom = envFrom && !(hasGmailCreds && envFrom.includes('resend.dev'));
     const fromHeader = useEnvFrom ? envFrom : `Hương Việt – Ẩm thực Tinh hoa <${senderAddress}>`;
     try {
       await transporter.sendMail({
