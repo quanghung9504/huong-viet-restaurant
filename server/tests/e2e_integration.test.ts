@@ -54,10 +54,24 @@ describe('End-to-End Lifecycle & Data Integrity Verification (Giai đoạn 3)', 
     expect(reservation.status).toBe('CONFIRMED');
     expect(reservation.tableId).toBeDefined();
 
-    // 2.2 Đến cận giờ hẹn (trong vòng 60 phút trước giờ đặt): Lễ tân Check-in khách vào bàn
+    // 2.2 Tạo một bàn riêng hoặc lấy bàn đang trống hoàn toàn tại thời điểm hiện tại rồi chuyển về cận giờ để check-in
+    const e2eArea = await prisma.area.findFirst({ where: { branchId } });
+    const isolatedTable = await prisma.restaurantTable.create({
+      data: {
+        branchId,
+        areaId: e2eArea!.id,
+        code: `E2E-${Date.now().toString().slice(-4)}`,
+        capacity: 4,
+        status: 'AVAILABLE',
+        isActive: true,
+      },
+    });
     await prisma.reservation.update({
       where: { id: reservation.id },
-      data: { reservationTime: new Date(Date.now() + 20 * 60 * 1000) },
+      data: {
+        tableId: isolatedTable.id,
+        reservationTime: new Date(Date.now() + 20 * 60 * 1000),
+      },
     });
     const checkInResult = await reservationService.checkInReservation(reservation.id, managerUser.id);
     expect(checkInResult).toBeDefined();

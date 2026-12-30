@@ -27,6 +27,9 @@ router.post(
   invoiceController.processPayment
 );
 
+// VNPay gateway mode status (determined exclusively by Backend ENV, zero secrets exposed)
+router.get('/vnpay/status', invoiceController.getVNPayStatus);
+
 // MCH-01: Create VNPay 2.1.0 payment URL (Backend reads amount from Invoice DB, keeps PENDING)
 router.post(
   '/vnpay/create',

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const loginSchema = z.object({
-  email: z.string().email('Email không đúng định dạng'),
+  email: z.string().trim().email('Email không đúng định dạng'),
   password: z.string().min(6, 'Mật khẩu phải từ 6 ký tự trở lên'),
 });
 
@@ -39,7 +39,7 @@ export const verifyRegisterCodeSchema = z.object({
 });
 
 export const registerSchema = z.object({
-  email: z.string().email('Email không đúng định dạng'),
+  email: z.string().trim().email('Email không đúng định dạng'),
   password: z.string().min(6, 'Mật khẩu phải từ 6 ký tự trở lên'),
   fullName: z.string().trim().min(2, 'Họ và tên phải từ 2 ký tự trở lên').max(100, 'Họ và tên tối đa 100 ký tự'),
   phone: z.string().regex(VN_PHONE_REGEX, 'Số điện thoại không hợp lệ'),

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { useRestaurantPublicData } from '../hooks/useRestaurantPublicData';
 import { HomeHeroSlideshow } from '../components/home/HomeHeroSlideshow';
 import {
   CalendarCheck,
@@ -15,17 +16,19 @@ import {
   Users,
   MapPin,
   ArrowRight,
-  Phone,
-  Mail,
   CheckCircle2,
   HeartHandshake,
+  Clock,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string }>>([]);
+  const { branches } = useRestaurantPublicData();
   const [quickBranch, setQuickBranch] = useState('');
+  const [featuredDishes, setFeaturedDishes] = useState<any[]>([]);
+  const [loadingFeatured, setLoadingFeatured] = useState(true);
+  const [featuredError, setFeaturedError] = useState(false);
   const [quickDate, setQuickDate] = useState(
     new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Ho_Chi_Minh',
@@ -38,15 +41,37 @@ export const HomePage: React.FC = () => {
   const [quickGuests, setQuickGuests] = useState('4');
 
   useEffect(() => {
-    api.getBranches()
-      .then((list: any[]) => {
-        if (Array.isArray(list) && list.length > 0) {
-          setBranches(list);
-          setQuickBranch((prev) => prev || list[0].id);
+    if (branches.length > 0 && !quickBranch) {
+      setQuickBranch(branches[0].id);
+    }
+  }, [branches, quickBranch]);
+
+  useEffect(() => {
+    setLoadingFeatured(true);
+    setFeaturedError(false);
+    api.getMenuItems()
+      .then((items: any[]) => {
+        if (Array.isArray(items)) {
+          const available = items.filter(
+            (item) =>
+              item &&
+              !String(item.code || '').startsWith('ITEM-') &&
+              item.status === 'AVAILABLE'
+          );
+          setFeaturedDishes(available.slice(0, 4));
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setFeaturedError(true);
+      })
+      .finally(() => {
+        setLoadingFeatured(false);
+      });
   }, []);
+
+  const selectedQuickBranch = branches.find((b) => b.id === quickBranch) || branches[0];
+  const quickOpenTime = selectedQuickBranch?.openTime || '08:00';
+  const quickCloseTime = selectedQuickBranch?.closeTime || '22:30';
 
   const handleQuickBook = (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,85 +215,75 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=500&q=80"
-                  alt="Lẩu Cua Đồng"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
-                <span className="absolute top-2 right-2 bg-brand-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Flame className="w-3 h-3" /> Món Nổi Bật
-                </span>
-              </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Lẩu Cua Đồng Bắp Bò</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Riêu cua giã tay thơm lừng kết hợp bắp hoa bò Úc và mớ rau quê dân dã.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                <span className="text-brand-600 font-bold text-base">395.000đ</span>
-                <span className="text-[11px] text-stone-400">20 phút</span>
-              </div>
+          {loadingFeatured ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="bg-white rounded-2xl p-4 border border-stone-200/80 animate-pulse space-y-3">
+                  <div className="h-44 rounded-xl bg-stone-200" />
+                  <div className="h-4 w-3/4 bg-stone-200 rounded" />
+                  <div className="h-3 w-full bg-stone-100 rounded" />
+                  <div className="h-4 w-1/3 bg-stone-200 rounded" />
+                </div>
+              ))}
             </div>
-
-            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=500&q=80"
-                  alt="Bò Wagyu Nướng Ống Tre"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
-                <span className="absolute top-2 right-2 bg-amber-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <Flame className="w-3 h-3" /> Đặc Sản
-                </span>
-              </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Bò Wagyu Nướng Ống Tre</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Bò vân mỡ mềm tan thơm hương khói tre tự nhiên ăn kèm muối kiến vàng Phú Yên.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                <span className="text-brand-600 font-bold text-base">320.000đ</span>
-                <span className="text-[11px] text-stone-400">18 phút</span>
-              </div>
+          ) : featuredError || featuredDishes.length === 0 ? (
+            <div className="bg-white rounded-2xl p-8 border border-stone-200 text-center text-sm text-stone-500">
+              <UtensilsCrossed className="w-8 h-8 text-stone-400 mx-auto mb-2" />
+              <p>Hiện chưa tải được danh sách món nổi bật. Vui lòng xem chi tiết tại trang Thực đơn.</p>
+              <Link
+                to="/menu"
+                className="inline-flex items-center gap-1.5 mt-3 text-xs font-semibold text-[#8F2635] hover:underline"
+              >
+                Mở toàn bộ thực đơn <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
-
-            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=500&q=80"
-                  alt="Cá Bống Kho Tộ"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
-              </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Cá Bống Kho Tộ Niêu Đất</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Kho liu riu bằng nồi đất nung theo công thức miền Tây đậm đà mật thốt nốt.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                <span className="text-brand-600 font-bold text-base">165.000đ</span>
-                <span className="text-[11px] text-stone-400">20 phút</span>
-              </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {featuredDishes.map((dish, idx) => {
+                const dishPrice = Number(dish.basePrice || dish.price || 0);
+                return (
+                  <Link
+                    key={dish.id || dish.code}
+                    to={`/reservation?dishCode=${encodeURIComponent(dish.code)}&dishName=${encodeURIComponent(dish.name)}`}
+                    className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:border-[#8F2635]/40 hover:shadow-lg transition-all group flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="h-44 rounded-xl overflow-hidden mb-4 relative bg-stone-100">
+                        <img
+                          src={dish.imageUrl || '/images/dishes/goi-cuon.jpg'}
+                          alt={dish.name}
+                          onError={(e) => {
+                            e.currentTarget.src = '/images/dishes/goi-cuon.jpg';
+                          }}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                        {idx < 2 && (
+                          <span className="absolute top-2 right-2 bg-[#8F2635] text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                            <Flame className="w-3 h-3" /> {idx === 0 ? 'Món Nổi Bật' : 'Đặc Sản'}
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="font-bold text-base text-stone-900 mb-1 line-clamp-1 group-hover:text-[#8F2635] transition-colors">
+                        {dish.name}
+                      </h4>
+                      <p className="text-xs text-stone-500 mb-3 line-clamp-2">
+                        {dish.description || 'Tinh hoa ẩm thực Việt được chế biến tươi mới mỗi ngày.'}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                      <span className="text-[#8F2635] font-bold text-base font-mono">
+                        {dishPrice.toLocaleString('vi-VN')}đ
+                      </span>
+                      <span className="text-[11px] text-stone-500 inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        {dish.prepTimeMinutes ? `${dish.prepTimeMinutes} phút` : 'Đặt thưởng thức'}
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
-
-            <div className="bg-white rounded-2xl p-4 border border-stone-200/80 hover:shadow-lg transition-all group">
-              <div className="h-44 rounded-xl overflow-hidden mb-4 relative">
-                <img
-                  src="https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=500&q=80"
-                  alt="Trà Sen Vàng"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                />
-              </div>
-              <h4 className="font-bold text-base text-stone-900 mb-1">Trà Sen Vàng Long Nhãn</h4>
-              <p className="text-xs text-stone-500 mb-3 line-clamp-2">
-                Trà ô long ướp hoa sen thanh mát phối hợp hạt sen bùi ngọt và long nhãn.
-              </p>
-              <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                <span className="text-brand-600 font-bold text-base">55.000đ</span>
-                <span className="text-[11px] text-stone-400">5 phút</span>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -472,13 +487,13 @@ export const HomePage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-[#292929] mb-1.5 text-left">
-                  Giờ Đến (08:00–22:30)
+                  Giờ Đến ({quickOpenTime}–{quickCloseTime})
                 </label>
                 <input
                   type="time"
                   value={quickTime}
-                  min="08:00"
-                  max="22:30"
+                  min={quickOpenTime}
+                  max={quickCloseTime}
                   onChange={(e) => setQuickTime(e.target.value)}
                   className="w-full h-10 px-3 text-sm rounded-md bg-[#F5F5F5] border border-[#E5E5E5] text-[#292929] focus:outline-none focus:border-[#8F2635]"
                 />
@@ -514,66 +529,6 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
-
-      {/* 7. FOOTER CHỨA THÔNG TIN LIÊN HỆ THỰC TẾ */}
-      <footer className="bg-[#1E302B] text-[#C5D2CE] py-10 border-t border-[#314B44] text-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div>
-            <h3 className="text-white text-lg font-bold mb-3">
-              Hương Việt – Ẩm thực Tinh hoa
-            </h3>
-            <p className="text-xs text-white/75 leading-relaxed mb-4">
-              Hệ thống Quản lý Nhà hàng & Đặt bàn Trực tuyến. Không gian ẩm thực truyền thống kết hợp vận hành hiện đại.
-            </p>
-            <div className="text-xs text-white/70">
-              © 2026 Nhà hàng Hương Việt. Bản quyền được bảo lưu.
-            </div>
-          </div>
-
-          <div>
-            <h4 className="text-white font-semibold text-sm mb-3">Thông Tin Liên Hệ</h4>
-            <ul className="space-y-2 text-xs">
-              <li className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-white shrink-0" />
-                <span>136 Nguyễn Du, Quận 1, TP. Hồ Chí Minh</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-white shrink-0" />
-                <span>Hotline Đặt Bàn: 0333937297</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Mail className="w-4 h-4 text-white shrink-0" />
-                <span>Email: quanghung@gmail.com</span>
-              </li>
-            </ul>
-          </div>
-
-          <div>
-            <h4 className="text-white font-semibold text-sm mb-3">Thời Gian Hoạt Động</h4>
-            <p className="text-xs text-white/85 mb-2">
-              Thứ Hai — Chủ Nhật: <strong>08:00 — 22:30</strong>
-            </p>
-            <p className="text-xs text-white/70 mb-4">
-              (Bao gồm các ngày lễ và Tết nguyên đán)
-            </p>
-            <div className="flex gap-3">
-              <Link
-                to="/reservation"
-                className="text-xs font-semibold text-white hover:underline"
-              >
-                Đặt bàn giữ chỗ
-              </Link>
-              <span>•</span>
-              <Link
-                to="/menu"
-                className="text-xs font-semibold text-white hover:underline"
-              >
-                Xem thực đơn
-              </Link>
-            </div>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 };

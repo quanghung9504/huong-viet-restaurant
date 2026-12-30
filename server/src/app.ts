@@ -120,5 +120,14 @@ app.use('/api/v1/reports', reportRoutes);
 app.use('/api/v1/shifts', shiftRoutes);
 app.use('/api/v1/search', searchRoutes);
 
+// Trả về JSON 404 chuẩn cho mọi endpoint /api/* không tồn tại (không che lỗi)
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `Không tìm thấy API endpoint: ${req.method} ${req.originalUrl}`,
+    details: null,
+  });
+});
+
 // Global Error Handler
 app.use(errorHandler);

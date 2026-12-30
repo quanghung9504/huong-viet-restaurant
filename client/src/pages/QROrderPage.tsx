@@ -166,18 +166,22 @@ export const QROrderPage: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3500);
   };
 
-  // 1. Tải danh sách bàn công khai (chỉ trạng thái, bảo mật tuyệt đối, không bypass sang API nội bộ)
+  // 1. Chỉ tải danh sách bàn khi là nhân viên nội bộ đúng chi nhánh (khách hàng không được xem trạng thái mọi bàn công khai)
   const loadAllTables = async () => {
+    if (!isStaff) {
+      setTables([]);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setTableError(null);
       const tablesData = await api.getPublicTables(user?.branchId || undefined);
       setTables(tablesData || []);
     } catch (err: any) {
-      console.error('Lỗi tải danh sách bàn công khai:', err);
+      console.error('Lỗi tải danh sách bàn:', err);
       setTableError(err.message || 'Không thể kết nối đến máy chủ để tải sơ đồ bàn ăn');
       setTables([]);
-      showToast(err.message || 'Không thể tải danh sách bàn ăn', 'error');
     } finally {
       setLoading(false);
     }
@@ -220,7 +224,20 @@ export const QROrderPage: React.FC = () => {
         api.getMenuItems(),
       ]);
 
+      if (!isStaff && !sessData) {
+        if (effectiveToken) {
+          sessionStorage.removeItem(`hv_qr_token_${tblCode.toUpperCase()}`);
+          setQrToken(null);
+        }
+        setSession(null);
+        setTableError(`Bàn ${tblCode} hiện chưa mở phiên phục vụ hoặc mã QR đã hết hạn.`);
+        setSelectedTableCode(null);
+        setSearchParams({});
+        return;
+      }
+
       setSession(sessData);
+      setTableError(null);
       if (sessData?.sessionToken && effectiveToken) {
         setQrToken(sessData.sessionToken);
         sessionStorage.setItem(`hv_qr_token_${tblCode.toUpperCase()}`, sessData.sessionToken);
@@ -234,8 +251,12 @@ export const QROrderPage: React.FC = () => {
         sessionStorage.removeItem(`hv_qr_token_${tblCode.toUpperCase()}`);
         setQrToken(null);
       }
-      showToast(err.message || 'Bạn không có quyền xem thông tin chi tiết của bàn này', 'error');
-      // Quay lại chế độ sơ đồ bàn công khai để chống IDOR
+      setSession(null);
+      setTableError(
+        err.message ||
+          'Mã QR không hợp lệ, đã hết hạn hoặc bàn chưa mở phiên phục vụ. Vui lòng liên hệ nhân viên tại bàn.'
+      );
+      showToast(err.message || 'Không thể truy cập phiên gọi món của bàn này', 'error');
       setSelectedTableCode(null);
       setSearchParams({});
     } finally {
@@ -245,9 +266,13 @@ export const QROrderPage: React.FC = () => {
 
   // Khởi tạo
   useEffect(() => {
-    loadAllTables();
+    if (isStaff) {
+      loadAllTables();
+    } else if (!searchParams.get('table')) {
+      setLoading(false);
+    }
     loadMyActiveSession();
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isStaff]);
 
   // Đồng bộ URL param table & QR token
   useEffect(() => {
@@ -275,8 +300,12 @@ export const QROrderPage: React.FC = () => {
   useEffect(() => {
     const socket = getSocket();
 
-    if (selectedTableCode) {
-      socket.emit('join:room', `room_table_${selectedTableCode}`);
+    if (selectedTableCode && (session || isStaff)) {
+      socket.emit('join:room', {
+        room: `room_table_${selectedTableCode}`,
+        sessionToken: qrToken || undefined,
+        branchId: searchParams.get('branchId') || session?.branchId || undefined,
+      });
     }
     if (user?.id) {
       socket.emit('join:room', `room_customer_${user.id}`);
@@ -1151,8 +1180,99 @@ export const QROrderPage: React.FC = () => {
         </div>
       )}
 
-      {/* VIEW 1: SƠ ĐỒ BÀN CÔNG KHAI (CHỈ TRẠNG THÁI TỔNG QUAN, KHÔNG LỘ ĐƠN BÀN KHÁC) */}
-      {!selectedTableCode ? (
+      {/* VIEW 1: CỔNG QUÉT MÃ QR TẠI BÀN (KHÔNG CÔNG KHAI TOÀN BỘ SƠ ĐỒ BÀN CÁC CHI NHÁNH) */}
+      {!selectedTableCode && !isStaff ? (
+        <div className="max-w-2xl mx-auto py-8 sm:py-12 space-y-6">
+          {myActiveSession && (
+            <div className="p-4 sm:p-5 rounded-xl bg-[#263B35] text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="min-w-[4.5rem] h-12 px-3.5 rounded-xl bg-white/15 flex items-center justify-center font-mono font-bold text-base whitespace-nowrap shrink-0 text-white">
+                  {myActiveSession.table?.code}
+                </div>
+                <div>
+                  <span className="text-sm font-bold block">
+                    Phiên phục vụ của bạn tại Bàn {myActiveSession.table?.code}
+                  </span>
+                  <span className="text-xs text-amber-100">
+                    Khu vực: {myActiveSession.table?.area?.name || 'Nhà hàng'} • {myActiveSession.guestCount} khách
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (myActiveSession?.table?.code) {
+                    const code = myActiveSession.table.code;
+                    const nextParams: Record<string, string> = { table: code };
+                    if (myActiveSession.branchId) nextParams.branchId = myActiveSession.branchId;
+                    setSearchParams(nextParams);
+                    setSelectedTableCode(code);
+                    loadTableOrderData(code, myActiveSession.sessionToken || undefined, myActiveSession.branchId);
+                  }
+                }}
+                className="px-5 py-2.5 rounded-xl bg-white text-stone-900 hover:bg-stone-100 font-bold text-xs shadow-sm transition-all flex items-center gap-1.5"
+              >
+                <QrCode className="w-4 h-4 text-[#8F2635]" />
+                <span>Mở bàn của tôi gọi món</span>
+              </button>
+            </div>
+          )}
+
+          {tableError && (
+            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <strong className="block font-bold mb-0.5">Không thể truy cập bàn ăn</strong>
+                <span>{tableError}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] p-6 sm:p-8 text-center shadow-xs space-y-5">
+            <div className="w-16 h-16 rounded-2xl bg-[#263B35]/10 text-[#263B35] mx-auto flex items-center justify-center">
+              <QrCode className="w-8 h-8" />
+            </div>
+            <div className="space-y-2 max-w-md mx-auto">
+              <h1 className="text-xl sm:text-2xl font-bold text-[#263B35]">
+                Gọi Món Tại Bàn Bằng Mã QR
+              </h1>
+              <p className="text-xs sm:text-sm text-[#6B7280] leading-relaxed">
+                Để bảo vệ quyền riêng tư và chống đặt nhầm bàn khác, vui lòng quét <strong>mã QR riêng đặt tại bàn ăn của quý khách</strong> sau khi được lễ tân mở bàn phục vụ.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left pt-2">
+              <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5E7EB]">
+                <div className="text-xs font-bold text-[#8F2635] mb-1">1. Quét QR trên bàn</div>
+                <p className="text-[11px] text-[#6B7280]">Hệ thống tự nhận diện đúng chi nhánh, số bàn và phiên đang mở.</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5E7EB]">
+                <div className="text-xs font-bold text-[#8F2635] mb-1">2. Chọn món & gửi bếp</div>
+                <p className="text-[11px] text-[#6B7280]">Theo dõi trạng thái chế biến trực tiếp mà không cần chờ đợi.</p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E5E7EB]">
+                <div className="text-xs font-bold text-[#8F2635] mb-1">3. Yêu cầu thanh toán</div>
+                <p className="text-[11px] text-[#6B7280]">Xem hóa đơn tạm tính minh bạch và gọi thu ngân thanh toán.</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <Link
+                to="/menu"
+                className="px-5 py-2.5 rounded-lg border border-[#D1D5DB] bg-white hover:bg-[#F7F7F7] text-[#292929] text-xs font-semibold transition-colors"
+              >
+                Xem Thực Đơn Trước
+              </Link>
+              <Link
+                to="/reservation"
+                className="px-5 py-2.5 rounded-lg bg-[#8F2635] hover:bg-[#70202D] text-white text-xs font-semibold transition-colors"
+              >
+                Đặt Bàn Trực Tuyến
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : !selectedTableCode ? (
         <div className="space-y-6">
           {/* Active Session Notice Banner (Nếu khách đang có bàn phục vụ) */}
           {myActiveSession && (
@@ -1453,13 +1573,23 @@ export const QROrderPage: React.FC = () => {
         <div className="space-y-4">
           {/* Header Bar with Back Button & Quick Call Waiter */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded border border-stone-200 shadow-2xs">
-            <button
-              onClick={handleBackToDirectory}
-              className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold flex items-center gap-2 transition-all"
-            >
-              <ArrowLeft className="w-4 h-4 text-stone-600" />
-              <span>← Sơ đồ bàn ăn ({tables.length} bàn)</span>
-            </button>
+            {isStaff ? (
+              <button
+                onClick={handleBackToDirectory}
+                className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold flex items-center gap-2 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4 text-stone-600" />
+                <span>Sơ đồ bàn ({tables.length} bàn)</span>
+              </button>
+            ) : (
+              <Link
+                to="/menu"
+                className="px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-bold flex items-center gap-2 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4 text-stone-600" />
+                <span>Xem toàn bộ thực đơn</span>
+              </Link>
+            )}
 
             <div className="flex items-center gap-2.5">
               <button

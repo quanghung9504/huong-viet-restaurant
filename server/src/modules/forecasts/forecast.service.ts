@@ -3,6 +3,7 @@
 // Empirical 90% Prediction Interval (PICP / MPIW), & BOM Inventory Replenishment
 import { prisma } from '../../lib/prisma.js';
 import { logger } from '../../lib/logger.js';
+import { isSandboxGatewayResponse } from '../invoices/paymentGateway.js';
 
 export const FORECAST_MODEL_VERSION = 'HW-DAMPED-V2.0';
 export const FORECAST_TIMEZONE = 'Asia/Ho_Chi_Minh';
@@ -689,7 +690,7 @@ export class ForecastService {
       try {
         const since = new Date();
         since.setDate(since.getDate() - 60);
-        invoices = await prisma.invoice.findMany({
+        const rawInvoices = await prisma.invoice.findMany({
           where: {
             status: 'PAID',
             createdAt: { gte: since },
@@ -701,10 +702,17 @@ export class ForecastService {
             paidAt: true,
             createdAt: true,
             session: { select: { guestCount: true, branchId: true } },
+            payments: {
+              where: { status: 'SUCCESS' },
+              select: { gatewayResponse: true },
+            },
           },
           orderBy: { paidAt: 'asc' },
           take: 3000,
         });
+        invoices = rawInvoices.filter(
+          (inv) => !(inv.payments || []).some((p) => isSandboxGatewayResponse(p.gatewayResponse))
+        );
       } catch (err: any) {
         dbError = err;
         logger.error('Prisma forecast query error: ' + err?.message);

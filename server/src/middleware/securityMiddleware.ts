@@ -130,6 +130,12 @@ export const publicBookingRateLimiter = createRateLimiter({
   message: 'Hệ thống nhận thấy lưu lượng đặt bàn cao từ thiết bị của bạn. Vui lòng thử lại sau giây lát.',
 });
 
+export const lookupReservationRateLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000, // 5 phút
+  maxRequests: 15,         // Giới hạn tra cứu chống dò mã
+  message: 'Quý khách đã tra cứu quá nhiều lần liên tiếp. Vui lòng thử lại sau ít phút.',
+});
+
 export const generalApiRateLimiter = createRateLimiter({
   windowMs: 60 * 1000, // 1 phút
   maxRequests: 300,    // 300 reqs/phút cho các API thông thường

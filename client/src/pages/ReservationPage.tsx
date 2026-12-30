@@ -26,7 +26,7 @@ import {
 import { api } from '../services/api';
 import { Branch, Table } from '../types';
 import { getTableImage } from './QROrderPage';
-import { CULINARY_50_DISHES } from './MenuPage';
+import { useRestaurantPublicData } from '../hooks/useRestaurantPublicData';
 
 const getIctTodayString = () =>
   new Intl.DateTimeFormat('en-CA', {
@@ -93,12 +93,11 @@ export const ReservationPage: React.FC = () => {
     Array<{ code: string; name: string; price: number; quantity: number }>
   >(() => {
     if (dishCodeParam) {
-      const found = CULINARY_50_DISHES.find((d) => d.code === dishCodeParam);
       return [
         {
           code: dishCodeParam,
-          name: dishNameParam || found?.name || dishCodeParam,
-          price: found?.price || 150000,
+          name: dishNameParam || dishCodeParam,
+          price: 0,
           quantity: 1,
         },
       ];
@@ -107,14 +106,15 @@ export const ReservationPage: React.FC = () => {
   });
   const [showDishPicker, setShowDishPicker] = useState(false);
   const [dishSearch, setDishSearch] = useState('');
-  const [availableDishes, setAvailableDishes] = useState<any[]>(CULINARY_50_DISHES);
+  const [availableDishes, setAvailableDishes] = useState<any[]>([]);
+  const { restaurantInfo: sharedRestaurantInfo } = useRestaurantPublicData();
 
   useEffect(() => {
     api.getMenuItems()
       .then((items) => {
         if (Array.isArray(items) && items.length > 0) {
           const valid = items
-            .filter((i: any) => !i.code.startsWith('ITEM-'))
+            .filter((i: any) => !String(i.code || '').startsWith('ITEM-') && i.status === 'AVAILABLE')
             .map((i: any) => ({
               code: i.code,
               name: i.name,
@@ -122,6 +122,14 @@ export const ReservationPage: React.FC = () => {
               description: i.description || '',
             }));
           setAvailableDishes(valid);
+          setSelectedDishes((prev) =>
+            prev.map((sel) => {
+              const matched = valid.find((d) => d.code === sel.code);
+              return matched
+                ? { ...sel, name: matched.name, price: matched.price }
+                : sel;
+            })
+          );
         }
       })
       .catch(() => {});
@@ -483,7 +491,7 @@ export const ReservationPage: React.FC = () => {
             <div className="flex items-start gap-3 bg-amber-50 text-amber-800 p-4 rounded-xl text-xs text-left max-w-xl mx-auto mb-8 border border-amber-200/60">
               <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
               <span>
-                Nhà hàng giữ bàn tối đa <strong>15 phút</strong> sau giờ hẹn. Quý khách có thể xem và quản lý lịch hẹn qua trang Tra cứu đặt bàn.
+                Nhà hàng giữ bàn tối đa <strong>{sharedRestaurantInfo?.bufferTimeMinutes ?? 15} phút</strong> sau giờ hẹn. Quý khách có thể xem và quản lý lịch hẹn qua trang Tra cứu đặt bàn.
               </span>
             </div>
 
@@ -518,10 +526,13 @@ export const ReservationPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <UtensilsCrossed className="w-4 h-4 text-[#8F2635]" />
                   <span>
-                    Quý khách đang đặt bàn để thưởng thức món: <strong className="font-mono text-[#8F2635] bg-amber-100 px-2 py-0.5 rounded">{dishCodeParam}</strong>
+                    Quý khách đang đặt bàn để thưởng thức món:{' '}
+                    <strong className="text-[#8F2635] bg-amber-100 px-2 py-0.5 rounded">
+                      {dishNameParam || selectedDishes[0]?.name || dishCodeParam}
+                    </strong>
                   </span>
                 </div>
-                <span className="text-xs text-[#8F2635] font-semibold">Đã ghi chú</span>
+                <span className="text-xs text-[#8F2635] font-semibold">Đã chọn kèm</span>
               </div>
             )}
 
@@ -683,15 +694,6 @@ export const ReservationPage: React.FC = () => {
                     </button>
                   ))}
                 </div>
-
-                {requiresDeposit && (
-                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-                    <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                      <strong>Chính sách đặt cọc bàn tiệc từ 6 người:</strong> Đoàn khách từ 6 người áp dụng cọc giữ chỗ <strong>200.000đ</strong> để nhà hàng chuẩn bị nguyên liệu và nhân sự phục vụ chu đáo nhất. Khoản cọc sẽ được hoàn lại hoặc trừ trực tiếp vào hóa đơn.
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Section 3: Phương án Bàn Thông Minh (Smart Capacity Options) */}

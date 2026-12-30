@@ -12,11 +12,21 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 
+export interface VNPayGatewayStatusInfo {
+  provider: 'VNPAY';
+  configured: boolean;
+  mode: 'sandbox' | 'production' | 'invalid';
+  isSandbox: boolean;
+  displayNotice: string | null;
+  reason?: string;
+}
+
 interface PaymentCheckoutModalProps {
   tableCode: string;
   onClose: () => void;
   onPaymentSuccess: (invoice: any) => void;
   branchName?: string;
+  vnpayGatewayStatus?: VNPayGatewayStatusInfo | null;
 }
 
 export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
@@ -24,6 +34,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   onClose,
   onPaymentSuccess,
   branchName = 'Chi nhánh Quận 1',
+  vnpayGatewayStatus: externalGatewayStatus = null,
 }) => {
   const [session, setSession] = useState<any | null>(null);
   const [bill, setBill] = useState<any | null>(null);
@@ -32,6 +43,7 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'VNPAY' | 'CREDIT_CARD'>('CASH');
   const [vnpayBankCode, setVnpayBankCode] = useState<'NCB' | 'VNBANK' | ''>('NCB');
+  const [gatewayStatus, setGatewayStatus] = useState<VNPayGatewayStatusInfo | null>(externalGatewayStatus);
 
   // Xử lý tiền khách đưa (Cash calculator)
   const [customerCash, setCustomerCash] = useState<number>(0);
@@ -72,6 +84,42 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
   useEffect(() => {
     loadBill();
   }, [tableCode]);
+
+  useEffect(() => {
+    if (externalGatewayStatus) {
+      setGatewayStatus(externalGatewayStatus);
+      return;
+    }
+    let active = true;
+    api
+      .getVNPayGatewayStatus()
+      .then((res) => {
+        if (active) setGatewayStatus(res);
+      })
+      .catch(() => {
+        if (active) {
+          setGatewayStatus({
+            provider: 'VNPAY',
+            configured: false,
+            mode: 'invalid',
+            isSandbox: false,
+            displayNotice: null,
+            reason: 'Không thể xác minh trạng thái cổng VNPay từ máy chủ.',
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [externalGatewayStatus]);
+
+  useEffect(() => {
+    if (gatewayStatus?.mode === 'production' && vnpayBankCode === 'NCB') {
+      setVnpayBankCode('');
+    }
+  }, [gatewayStatus?.mode, vnpayBankCode]);
+
+  const isVNPayReady = Boolean(gatewayStatus?.configured);
 
   // Áp dụng voucher
   const handleApplyVoucher = async () => {
@@ -117,6 +165,13 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
       setErrorMessage(null);
 
       if (paymentMethod === 'VNPAY') {
+        if (!gatewayStatus?.configured) {
+          setErrorMessage(
+            gatewayStatus?.reason || 'Cổng thanh toán VNPay chưa sẵn sàng hoặc đang bị khóa cấu hình.'
+          );
+          setProcessing(false);
+          return;
+        }
         // MCH-07: Gọi API Create Payment Phase 2A — KHÔNG đánh dấu PAID từ Frontend
         const vnpRes = await api.createVNPayPayment({
           sessionId: session.id,
@@ -404,23 +459,61 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                 )}
 
                 {paymentMethod === 'VNPAY' && (
-                  <div className="border border-[#E5E5E5] rounded p-3 bg-[#FFFFFF] space-y-2 text-xs">
+                  <div className="border border-[#E5E5E5] rounded p-3 bg-[#FFFFFF] space-y-2.5 text-xs">
                     <div className="font-semibold text-[#292929]">Thanh toán qua cổng VNPay</div>
+
+                    {gatewayStatus && !gatewayStatus.configured && (
+                      <div className="p-2.5 rounded border border-[#B91C1C]/30 bg-[#B91C1C]/10 text-[#B91C1C] font-medium flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>
+                          {gatewayStatus.reason ||
+                            'Cổng thanh toán VNPay bị khóa do thiếu hoặc xung đột cấu hình trên máy chủ.'}
+                        </span>
+                      </div>
+                    )}
+
+                    {gatewayStatus?.configured && gatewayStatus.isSandbox && (
+                      <div className="p-2.5 rounded border border-amber-300 bg-amber-50 text-amber-900 space-y-1">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span>
+                            {gatewayStatus.displayNotice ||
+                              'CHẾ ĐỘ THANH TOÁN THỬ NGHIỆM – KHÔNG PHẢI GIAO DỊCH TIỀN THẬT'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-amber-800">
+                          Giao dịch thử nghiệm VNPay Sandbox không được ghi nhận vào doanh thu thanh toán thật.
+                        </div>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 gap-1.5">
-                      {[
-                        {
-                          value: 'NCB' as const,
-                          label: 'Thẻ ngân hàng NCB (Test: 9704198526191432198)',
-                        },
-                        {
-                          value: 'VNBANK' as const,
-                          label: 'Thẻ ATM / Tài khoản ngân hàng nội địa',
-                        },
-                        {
-                          value: '' as const,
-                          label: 'Chọn phương thức tại cổng VNPay (QR / Thẻ)',
-                        },
-                      ].map((opt) => (
+                      {(gatewayStatus?.isSandbox
+                        ? [
+                            {
+                              value: 'NCB' as const,
+                              label: 'Thẻ ngân hàng NCB (Sandbox test: 9704198526191432198)',
+                            },
+                            {
+                              value: 'VNBANK' as const,
+                              label: 'Thẻ ATM / Tài khoản ngân hàng nội địa (Sandbox)',
+                            },
+                            {
+                              value: '' as const,
+                              label: 'Chọn phương thức tại cổng VNPay Sandbox (QR / Thẻ)',
+                            },
+                          ]
+                        : [
+                            {
+                              value: '' as const,
+                              label: 'Chọn phương thức tại cổng VNPay (QR / Thẻ ngân hàng)',
+                            },
+                            {
+                              value: 'VNBANK' as const,
+                              label: 'Thẻ ATM / Tài khoản ngân hàng nội địa',
+                            },
+                          ]
+                      ).map((opt) => (
                         <label
                           key={opt.value || 'DEFAULT'}
                           className={`flex items-center gap-2 px-2.5 py-2 rounded border cursor-pointer transition-colors ${
@@ -483,7 +576,8 @@ export const PaymentCheckoutModal: React.FC<PaymentCheckoutModalProps> = ({
                 processing ||
                 !bill ||
                 orderedItems.filter((i: any) => i.status !== 'CANCELLED').length === 0 ||
-                (paymentMethod === 'CASH' && isCashInsufficient)
+                (paymentMethod === 'CASH' && isCashInsufficient) ||
+                (paymentMethod === 'VNPAY' && !isVNPayReady)
               }
               className="h-10 px-5 bg-[#1E6F43] hover:bg-[#175734] text-[#FFFFFF] rounded text-sm font-semibold shadow-xs flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >

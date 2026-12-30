@@ -9,6 +9,9 @@ import {
   UtensilsCrossed,
   AlertCircle,
   RefreshCw,
+  Leaf,
+  Flame,
+  AlertTriangle,
 } from 'lucide-react';
 import { api } from '../services/api';
 
@@ -609,6 +612,8 @@ export const MenuPage: React.FC = () => {
   // State
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [onlyVegetarian, setOnlyVegetarian] = useState(false);
+  const [spiceFilter, setSpiceFilter] = useState<'all' | 'mild' | 'spicy'>('all');
 
   // Fetch real menu categories & items from PostgreSQL API (and filter out synthetic test fixtures)
   const [apiCategories, setApiCategories] = useState<Array<{ id: string; name: string }>>([]);
@@ -669,6 +674,9 @@ export const MenuPage: React.FC = () => {
         imageUrl: item.imageUrl || '/images/dishes/goi-cuon.jpg',
         status: item.status || 'AVAILABLE',
         unit: item.unit || 'phần',
+        isVegetarian: Boolean(item.isVegetarian),
+        spiceLevel: Number(item.spiceLevel || 0),
+        allergens: item.allergens || '',
       }));
     }
 
@@ -680,6 +688,7 @@ export const MenuPage: React.FC = () => {
   const filteredDishes = useMemo(() => {
     return allDishes.filter((dish) => {
       if (dish.code && dish.code.startsWith('ITEM-')) return false;
+      if (dish.status === 'DISCONTINUED') return false;
 
       if (selectedCategory !== 'all') {
         if (dish.category !== selectedCategory) {
@@ -687,17 +696,22 @@ export const MenuPage: React.FC = () => {
         }
       }
 
+      if (onlyVegetarian && !dish.isVegetarian) return false;
+      if (spiceFilter === 'mild' && dish.spiceLevel > 0) return false;
+      if (spiceFilter === 'spicy' && dish.spiceLevel <= 0) return false;
+
       if (search.trim()) {
         const q = search.trim().toLowerCase();
         const matchName = dish.name.toLowerCase().includes(q);
         const matchCode = dish.code.toLowerCase().includes(q);
         const matchDesc = (dish.description || '').toLowerCase().includes(q);
-        if (!matchName && !matchCode && !matchDesc) return false;
+        const matchAllergen = (dish.allergens || '').toLowerCase().includes(q);
+        if (!matchName && !matchCode && !matchDesc && !matchAllergen) return false;
       }
 
       return true;
     });
-  }, [allDishes, selectedCategory, search]);
+  }, [allDishes, selectedCategory, search, onlyVegetarian, spiceFilter]);
 
   return (
     <div className="min-h-screen bg-[#faf8f5] py-8 px-4 sm:px-6 lg:px-8">
@@ -785,7 +799,7 @@ export const MenuPage: React.FC = () => {
           {/* KHU VỰC B: THỰC ĐƠN ĐA DẠNG (CỘT CHÍNH RỘNG RÃI)         */}
           {/* ======================================================== */}
           <div className="lg:col-span-9 bg-white rounded p-3.5 sm:p-5 border border-[#E5E5E5] shadow-none">
-            <div className="pb-3 mb-4 border-b border-[#E5E5E5] flex items-center justify-between">
+            <div className="pb-3 mb-4 border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-xs font-medium text-[#8F2635] uppercase tracking-wider block mb-0.5">
                   {selectedCategory === 'all' ? 'Toàn Bộ Thực Đơn' : displayCategories.find(c => c.id === selectedCategory)?.name}
@@ -795,9 +809,33 @@ export const MenuPage: React.FC = () => {
                 </h2>
               </div>
 
-              <span className="text-xs text-[#777777] bg-[#F5F5F5] border border-[#E5E5E5] px-2.5 py-0.5 rounded font-mono">
-                Hiển thị {filteredDishes.length} món
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setOnlyVegetarian((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                    onlyVegetarian
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-[#F5F5F5] text-[#292929] border-[#E5E5E5] hover:border-emerald-500'
+                  }`}
+                >
+                  <Leaf className="w-3.5 h-3.5" />
+                  <span>Món chay</span>
+                </button>
+                <select
+                  value={spiceFilter}
+                  onChange={(e) => setSpiceFilter(e.target.value as any)}
+                  aria-label="Lọc theo độ cay"
+                  className="h-7 px-2.5 rounded text-xs font-medium bg-[#F5F5F5] text-[#292929] border border-[#E5E5E5] focus:outline-none focus:border-[#8F2635]"
+                >
+                  <option value="all">Mọi độ cay</option>
+                  <option value="mild">Không cay</option>
+                  <option value="spicy">Có vị cay</option>
+                </select>
+                <span className="text-xs text-[#777777] bg-[#F5F5F5] border border-[#E5E5E5] px-2.5 py-0.5 rounded font-mono">
+                  Hiển thị {filteredDishes.length} món
+                </span>
+              </div>
             </div>
 
             {loading ? (
@@ -854,6 +892,30 @@ export const MenuPage: React.FC = () => {
                           <p className="text-[11px] text-[#777777] line-clamp-2 mt-0.5 leading-relaxed">
                             {dish.description}
                           </p>
+                        )}
+                        {(dish.isVegetarian || dish.spiceLevel > 0 || dish.allergens || dish.status === 'OUT_OF_STOCK') && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                            {dish.isVegetarian && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <Leaf className="w-2.5 h-2.5" /> Chay
+                              </span>
+                            )}
+                            {dish.spiceLevel > 0 && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-orange-50 text-orange-700 border border-orange-200">
+                                <Flame className="w-2.5 h-2.5" /> Cay mức {dish.spiceLevel}
+                              </span>
+                            )}
+                            {dish.allergens && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                                <AlertTriangle className="w-2.5 h-2.5" /> Dị ứng: {dish.allergens}
+                              </span>
+                            )}
+                            {dish.status === 'OUT_OF_STOCK' && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                                Tạm hết món
+                              </span>
+                            )}
+                          </div>
                         )}
                       </div>
 

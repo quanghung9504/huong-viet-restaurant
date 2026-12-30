@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Allow: /menu
+Allow: /reservation
+Allow: /lookup
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /reception
+Disallow: /waiter
+Disallow: /kitchen
+Disallow: /cashier
+Disallow: /inventory
+Disallow: /audit-logs
+Disallow: /operations
+Disallow: /notifications
+Disallow: /customer
+Disallow: /order
+
+Sitemap: https://huong-viet-restaurant.vercel.app/sitemap.xml

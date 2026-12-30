@@ -142,6 +142,15 @@ export class InvoiceController {
     }
   }
 
+  async getVNPayStatus(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const status = invoiceService.getVNPayGatewayStatus();
+      res.json({ success: true, data: status });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async createVNPayPayment(req: AuthenticatedRequest, res: Response, next: NextFunction) {
     try {
       const { invoiceId, invoiceNumber, sessionId, voucherCode, bankCode } = req.body || {};

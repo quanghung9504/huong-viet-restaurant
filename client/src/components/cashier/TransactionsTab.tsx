@@ -190,13 +190,21 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
                         Bàn {p.tableCode}
                       </td>
                       <td className="py-2.5 px-3 text-xs text-[#292929]">
-                        {p.paymentMethod === 'CASH'
-                          ? 'Tiền mặt'
-                          : p.paymentMethod === 'BANK_TRANSFER'
-                          ? 'Chuyển khoản'
-                          : p.paymentMethod === 'CREDIT_CARD'
-                          ? 'Thẻ ngân hàng'
-                          : p.paymentMethod}
+                        <div>
+                          {p.paymentMethod === 'CASH'
+                            ? 'Tiền mặt'
+                            : p.paymentMethod === 'BANK_TRANSFER'
+                            ? 'Chuyển khoản'
+                            : p.paymentMethod === 'CREDIT_CARD'
+                            ? 'Thẻ ngân hàng'
+                            : p.paymentMethod}
+                        </div>
+                        {(p.gatewayResponse?.isSandbox === true ||
+                          String(p.gatewayResponse?.gatewayMode || '').toLowerCase() === 'sandbox') && (
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                            Thử nghiệm (Sandbox)
+                          </span>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-[#292929]">
                         {Number(p.amount || 0).toLocaleString('vi-VN')} đ

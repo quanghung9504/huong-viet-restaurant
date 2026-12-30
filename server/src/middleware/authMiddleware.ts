@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { verifyToken, TokenPayload } from '../lib/jwt.js';
+import { verifyToken, isTokenRevoked, TokenPayload } from '../lib/jwt.js';
 import { UnauthorizedError, ForbiddenError } from '../lib/errors.js';
 import { hasPermission, hasAnyPermission, Permission } from '../lib/permissions.js';
 import { prisma } from '../lib/prisma.js';
@@ -41,6 +41,10 @@ export async function authenticate(
 
     const token = authHeader.split(' ')[1];
     const decoded = verifyToken(token);
+
+    if (isTokenRevoked(decoded.jti)) {
+      throw new UnauthorizedError('Phiên đăng nhập đã được đăng xuất, vui lòng đăng nhập lại');
+    }
 
     const active = await verifyUserIsActive(decoded.userId);
     if (!active) {

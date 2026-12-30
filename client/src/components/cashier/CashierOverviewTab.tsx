@@ -31,6 +31,18 @@ interface CashierOverviewTabProps {
   branchName?: string;
 }
 
+const isSandboxInvoice = (inv: any): boolean => {
+  const payments: any[] = Array.isArray(inv?.payments) ? inv.payments : [];
+  if (payments.length === 0) return false;
+  const completed = payments.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED');
+  const targets = completed.length > 0 ? completed : payments;
+  return targets.some(
+    (p) =>
+      p?.gatewayResponse?.isSandbox === true ||
+      String(p?.gatewayResponse?.gatewayMode || '').toLowerCase() === 'sandbox'
+  );
+};
+
 export const CashierOverviewTab: React.FC<CashierOverviewTabProps> = ({
   invoices,
   tables,
@@ -52,10 +64,18 @@ export const CashierOverviewTab: React.FC<CashierOverviewTabProps> = ({
     });
   }, [invoices, todayStr]);
 
-  // Các hóa đơn đã thanh toán thành công trong ca/ngày
+  // Các hóa đơn đã thanh toán thành công trong ca/ngày (LOẠI TRỪ giao dịch thử nghiệm Sandbox khỏi doanh thu thật)
   const paidInvoices = useMemo(() => {
-    return todayInvoices.filter((inv) => inv.status === 'PAID');
+    return todayInvoices.filter((inv) => inv.status === 'PAID' && !isSandboxInvoice(inv));
   }, [todayInvoices]);
+
+  const sandboxTodayInvoices = useMemo(() => {
+    return todayInvoices.filter((inv) => inv.status === 'PAID' && isSandboxInvoice(inv));
+  }, [todayInvoices]);
+
+  const sandboxTodayAmount = useMemo(() => {
+    return sandboxTodayInvoices.reduce((sum, inv) => sum + Number(inv.finalAmount || 0), 0);
+  }, [sandboxTodayInvoices]);
 
   // Doanh thu ca hôm nay
   const totalRevenue = useMemo(() => {
@@ -81,11 +101,11 @@ export const CashierOverviewTab: React.FC<CashierOverviewTabProps> = ({
       .reduce((sum, inv) => sum + Number(inv.finalAmount || 0), 0);
   }, [paidInvoices]);
 
-  // Biểu đồ doanh thu theo ngày từ dữ liệu hóa đơn PAID thực tế (không tạo dữ liệu giả)
+  // Biểu đồ doanh thu theo ngày từ dữ liệu hóa đơn PAID thực tế (loại trừ Sandbox, không tạo dữ liệu giả)
   const revenueByDayChart = useMemo(() => {
     const grouped: Record<string, { dateKey: string; label: string; revenue: number; count: number }> = {};
     invoices
-      .filter((inv) => inv.status === 'PAID')
+      .filter((inv) => inv.status === 'PAID' && !isSandboxInvoice(inv))
       .forEach((inv) => {
         const rawDate = inv.paidAt || inv.createdAt;
         if (!rawDate) return;
@@ -291,11 +311,20 @@ export const CashierOverviewTab: React.FC<CashierOverviewTabProps> = ({
             {loading ? '...' : `${onlineRevenue.toLocaleString('vi-VN')} đ`}
           </div>
           <div className="text-xs text-[#777777] mt-1.5 flex items-center justify-between">
-            <span>Chuyển khoản & QR</span>
+            <span>Chuyển khoản & QR thật</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#777777]" />
           </div>
         </div>
       </div>
+
+      {sandboxTodayInvoices.length > 0 && (
+        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>Loại trừ giao dịch thử nghiệm VNPay Sandbox:</strong> {sandboxTodayInvoices.length} hóa đơn thử nghiệm (
+            {sandboxTodayAmount.toLocaleString('vi-VN')} đ) không được cộng vào doanh thu thật.
+          </span>
+        </div>
+      )}
 
       {/* 3. Khối hàng đợi bàn có yêu cầu thanh toán gấp */}
       {pendingPaymentTables.length > 0 && (

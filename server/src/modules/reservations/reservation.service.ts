@@ -110,18 +110,29 @@ function parseHHMMToMinutes(hhmm: string | null | undefined, fallbackMinutes: nu
 const RESERVATION_TRANSITIONS: Record<string, string[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED', 'NO_SHOW'],
   CONFIRMED: ['CANCELLED', 'NO_SHOW'],
-  CHECKED_IN: ['COMPLETED', 'CANCELLED'],
+  CHECKED_IN: ['COMPLETED'],
   CANCELLED: [],
   NO_SHOW: [],
   COMPLETED: [],
 };
 
+function sanitizePublicSpecialRequests(raw?: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .split('|')
+    .map((part) => part.trim())
+    .filter((part) => part && !/^\[.*\]$/.test(part))
+    .join(' | ')
+    .trim();
+  return cleaned || null;
+}
+
 export class ReservationService {
   private generateReservationCode(): string {
     const date = new Date();
     const yearMonth = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}`;
-    const randomNum = Math.floor(1000 + Math.random() * 9000);
-    return `RES-${yearMonth}-${randomNum}`;
+    const randomToken = crypto.randomBytes(3).toString('hex').toUpperCase();
+    return `RES-${yearMonth}-${randomToken}`;
   }
 
   private async releaseTablesIfIdle(
@@ -495,8 +506,9 @@ export class ReservationService {
 
     // 1. Trường hợp khách chỉ định rõ cụm ghép bàn (mergedTableIds)
     if (data.mergedTableIds && Array.isArray(data.mergedTableIds) && data.mergedTableIds.length > 0) {
-      targetTableId = data.mergedTableIds[0];
-      mergedTableIdsString = JSON.stringify(data.mergedTableIds);
+      const uniqueMergedIds = [...new Set(data.mergedTableIds)];
+      targetTableId = uniqueMergedIds[0];
+      mergedTableIdsString = uniqueMergedIds.length > 1 ? JSON.stringify(uniqueMergedIds) : null;
     }
 
 
@@ -582,12 +594,16 @@ export class ReservationService {
         }
 
         if (data.mergedTableIds && data.mergedTableIds.length > 1) {
+          const uniqueMergedIds = [...new Set(data.mergedTableIds)];
           const clusterTables = await tx.restaurantTable.findMany({
-            where: { id: { in: data.mergedTableIds }, branchId: data.branchId, isActive: true },
-            select: { id: true, status: true, capacity: true },
+            where: { id: { in: uniqueMergedIds }, branchId: data.branchId, isActive: true },
+            select: { id: true, code: true, areaId: true, status: true, capacity: true },
           });
-          if (clusterTables.length !== data.mergedTableIds.length || clusterTables.some((t) => t.status === 'MAINTENANCE')) {
+          if (clusterTables.length !== uniqueMergedIds.length || clusterTables.some((t) => t.status === 'MAINTENANCE')) {
             throw new BadRequestError('Một hoặc nhiều bàn trong cụm ghép không thuộc chi nhánh hoặc đang bảo trì');
+          }
+          if (new Set(clusterTables.map((t) => t.areaId)).size !== 1) {
+            throw new BadRequestError('Các bàn trong cụm ghép bắt buộc phải thuộc cùng một khu vực liền kề');
           }
           const clusterCapacity = clusterTables.reduce((sum, t) => sum + t.capacity, 0);
           if (clusterCapacity < data.guestCount) {
@@ -598,7 +614,7 @@ export class ReservationService {
           if (isNearPresent && clusterTables.some((t) => ['OCCUPIED', 'CLEANING'].includes(t.status) || activeSessionTableIds.has(t.id))) {
             throw new ConflictError('Một trong các bàn trong cụm ghép hiện đang có khách hoặc đang dọn dẹp');
           }
-          const conflictId = data.mergedTableIds.find((tblId) =>
+          const conflictId = uniqueMergedIds.find((tblId) =>
             isTableOccupiedInReservations(tblId, activeReservationsInWindow)
           );
           if (conflictId) {
@@ -641,11 +657,16 @@ export class ReservationService {
               resolvedSpecialRequests = resolvedSpecialRequests ? `${resolvedSpecialRequests} | ${clusterNote}` : clusterNote;
             } else if (data.guestCount >= 15) {
               resolvedStatus = 'PENDING';
-              const largestTable = await tx.restaurantTable.findFirst({
-                where: { branchId: data.branchId, isActive: true },
+              const branchTablesDesc = await tx.restaurantTable.findMany({
+                where: { branchId: data.branchId, isActive: true, status: { not: 'MAINTENANCE' } },
                 orderBy: { capacity: 'desc' },
               });
-              resolvedTableId = largestTable?.id || null;
+              const freeLargestTable = branchTablesDesc.find(
+                (t) =>
+                  !isTableOccupiedInReservations(t.id, activeReservationsInWindow) &&
+                  (!isNearPresent || (!['OCCUPIED', 'CLEANING'].includes(t.status) && !activeSessionTableIds.has(t.id)))
+              );
+              resolvedTableId = freeLargestTable?.id || null;
               const partyNote = `[Yêu cầu tư vấn tiệc lớn: ${data.guestCount} khách - Chờ quản lý bố trí mặt bằng]`;
               resolvedSpecialRequests = resolvedSpecialRequests ? `${resolvedSpecialRequests} | ${partyNote}` : partyNote;
             } else {
@@ -835,14 +856,28 @@ export class ReservationService {
     }));
   }
 
-  async getReservationByCode(code: string, user?: any) {
+  async getReservationByCode(code: string, phone?: string, user?: any) {
+    const genericNotFoundMsg =
+      'Không tìm thấy thông tin đặt bàn khớp với mã đặt bàn và số điện thoại đã nhập.';
+    const normalizedCode = (code || '').trim().toUpperCase();
+
     let res: any = null;
     try {
       res = await prisma.reservation.findUnique({
-        where: { reservationCode: code },
+        where: { reservationCode: normalizedCode },
         include: {
           table: { include: { area: true } },
-          branch: true,
+          branch: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              address: true,
+              phone: true,
+              openTime: true,
+              closeTime: true,
+            },
+          },
         },
       });
     } catch (err: any) {
@@ -853,37 +888,67 @@ export class ReservationService {
       // fallback
     }
 
-    if (!res) {
-      if (isPersistentDatabaseRequired()) {
-        throw new NotFoundError('Không tìm thấy thông tin đặt bàn với mã này');
-      }
+    if (!res && !isPersistentDatabaseRequired()) {
       const memRes = inMemoryDB.reservations.find(
-        (r) => r.reservationCode.toUpperCase() === code.trim().toUpperCase()
+        (r) => r.reservationCode.toUpperCase() === normalizedCode
       );
-      if (!memRes) throw new NotFoundError('Không tìm thấy thông tin đặt bàn với mã này');
-      res = {
-        ...memRes,
-        table: inMemoryDB.tables.find((t) => t.id === memRes.tableId),
-        branch: inMemoryDB.branches.find((b) => b.id === memRes.branchId),
-      };
+      if (memRes) {
+        res = {
+          ...memRes,
+          table: inMemoryDB.tables.find((t) => t.id === memRes.tableId),
+          branch: inMemoryDB.branches.find((b) => b.id === memRes.branchId),
+        };
+      }
     }
 
     const isStaff =
       user &&
       ['SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER', 'CASHIER'].includes(user.role);
     const isAuthorizedBranchStaff =
-      isStaff && (user.role === 'SUPER_ADMIN' || (Boolean(user.branchId) && user.branchId === res.branchId));
-    const isOwner = user && res.userId && res.userId === user.userId;
+      isStaff && (user.role === 'SUPER_ADMIN' || (Boolean(user.branchId) && Boolean(res) && user.branchId === res.branchId));
+    const isOwner = Boolean(user && res?.userId && res.userId === user.userId);
 
-    if (!isAuthorizedBranchStaff && !isOwner) {
-      return {
-        ...res,
-        guestPhone: maskPhoneNumber(res.guestPhone),
-        guestEmail: res.guestEmail ? maskEmail(res.guestEmail) : null,
-      };
+    if (!res) {
+      throw new NotFoundError(genericNotFoundMsg);
     }
 
-    return res;
+    if (isAuthorizedBranchStaff || isOwner) {
+      return res;
+    }
+
+    // Khách vãng lai bắt buộc xác thực khớp đồng thời cả mã đặt bàn + số điện thoại
+    const inputDigits = (phone || '').replace(/\D/g, '');
+    const storedDigits = (res.guestPhone || '').replace(/\D/g, '');
+    if (!inputDigits || inputDigits.length < 9 || inputDigits !== storedDigits) {
+      throw new NotFoundError(genericNotFoundMsg);
+    }
+
+    return {
+      reservationCode: res.reservationCode,
+      guestName: res.guestName,
+      guestCount: res.guestCount,
+      reservationTime: res.reservationTime,
+      durationMinutes: res.durationMinutes,
+      status: res.status,
+      depositAmount: Number(res.depositAmount || 0),
+      depositPaid: Boolean(res.depositPaid),
+      specialRequests: sanitizePublicSpecialRequests(res.specialRequests),
+      branch: res.branch
+        ? {
+            name: res.branch.name,
+            address: res.branch.address,
+            phone: res.branch.phone,
+            openTime: res.branch.openTime,
+            closeTime: res.branch.closeTime,
+          }
+        : undefined,
+      table: res.table
+        ? {
+            code: res.table.code,
+            area: res.table.area ? { name: res.table.area.name } : undefined,
+          }
+        : undefined,
+    };
   }
 
   async cancelReservationByLookupCode(
@@ -892,10 +957,12 @@ export class ReservationService {
     phone?: string,
     user?: any
   ) {
+    const policy = await getReservationPolicy();
+    const normalizedCode = (code || '').trim().toUpperCase();
     let existing: any = null;
     try {
       existing = await prisma.reservation.findUnique({
-        where: { reservationCode: code },
+        where: { reservationCode: normalizedCode },
       });
     } catch (err: any) {
       if (isPersistentDatabaseRequired()) {
@@ -907,30 +974,36 @@ export class ReservationService {
 
     if (!existing && !isPersistentDatabaseRequired()) {
       existing = inMemoryDB.reservations.find(
-        (r) => r.reservationCode.toUpperCase() === code.trim().toUpperCase()
+        (r) => r.reservationCode.toUpperCase() === normalizedCode
       );
     }
 
     if (!existing) {
-      throw new NotFoundError('Không tìm thấy thông tin đặt bàn với mã này');
+      throw new NotFoundError('Không tìm thấy thông tin đặt bàn khớp với mã đặt bàn và số điện thoại đã nhập.');
     }
 
     if (existing.status === 'CANCELLED') {
       throw new BadRequestError('Lượt đặt bàn này đã được hủy trước đó');
     }
 
+    if (existing.status === 'NO_SHOW') {
+      throw new BadRequestError('Lượt đặt bàn đã hết hạn quá giờ giữ bàn, không thể hủy');
+    }
+
     if (existing.status === 'CHECKED_IN' || existing.status === 'COMPLETED') {
       throw new BadRequestError('Lượt đặt bàn đã hoàn thành hoặc khách đã nhận bàn, không thể hủy');
     }
 
-    // Check cancellation limit (2 hours)
+    // Check cancellation limit (from policy, default 2 hours)
     const resTime = new Date(existing.reservationTime).getTime();
     const now = Date.now();
-    if (resTime - now < 2 * 3600 * 1000) {
-      throw new BadRequestError('Chỉ có thể hủy đặt bàn trước giờ hẹn ít nhất 2 tiếng theo chính sách');
+    if (resTime - now < policy.cancellationHoursLimit * 3600 * 1000) {
+      throw new BadRequestError(
+        `Chỉ có thể hủy đặt bàn trước giờ hẹn ít nhất ${policy.cancellationHoursLimit} tiếng theo chính sách`
+      );
     }
 
-    // Verify ownership (DEF-SEC-05: bỏ 'ADMIN' không tồn tại, kiểm tra chi nhánh với staff, bắt buộc khớp toàn bộ SĐT)
+    // Verify ownership (DEF-SEC-05)
     const isStaff =
       user &&
       ['SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER', 'CASHIER'].includes(user.role);
@@ -957,32 +1030,49 @@ export class ReservationService {
     const reason = cancellationReason || 'Khách hủy qua cổng tra cứu trực tuyến';
 
     try {
-      const updated = await prisma.reservation.update({
-        where: { id: existing.id },
-        data: {
-          status: 'CANCELLED',
-          cancellationReason: reason,
-        },
-        include: {
-          table: true,
-          branch: true,
-        },
+      const { updated, releasedTables } = await prisma.$transaction(async (tx) => {
+        const resUpdated = await tx.reservation.update({
+          where: { id: existing.id },
+          data: {
+            status: 'CANCELLED',
+            cancellationReason: reason,
+          },
+          include: {
+            table: { select: { code: true, area: { select: { name: true } } } },
+            branch: { select: { name: true, address: true, phone: true } },
+          },
+        });
+
+        const released = await this.releaseTablesIfIdle(
+          tx,
+          parseReservationTableIds(existing.tableId, existing.mergedTableIds),
+          [existing.id],
+          policy.bufferTimeMinutes,
+          policy.tableHoldMinutes
+        );
+
+        await recordAuditLog({
+          userId: user?.userId,
+          userEmail: user?.email || existing.guestEmail || undefined,
+          action: 'CANCEL_RESERVATION',
+          entity: 'Reservation',
+          entityId: existing.id,
+          oldValues: { status: existing.status },
+          newValues: {
+            status: 'CANCELLED',
+            branchId: existing.branchId,
+            reservationCode: existing.reservationCode,
+            cancellationReason: reason,
+            cancelledBy: isStaff ? 'STAFF' : isOwner ? 'OWNER' : 'GUEST_LOOKUP',
+          },
+        });
+        return { updated: resUpdated, releasedTables: released };
       });
-      await recordAuditLog({
-        userId: user?.userId,
-        userEmail: user?.email || existing.guestEmail || undefined,
-        action: 'CANCEL_RESERVATION',
-        entity: 'Reservation',
-        entityId: existing.id,
-        oldValues: { status: existing.status },
-        newValues: {
-          status: 'CANCELLED',
-          branchId: existing.branchId,
-          reservationCode: existing.reservationCode,
-          cancellationReason: reason,
-          cancelledBy: isStaff ? 'STAFF' : isOwner ? 'OWNER' : 'GUEST_LOOKUP',
-        },
-      });
+
+      for (const tbl of releasedTables) {
+        realtimeEvents.notifyTableStatusChanged(tbl);
+      }
+      realtimeEvents.notifyReservationUpdated(updated);
       return updated;
     } catch (err: any) {
       if (isPersistentDatabaseRequired()) {
@@ -1093,6 +1183,26 @@ export class ReservationService {
 
         if (!res.tableId) throw new BadRequestError('Chưa gán bàn cho lượt đặt này');
 
+        const clusterTableIds = parseReservationTableIds(res.tableId, res.mergedTableIds);
+        const clusterTables = await tx.restaurantTable.findMany({
+          where: { id: { in: clusterTableIds } },
+          select: { id: true, code: true, status: true, isActive: true },
+        });
+        if (clusterTables.length === 0 || clusterTables.some((t) => !t.isActive || t.status === 'MAINTENANCE')) {
+          throw new BadRequestError('Bàn được gán đang bảo trì hoặc không khả dụng, vui lòng chuyển bàn khác trước khi check-in');
+        }
+
+        const conflictingSessions = await tx.serviceSession.findMany({
+          where: {
+            tableId: { in: clusterTableIds },
+            status: { in: ['OPEN', 'PAYMENT_PENDING'] },
+          },
+          select: { id: true, tableId: true },
+        });
+        if (conflictingSessions.length > 0 || clusterTables.some((t) => t.status === 'OCCUPIED')) {
+          throw new ConflictError('Bàn hoặc một phần cụm bàn ghép hiện đang phục vụ khách khác, chưa thể check-in');
+        }
+
         const uRes = await tx.reservation.update({
           where: { id: reservationId },
           data: {
@@ -1101,8 +1211,8 @@ export class ReservationService {
           },
         });
 
-        await tx.restaurantTable.update({
-          where: { id: res.tableId },
+        await tx.restaurantTable.updateMany({
+          where: { id: { in: clusterTableIds } },
           data: { status: 'OCCUPIED' },
         });
 
@@ -1123,6 +1233,7 @@ export class ReservationService {
           session: ses,
           branchId: res.branchId,
           tableId: res.tableId,
+          clusterTableIds,
         };
       });
 
@@ -1135,9 +1246,11 @@ export class ReservationService {
         );
       }
 
-      const { updatedRes, session, branchId, tableId } = outcome;
+      const { updatedRes, session, branchId, tableId, clusterTableIds } = outcome;
 
-      realtimeEvents.notifyTableStatusChanged({ tableId, status: 'OCCUPIED', branchId });
+      for (const tid of clusterTableIds) {
+        realtimeEvents.notifyTableStatusChanged({ tableId: tid, status: 'OCCUPIED', branchId });
+      }
       realtimeEvents.notifyReservationUpdated(updatedRes);
       void notificationService.dispatch({
         branchId,
@@ -1165,7 +1278,14 @@ export class ReservationService {
       });
       return { reservation: updatedRes, session };
     } catch (err: any) {
-      if (err instanceof NotFoundError || err instanceof BadRequestError || err instanceof ForbiddenError) throw err;
+      if (
+        err instanceof NotFoundError ||
+        err instanceof BadRequestError ||
+        err instanceof ForbiddenError ||
+        err instanceof ConflictError
+      ) {
+        throw err;
+      }
       if (isPersistentDatabaseRequired()) {
         logger.error('Lỗi check-in trên cơ sở dữ liệu bền vững: ' + err.message);
         throw new Error(

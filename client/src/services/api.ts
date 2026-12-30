@@ -218,7 +218,10 @@ export const api = {
   },
   getReservations: (branchId?: string) =>
     request<any[]>(branchId ? `/reservations?branchId=${branchId}` : '/reservations'),
-  lookupReservation: (code: string) => request<any>(`/reservations/lookup/${code}`),
+  lookupReservation: (code: string, phone?: string) => {
+    const q = phone ? `?phone=${encodeURIComponent(phone.trim())}` : '';
+    return request<any>(`/reservations/lookup/${encodeURIComponent(code.trim())}${q}`);
+  },
   cancelLookupReservation: (code: string, phone?: string, cancellationReason?: string) =>
     request<any>(`/reservations/lookup/${code}/cancel`, {
       method: 'POST',
@@ -284,6 +287,15 @@ export const api = {
     });
   },
   processPayment: (data: any) => request<any>('/invoices/pay', { method: 'POST', body: JSON.stringify(data) }),
+  getVNPayGatewayStatus: () =>
+    request<{
+      provider: 'VNPAY';
+      configured: boolean;
+      mode: 'sandbox' | 'production' | 'invalid';
+      isSandbox: boolean;
+      displayNotice: string | null;
+      reason?: string;
+    }>('/invoices/vnpay/status'),
   createVNPayPayment: (payload: string | { invoiceId?: string; invoiceNumber?: string; sessionId?: string; voucherCode?: string; bankCode?: string }) => {
     const body = typeof payload === 'string' ? { invoiceId: payload } : payload;
     return request<{
@@ -296,6 +308,9 @@ export const api = {
       paymentUrl: string;
       createDate: string;
       expireDate: string;
+      gatewayMode?: 'sandbox' | 'production';
+      isSandbox?: boolean;
+      gatewayNotice?: string | null;
     }>('/invoices/vnpay/create', { method: 'POST', body: JSON.stringify(body) });
   },
   verifyVNPayReturn: (queryString: string) => {
@@ -307,6 +322,9 @@ export const api = {
       invoiceNumber: string | null;
       transactionCode: string | null;
       amount: number | null;
+      gatewayMode?: 'sandbox' | 'production';
+      isSandbox?: boolean;
+      gatewayNotice?: string | null;
     }>(`/invoices/vnpay/return${qs}`);
   },
   syncLocalVNPayIPN: (queryString: string) => {

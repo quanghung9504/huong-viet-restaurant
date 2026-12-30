@@ -137,27 +137,23 @@ export class TableCapacityEngine {
     const dayStart = new Date(`${dateFormatted}T00:00:00.000+07:00`);
     const dayEnd = new Date(`${dateFormatted}T23:59:59.999+07:00`);
 
-    // Tự động chuyển các lượt đặt quá hạn 15 phút sang NO_SHOW trước khi tính chỗ trống
-    try {
-      const expireCutoff = new Date(Date.now() - 15 * 60 * 1000);
-      await prisma.reservation.updateMany({
-        where: {
-          branchId,
-          status: { in: ['PENDING', 'CONFIRMED'] },
-          reservationTime: { lt: expireCutoff },
-        },
-        data: {
-          status: 'NO_SHOW',
-          cancellationReason: 'Tự động hết hạn do quá giờ hẹn 15 phút khách chưa đến',
-        },
-      });
-    } catch {
-      // Ignore in non-persistent fallback
-    }
-
-    // 1. Lấy tất cả các bàn đang hoạt động trong chi nhánh
+    // 1. Lấy trạng thái chi nhánh & tất cả các bàn đang hoạt động trong chi nhánh
     let allTables: any[] = [];
+    let branchOpenTime = '08:00';
+    let branchCloseTime = '22:30';
     try {
+      const branchRow = await prisma.branch.findUnique({
+        where: { id: branchId },
+        select: { id: true, isActive: true, openTime: true, closeTime: true },
+      });
+      if (branchRow) {
+        if (!branchRow.isActive) {
+          throw new BadRequestError('Chi nhánh này hiện tạm ngừng tiếp nhận đặt bàn');
+        }
+        branchOpenTime = branchRow.openTime || '08:00';
+        branchCloseTime = branchRow.closeTime || '22:30';
+      }
+
       allTables = await prisma.restaurantTable.findMany({
         where: {
           branchId,
@@ -167,14 +163,16 @@ export class TableCapacityEngine {
         include: { area: true },
         orderBy: { capacity: 'asc' },
       });
-    } catch (err) {
+    } catch (err: any) {
+      if (err instanceof BadRequestError) throw err;
       if (isPersistentDatabaseRequired()) throw err;
       allTables = inMemoryDB.tables
         .filter((t) => t.branchId === branchId && t.isActive && t.status !== 'MAINTENANCE')
         .map((t) => ({ ...t, area: inMemoryDB.areas.find((a) => a.id === t.areaId) }));
     }
 
-    // 2. Thống kê tổng số lượt đặt trước trong ngày hôm đó
+    // 2. Thống kê tổng số lượt đặt trước trong ngày hôm đó (không mutation DB trong GET request)
+    const noShowExpireCutoff = new Date(Date.now() - policy.noShowGraceMinutes * 60 * 1000);
     let dayReservationsCount = 0;
     try {
       dayReservationsCount = await prisma.reservation.count({
@@ -184,6 +182,10 @@ export class TableCapacityEngine {
           reservationTime: {
             gte: dayStart,
             lte: dayEnd,
+          },
+          NOT: {
+            status: { in: ['PENDING', 'CONFIRMED'] },
+            reservationTime: { lt: noShowExpireCutoff },
           },
         },
       });
@@ -196,10 +198,10 @@ export class TableCapacityEngine {
       }).length;
     }
 
-    // 3. Tìm các đặt bàn bị trùng thời gian trực tiếp trong khung giờ yêu cầu
+    // 3. Tìm các đặt bàn bị trùng thời gian trực tiếp trong khung giờ yêu cầu (lọc đúng duration + buffer 15p)
     let conflictingReservations: any[] = [];
     try {
-      conflictingReservations = await prisma.reservation.findMany({
+      const windowCandidates = await prisma.reservation.findMany({
         where: {
           branchId,
           status: { in: ['CONFIRMED', 'CHECKED_IN', 'PENDING'] },
@@ -210,18 +212,27 @@ export class TableCapacityEngine {
         },
         select: {
           id: true,
+          status: true,
           tableId: true,
           mergedTableIds: true,
           reservationTime: true,
           durationMinutes: true,
         },
       });
+      conflictingReservations = windowCandidates.filter((r) => {
+        if (['PENDING', 'CONFIRMED'].includes(r.status) && new Date(r.reservationTime) < noShowExpireCutoff) {
+          return false;
+        }
+        const rStart = new Date(r.reservationTime).getTime();
+        const rEnd = rStart + (r.durationMinutes || policy.tableHoldMinutes) * 60 * 1000;
+        return reqStartMs < rEnd + bufferMs && reqEndMs + bufferMs > rStart;
+      });
     } catch (err) {
       if (isPersistentDatabaseRequired()) throw err;
       conflictingReservations = inMemoryDB.reservations.filter((r) => {
         if (!['CONFIRMED', 'CHECKED_IN', 'PENDING'].includes(r.status)) return false;
         const rStart = new Date(r.reservationTime).getTime();
-        const rEnd = rStart + r.durationMinutes * 60 * 1000;
+        const rEnd = rStart + (r.durationMinutes || policy.tableHoldMinutes) * 60 * 1000;
         return reqStartMs < rEnd + bufferMs && reqEndMs + bufferMs > rStart;
       });
     }
@@ -278,12 +289,56 @@ export class TableCapacityEngine {
       ? freeTables.filter((t) => t.areaId === areaId)
       : freeTables;
 
-    // PHƯƠNG ÁN A: Tìm bàn đơn đáp ứng đủ số khách
-    const singleTableCandidates = freeTablesInArea
-      .filter((t) => t.capacity >= guestCount)
-      .sort((a, b) => a.capacity - b.capacity);
+    const isVipTable = (t: any) =>
+      String(t.code || '').toUpperCase().startsWith('VIP') ||
+      String(t.area?.name || '').toLowerCase().includes('vip');
 
-    const singleTableOptions: TableOption[] = singleTableCandidates.map((t) => ({
+    const formatSingleReason = (t: any) => {
+      const areaLabel = t.area?.name || 'Sảnh Trệt';
+      const diff = t.capacity - guestCount;
+      if (diff === 0) {
+        return `Bàn ${t.code} (${t.capacity} chỗ) tại ${areaLabel} vừa vặn đúng ${guestCount} khách, không bị trùng lịch trong ngày.`;
+      }
+      if (diff <= 2) {
+        return `Bàn ${t.code} (${t.capacity} chỗ) tại ${areaLabel} phù hợp cho ${guestCount} khách (dư ${diff} chỗ thoải mái), không bị trùng lịch.`;
+      }
+      return `Bàn ${t.code} (${t.capacity} chỗ) tại ${areaLabel} là bàn cỡ lớn phục vụ nhóm ${guestCount} khách, không bị trùng lịch.`;
+    };
+
+    // PHƯƠNG ÁN A: Tìm bàn đơn đáp ứng đủ số khách theo sức chứa sát nhất
+    const rawSingleCandidates = freeTablesInArea.filter((t) => t.capacity >= guestCount);
+    const maxRecommendedSingleCap =
+      guestCount <= 4
+        ? Math.max(guestCount + 2, 6)
+        : Math.max(guestCount + 4, Math.ceil(guestCount * 1.6));
+
+    const tightSingleCandidates = rawSingleCandidates.filter((t) => {
+      if (t.capacity > maxRecommendedSingleCap) return false;
+      // Nhóm <= 4 không tự ưu tiên bàn VIP lớn nếu đã có bàn tiêu chuẩn phù hợp (trừ khi user lọc trực tiếp khu VIP)
+      if (guestCount <= 4 && isVipTable(t) && t.capacity > 6 && (!areaId || areaId === 'all')) {
+        return false;
+      }
+      return true;
+    });
+
+    // Chỉ dùng bàn cỡ lớn/VIP dư nhiều chỗ khi hoàn toàn không còn bàn đơn sát sức chứa nào trống
+    const selectedSinglePool =
+      tightSingleCandidates.length > 0 ? tightSingleCandidates : rawSingleCandidates;
+
+    const sortedSingleCandidates = [...selectedSinglePool].sort((a, b) => {
+      // Ưu tiên bàn thường trước VIP đối với nhóm nhỏ (<= 6 khách) khi người dùng không chọn khu VIP riêng
+      if (guestCount <= 6 && (!areaId || areaId === 'all')) {
+        const vipA = isVipTable(a) ? 1 : 0;
+        const vipB = isVipTable(b) ? 1 : 0;
+        if (vipA !== vipB) return vipA - vipB;
+      }
+      const diffA = a.capacity - guestCount;
+      const diffB = b.capacity - guestCount;
+      if (diffA !== diffB) return diffA - diffB;
+      return String(a.code).localeCompare(String(b.code));
+    });
+
+    const singleTableOptions: TableOption[] = sortedSingleCandidates.map((t) => ({
       tableId: t.id,
       code: t.code,
       capacity: t.capacity,
@@ -291,51 +346,70 @@ export class TableCapacityEngine {
       areaId: t.areaId,
       status: t.status,
       timeSlot: timeSlotFormatted,
-      reason: `Bàn ${t.code} (${t.capacity} chỗ) tại ${t.area?.name || 'Sảnh Trệt'} vừa vặn cho ${guestCount} khách, không bị trùng lịch với bất kỳ lượt đặt trước nào trong ngày.`,
+      reason: formatSingleReason(t),
     }));
 
-    // PHƯƠNG ÁN B: Ghép nhiều bàn liền kề khi không có bàn đơn hoặc khách đi đông
+    // PHƯƠNG ÁN B: Chỉ gợi ý ghép bàn liền kề khi không còn bàn đơn phù hợp HOẶC đoàn từ 6 khách cần nhiều không gian hơn
     const mergedTableOptions: MergedOption[] = [];
-    const tableByCode = new Map<string, any>();
-    allTables.forEach((t) => tableByCode.set(t.code, t));
+    const shouldSuggestMerged = singleTableOptions.length === 0 || guestCount >= 6;
+    if (shouldSuggestMerged) {
+      const tableByCode = new Map<string, any>();
+      allTables.forEach((t) => tableByCode.set(t.code, t));
+      const maxMergedCap = Math.max(guestCount + 4, Math.ceil(guestCount * 1.5));
 
-    for (const rule of MERGED_CLUSTER_RULES) {
-      // Nếu có chọn khu vực, bỏ qua các cụm bàn thuộc khu vực khác
-      if (areaId && areaId !== 'all') {
-        const areaMatch = allTables.find((t) => t.areaId === areaId && t.area?.name === rule.areaName);
-        if (!areaMatch) continue;
-      }
+      const buildClusterOption = (rule: MergedClusterRule): MergedOption | null => {
+        if (areaId && areaId !== 'all') {
+          const areaMatch = allTables.find((t) => t.areaId === areaId && t.area?.name === rule.areaName);
+          if (!areaMatch) return null;
+        }
+        const clusterTables = rule.tableCodes.map((code) => tableByCode.get(code)).filter(Boolean);
+        if (clusterTables.length !== rule.tableCodes.length) return null;
 
-      // Kiểm tra tất cả các bàn trong cụm
-      const clusterTables = rule.tableCodes.map((code) => tableByCode.get(code)).filter(Boolean);
-      if (clusterTables.length !== rule.tableCodes.length) continue;
+        // Ràng buộc cùng khu vực (same areaId)
+        const areaSet = new Set(clusterTables.map((t) => t.areaId));
+        if (areaSet.size !== 1) return null;
 
-      // Tính tổng sức chứa thực tế từ dữ liệu bàn thật trong database
-      const computedTotalCapacity = clusterTables.reduce((sum, t) => sum + (t.capacity || 0), 0);
-      if (computedTotalCapacity < guestCount) continue;
+        const computedTotalCapacity = clusterTables.reduce((sum, t) => sum + (t.capacity || 0), 0);
+        if (computedTotalCapacity < guestCount) return null;
 
-      // Tất cả bàn trong cụm phải còn trống (không bị trùng lịch)
-      const isAllFree = clusterTables.every((t) => !reservedTableIds.has(t.id));
-      if (!isAllFree) continue;
+        const isAllFree = clusterTables.every((t) => !reservedTableIds.has(t.id));
+        if (!isAllFree) return null;
 
-      const clusterDescription = `Ghép ${clusterTables.map((t) => `${t.code} (${t.capacity} chỗ)`).join(' + ')} = ${computedTotalCapacity} chỗ`;
-      const clusterReason = `Cụm bàn ghép ${rule.tableCodes.join(' + ')} (${computedTotalCapacity} chỗ) tại ${rule.areaName} liền kề, đúng sơ đồ mặt bằng, không chắn hành lang, đáp ứng hoàn hảo đoàn ${guestCount} khách.`;
+        const diff = computedTotalCapacity - guestCount;
+        const clusterDescription = `Ghép ${clusterTables.map((t) => `${t.code} (${t.capacity} chỗ)`).join(' + ')} = ${computedTotalCapacity} chỗ`;
+        const fitText =
+          diff <= 2
+            ? `sức chứa sát nhất (${computedTotalCapacity} chỗ cho ${guestCount} khách)`
+            : `tổng ${computedTotalCapacity} chỗ cho đoàn ${guestCount} khách`;
+        const clusterReason = `Cụm bàn ghép ${rule.tableCodes.join(' + ')} tại ${rule.areaName} liền kề, đúng sơ đồ mặt bằng, cùng khu vực, ${fitText}.`;
 
-      mergedTableOptions.push({
-        clusterKey: rule.tableCodes.join('+'),
-        tableIds: clusterTables.map((t) => t.id),
-        tableCodes: rule.tableCodes,
-        totalCapacity: computedTotalCapacity,
-        areaName: rule.areaName,
-        description: clusterDescription,
-        timeSlot: timeSlotFormatted,
-        reason: clusterReason,
-        tables: clusterTables.map((t) => ({
-          id: t.id,
-          code: t.code,
-          capacity: t.capacity,
-        })),
-      });
+        return {
+          clusterKey: rule.tableCodes.join('+'),
+          tableIds: clusterTables.map((t) => t.id),
+          tableCodes: rule.tableCodes,
+          totalCapacity: computedTotalCapacity,
+          areaName: rule.areaName,
+          description: clusterDescription,
+          timeSlot: timeSlotFormatted,
+          reason: clusterReason,
+          tables: clusterTables.map((t) => ({
+            id: t.id,
+            code: t.code,
+            capacity: t.capacity,
+          })),
+        };
+      };
+
+      const rawClusters = MERGED_CLUSTER_RULES.map(buildClusterOption).filter(Boolean) as MergedOption[];
+      const tightClusters = rawClusters.filter((c) => c.totalCapacity <= maxMergedCap);
+      const chosenClusters =
+        tightClusters.length > 0
+          ? tightClusters
+          : singleTableOptions.length === 0
+            ? rawClusters
+            : [];
+
+      mergedTableOptions.push(...chosenClusters);
     }
 
     // Sắp xếp các cụm ghép theo sức chứa tăng dần để tối ưu chỗ ngồi

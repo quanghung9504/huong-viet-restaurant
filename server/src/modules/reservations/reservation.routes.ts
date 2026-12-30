@@ -12,7 +12,10 @@ import {
   requirePermissions,
   requireRoles,
 } from '../../middleware/authMiddleware.js';
-import { publicBookingRateLimiter } from '../../middleware/securityMiddleware.js';
+import {
+  publicBookingRateLimiter,
+  lookupReservationRateLimiter,
+} from '../../middleware/securityMiddleware.js';
 
 const router = Router();
 
@@ -24,10 +27,15 @@ router.post(
   validateBody(createReservationSchema),
   reservationController.createReservation
 );
-router.get('/lookup/:code', optionalAuthenticate, reservationController.getByCode);
+router.get(
+  '/lookup/:code',
+  lookupReservationRateLimiter,
+  optionalAuthenticate,
+  reservationController.getByCode
+);
 router.post(
   '/lookup/:code/cancel',
-  publicBookingRateLimiter,
+  lookupReservationRateLimiter,
   optionalAuthenticate,
   reservationController.cancelByLookupCode
 );

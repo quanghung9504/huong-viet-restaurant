@@ -1,0 +1,17 @@
+{
+  "name": "Hương Việt – Ẩm thực Tinh hoa",
+  "short_name": "Hương Việt",
+  "description": "Đặt bàn trực tuyến và khám phá thực đơn tinh hoa ẩm thực Việt tại Nhà hàng Hương Việt.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#263B35",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

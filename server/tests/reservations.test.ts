@@ -40,7 +40,7 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
     });
 
     expect(result).toBeDefined();
-    expect(result.reservationCode).toMatch(/^RES-\d{6}-\d{4}$/);
+    expect(result.reservationCode).toMatch(/^RES-\d{6}-[A-F0-9]{6}$/);
     expect(result.guestCount).toBe(4);
     expect(result.status).toBe('CONFIRMED');
   });
@@ -157,14 +157,20 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
       durationMinutes: 60,
     });
 
-    // 1. Tra cứu công khai (unauthenticated): Phải che SĐT & Email
-    const publicLookup = await reservationService.getReservationByCode(res.reservationCode);
-    expect(publicLookup.guestPhone).toBe('090****567');
-    expect(publicLookup.guestEmail).toContain('***');
-    expect(publicLookup.guestEmail).not.toBe('bao_mat_khach@huongviet.vn');
+    // 1. Tra cứu chỉ có mã (không có SĐT) phải bị từ chối bảo mật
+    await expect(
+      reservationService.getReservationByCode(res.reservationCode)
+    ).rejects.toThrow();
 
-    // 2. Tra cứu bởi nhân viên cùng chi nhánh: Trả về đầy đủ; nhân viên chi nhánh khác: Che PII (DEF-SEC-04)
-    const staffLookup = await reservationService.getReservationByCode(res.reservationCode, {
+    // 2. Tra cứu công khai đúng mã + SĐT: Trả về allowlist sạch, KHÔNG lộ email/phone thô
+    const publicLookup = await reservationService.getReservationByCode(res.reservationCode, '0901234567');
+    expect(publicLookup.reservationCode).toBe(res.reservationCode);
+    expect(publicLookup.guestName).toBe('Nguyễn Hoàng Bảo Mật');
+    expect((publicLookup as any).guestPhone).toBeUndefined();
+    expect((publicLookup as any).guestEmail).toBeUndefined();
+
+    // 3. Tra cứu bởi nhân viên cùng chi nhánh: Trả về đầy đủ; nhân viên chi nhánh khác không có SĐT bị từ chối (DEF-SEC-04)
+    const staffLookup = await reservationService.getReservationByCode(res.reservationCode, undefined, {
       userId: 'usr-staff',
       role: 'RECEPTIONIST',
       branchId: 'branch-001',
@@ -172,12 +178,13 @@ describe('Reservation System & Conflict Detection (Nghiệp vụ Đặt bàn & C
     expect(staffLookup.guestPhone).toBe('0901234567');
     expect(staffLookup.guestEmail).toBe('bao_mat_khach@huongviet.vn');
 
-    const crossBranchLookup = await reservationService.getReservationByCode(res.reservationCode, {
-      userId: 'usr-staff-q3',
-      role: 'RECEPTIONIST',
-      branchId: 'branch-002',
-    });
-    expect(crossBranchLookup.guestPhone).toBe('090****567');
+    await expect(
+      reservationService.getReservationByCode(res.reservationCode, undefined, {
+        userId: 'usr-staff-q3',
+        role: 'RECEPTIONIST',
+        branchId: 'branch-002',
+      })
+    ).rejects.toThrow();
   });
 
   it('Hủy đặt bàn qua cổng tra cứu trực tuyến với xác thực số điện thoại', async () => {

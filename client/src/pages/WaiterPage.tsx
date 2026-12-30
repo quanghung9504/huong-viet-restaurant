@@ -13,11 +13,13 @@ import {
   Users,
   ArrowRightLeft,
   X,
+  QrCode,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { getSocket } from '../services/socket';
 import { useAuth } from '../context/AuthContext';
 import { Table, MenuItem, ServiceSession } from '../types';
+import { TableQRModal } from '../components/TableQRModal';
 
 interface StagedCartItem {
   menuItem: MenuItem;
@@ -43,6 +45,7 @@ export const WaiterPage: React.FC = () => {
   const [waiterAlerts, setWaiterAlerts] = useState<string[]>([]);
   const [tableFilter, setTableFilter] = useState<string>('ALL');
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showQRModal, setShowQRModal] = useState(false);
   const [transferTargetId, setTransferTargetId] = useState('');
   const [transferReason, setTransferReason] = useState('');
   const [transferring, setTransferring] = useState(false);
@@ -520,6 +523,17 @@ export const WaiterPage: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
+                {session?.sessionToken && selectedTableCode && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQRModal(true)}
+                    className="px-2 py-1 rounded border border-[#263B35]/30 bg-[#263B35]/5 hover:bg-[#263B35]/10 text-[#263B35] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    title="Hiển thị & in mã QR cho khách tại bàn"
+                  >
+                    <QrCode className="w-3 h-3" />
+                    <span>QR Bàn</span>
+                  </button>
+                )}
                 {session?.status === 'OPEN' && (
                   <button
                     type="button"
@@ -859,6 +873,17 @@ export const WaiterPage: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {selectedTableCode && (
+        <TableQRModal
+          isOpen={showQRModal}
+          onClose={() => setShowQRModal(false)}
+          tableCode={selectedTableCode}
+          areaName={(session as any)?.table?.area?.name}
+          branchId={session?.branchId || branchId}
+          sessionToken={session?.sessionToken}
+        />
       )}
     </div>
   );

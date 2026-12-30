@@ -499,9 +499,17 @@ export function signVNPayParams(params: Record<string, unknown>, hashSecret: str
   return crypto.createHmac('sha512', hashSecret).update(Buffer.from(signData, 'utf-8')).digest('hex');
 }
 
+export type VNPayGatewayMode = 'sandbox' | 'production';
+
+export const VNPAY_SANDBOX_NOTICE =
+  'CHẾ ĐỘ THANH TOÁN THỬ NGHIỆM – KHÔNG PHẢI GIAO DỊCH TIỀN THẬT';
+
 export interface VNPayRuntimeConfig {
+  mode: VNPayGatewayMode;
+  isSandbox: boolean;
   url: string;
   returnUrl: string;
+  apiUrl?: string;
   tmnCode: string;
   hashSecret: string;
   version: string;
@@ -510,51 +518,375 @@ export interface VNPayRuntimeConfig {
   locale: string;
 }
 
+export interface VNPayPublicGatewayStatus {
+  provider: 'VNPAY';
+  configured: boolean;
+  mode: VNPayGatewayMode | 'invalid';
+  isSandbox: boolean;
+  displayNotice: string | null;
+  reason?: string;
+}
+
+const SANDBOX_VNPAY_HOSTS = new Set(['sandbox.vnpayment.vn', 'sandbox.vnpaytest.vn']);
+const SANDBOX_PLACEHOLDER_TMN_CODES = new Set(['HV_LOCAL_TMN', 'TEST_CODE', 'CHANGE_ME', 'YOUR_TMN_CODE']);
+const SANDBOX_PLACEHOLDER_HASH_SECRETS = new Set([
+  'local_uat_vnpay_hash_secret_2026_hv',
+  'CHANGE_ME',
+  'YOUR_HASH_SECRET',
+  'test_secret',
+]);
+
+function isSandboxVNPayHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  return SANDBOX_VNPAY_HOSTS.has(host) || host.includes('sandbox') || host.includes('vnpaytest');
+}
+
+function isProductionVNPayHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  if (!host || isSandboxVNPayHostname(host)) return false;
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return false;
+  return (
+    host === 'vnpayment.vn' ||
+    host.endsWith('.vnpayment.vn') ||
+    host === 'vnpay.vn' ||
+    host.endsWith('.vnpay.vn')
+  );
+}
+
+/**
+ * Nhận diện bản ghi Payment / gatewayResponse thuộc chế độ Sandbox (không tính vào doanh thu thật).
+ */
+export function isSandboxGatewayResponse(gatewayResponse: unknown): boolean {
+  if (!gatewayResponse || typeof gatewayResponse !== 'object' || Array.isArray(gatewayResponse)) {
+    return false;
+  }
+  const obj = gatewayResponse as Record<string, any>;
+  if (obj.isSandbox === true) return true;
+  const mode = typeof obj.gatewayMode === 'string' ? obj.gatewayMode.trim().toLowerCase() : '';
+  return mode === 'sandbox';
+}
+
+export function getExplicitVNPayGatewayMode():
+  | { valid: true; mode: VNPayGatewayMode; isSandbox: boolean }
+  | { valid: false; mode: 'invalid'; reason: string } {
+  const raw = process.env.PAYMENT_GATEWAY_MODE;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return {
+      valid: false,
+      mode: 'invalid',
+      reason:
+        'Thiếu cấu hình PAYMENT_GATEWAY_MODE (bắt buộc khai báo rõ ràng là "sandbox" hoặc "production", không tự động fallback).',
+    };
+  }
+  if (raw !== raw.trim()) {
+    return {
+      valid: false,
+      mode: 'invalid',
+      reason: 'PAYMENT_GATEWAY_MODE không hợp lệ (chứa khoảng trắng đầu/cuối).',
+    };
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'sandbox') {
+    return { valid: true, mode: 'sandbox', isSandbox: true };
+  }
+  if (normalized === 'production') {
+    return { valid: true, mode: 'production', isSandbox: false };
+  }
+  return {
+    valid: false,
+    mode: 'invalid',
+    reason: `Giá trị PAYMENT_GATEWAY_MODE "${raw}" không hợp lệ (chỉ chấp nhận "sandbox" hoặc "production").`,
+  };
+}
+
+export function validateVNPayEnvironment(options?: {
+  requirePaymentUrl?: boolean;
+  requireReturnUrl?: boolean;
+  requireApiUrl?: boolean;
+  overrideReturnUrl?: string;
+}):
+  | { valid: true; config: VNPayRuntimeConfig }
+  | { valid: false; mode: VNPayGatewayMode | 'invalid'; reason: string; code: 'CONFIG_ERROR' | 'UNSUPPORTED_API' } {
+  const modeCheck = getExplicitVNPayGatewayMode();
+  if (!modeCheck.valid) {
+    return { valid: false, mode: 'invalid', reason: modeCheck.reason, code: 'CONFIG_ERROR' };
+  }
+
+  const mode = modeCheck.mode;
+  const isSandbox = modeCheck.isSandbox;
+
+  const tmnCode = (process.env.VNPAY_TMN_CODE || '').trim();
+  const hashSecret = (process.env.VNPAY_HASH_SECRET || '').trim();
+  if (!tmnCode || !hashSecret) {
+    return {
+      valid: false,
+      mode,
+      reason: 'Thiếu cấu hình VNPay Merchant credentials (VNPAY_TMN_CODE / VNPAY_HASH_SECRET)',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  if (
+    process.env.VNPAY_TMN_CODE !== tmnCode ||
+    process.env.VNPAY_HASH_SECRET !== hashSecret
+  ) {
+    return {
+      valid: false,
+      mode,
+      reason: 'Cấu hình VNPAY_TMN_CODE hoặc VNPAY_HASH_SECRET chứa khoảng trắng dư thừa không hợp lệ',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  const sandboxWebhookSecret = (process.env.SANDBOX_WEBHOOK_SECRET || '').trim();
+  if (sandboxWebhookSecret && sandboxWebhookSecret === hashSecret) {
+    return {
+      valid: false,
+      mode,
+      reason: 'Xung đột bảo mật: VNPAY_HASH_SECRET không được trùng với SANDBOX_WEBHOOK_SECRET',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  if (mode === 'production') {
+    if (
+      SANDBOX_PLACEHOLDER_TMN_CODES.has(tmnCode.toUpperCase()) ||
+      SANDBOX_PLACEHOLDER_HASH_SECRETS.has(hashSecret)
+    ) {
+      return {
+        valid: false,
+        mode,
+        reason:
+          'Xung đột cấu hình: PAYMENT_GATEWAY_MODE=production nhưng đang sử dụng thông tin xác thực thử nghiệm/mặc định.',
+        code: 'CONFIG_ERROR',
+      };
+    }
+  }
+
+  const rawPaymentUrl = (process.env.VNPAY_URL || '').trim();
+  const requirePaymentUrl = options?.requirePaymentUrl !== false;
+  if (requirePaymentUrl && !rawPaymentUrl) {
+    return {
+      valid: false,
+      mode,
+      reason: 'Thiếu cấu hình VNPAY_URL trong biến môi trường',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  let normalizedPaymentUrl = '';
+  if (rawPaymentUrl) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(rawPaymentUrl);
+    } catch {
+      return {
+        valid: false,
+        mode,
+        reason: 'Cấu hình VNPAY_URL không phải URL hợp lệ',
+        code: 'CONFIG_ERROR',
+      };
+    }
+    if (parsedUrl.protocol !== 'https:') {
+      return {
+        valid: false,
+        mode,
+        reason: 'Cấu hình VNPAY_URL bắt buộc sử dụng giao thức HTTPS',
+        code: 'CONFIG_ERROR',
+      };
+    }
+    if (isSandbox) {
+      if (!SANDBOX_VNPAY_HOSTS.has(parsedUrl.hostname.toLowerCase())) {
+        return {
+          valid: false,
+          mode,
+          reason: `Xung đột môi trường: PAYMENT_GATEWAY_MODE=sandbox chỉ được phép dùng Sandbox VNPAY_URL (nhận host "${parsedUrl.hostname}").`,
+          code: 'CONFIG_ERROR',
+        };
+      }
+    } else if (!isProductionVNPayHostname(parsedUrl.hostname)) {
+      return {
+        valid: false,
+        mode,
+        reason: `Xung đột môi trường: PAYMENT_GATEWAY_MODE=production không được phép dùng VNPAY_URL Sandbox/không hợp lệ ("${parsedUrl.hostname}").`,
+        code: 'CONFIG_ERROR',
+      };
+    }
+    normalizedPaymentUrl = parsedUrl.toString();
+  }
+
+  const rawReturnUrl = (options?.overrideReturnUrl || process.env.VNPAY_RETURN_URL || '').trim();
+  const requireReturnUrl = options?.requireReturnUrl !== false;
+  if (requireReturnUrl && !rawReturnUrl) {
+    return {
+      valid: false,
+      mode,
+      reason: 'Thiếu cấu hình VNPAY_RETURN_URL trong biến môi trường',
+      code: 'CONFIG_ERROR',
+    };
+  }
+
+  let normalizedReturnUrl = '';
+  if (rawReturnUrl) {
+    let parsedReturnUrl: URL;
+    try {
+      parsedReturnUrl = new URL(rawReturnUrl);
+    } catch {
+      return {
+        valid: false,
+        mode,
+        reason: 'Cấu hình VNPAY_RETURN_URL không phải URL hợp lệ',
+        code: 'CONFIG_ERROR',
+      };
+    }
+    if (!['http:', 'https:'].includes(parsedReturnUrl.protocol)) {
+      return {
+        valid: false,
+        mode,
+        reason: 'Cấu hình VNPAY_RETURN_URL phải sử dụng giao thức HTTP/HTTPS',
+        code: 'CONFIG_ERROR',
+      };
+    }
+    if (mode === 'production') {
+      const retHost = parsedReturnUrl.hostname.toLowerCase();
+      if (parsedReturnUrl.protocol !== 'https:' || retHost === 'localhost' || retHost === '127.0.0.1') {
+        return {
+          valid: false,
+          mode,
+          reason:
+            'Xung đột môi trường: PAYMENT_GATEWAY_MODE=production yêu cầu VNPAY_RETURN_URL HTTPS công khai (không dùng localhost/HTTP).',
+          code: 'CONFIG_ERROR',
+        };
+      }
+    }
+    normalizedReturnUrl = parsedReturnUrl.toString();
+  }
+
+  const rawApiUrl = (process.env.VNPAY_API_URL || '').trim();
+  const requireApiUrl = options?.requireApiUrl === true;
+  if (requireApiUrl && !rawApiUrl) {
+    return {
+      valid: false,
+      mode,
+      reason:
+        'Thiếu cấu hình VNPAY_API_URL; yêu cầu cấu hình endpoint QueryDR hoặc xác nhận từ IPN webhook có chữ ký hợp lệ',
+      code: 'UNSUPPORTED_API',
+    };
+  }
+
+  let normalizedApiUrl: string | undefined;
+  if (rawApiUrl) {
+    let parsedApiUrl: URL;
+    try {
+      parsedApiUrl = new URL(rawApiUrl);
+    } catch {
+      return {
+        valid: false,
+        mode,
+        reason: 'Cấu hình VNPAY_API_URL không phải URL hợp lệ',
+        code: 'CONFIG_ERROR',
+      };
+    }
+    if (parsedApiUrl.protocol !== 'https:') {
+      return {
+        valid: false,
+        mode,
+        reason: 'Cấu hình VNPAY_API_URL bắt buộc sử dụng giao thức HTTPS',
+        code: 'CONFIG_ERROR',
+      };
+    }
+    if (isSandbox) {
+      if (!SANDBOX_VNPAY_HOSTS.has(parsedApiUrl.hostname.toLowerCase())) {
+        return {
+          valid: false,
+          mode,
+          reason: `Xung đột môi trường: PAYMENT_GATEWAY_MODE=sandbox chỉ được phép dùng Sandbox VNPAY_API_URL (nhận host "${parsedApiUrl.hostname}").`,
+          code: 'CONFIG_ERROR',
+        };
+      }
+    } else if (!isProductionVNPayHostname(parsedApiUrl.hostname)) {
+      return {
+        valid: false,
+        mode,
+        reason: `Xung đột môi trường: PAYMENT_GATEWAY_MODE=production không được phép dùng VNPAY_API_URL Sandbox/không hợp lệ ("${parsedApiUrl.hostname}").`,
+        code: 'CONFIG_ERROR',
+      };
+    }
+    normalizedApiUrl = parsedApiUrl.toString();
+  }
+
+  return {
+    valid: true,
+    config: {
+      mode,
+      isSandbox,
+      url: normalizedPaymentUrl,
+      returnUrl: normalizedReturnUrl,
+      ...(normalizedApiUrl ? { apiUrl: normalizedApiUrl } : {}),
+      tmnCode,
+      hashSecret,
+      version: (process.env.VNPAY_VERSION || '2.1.0').trim(),
+      command: (process.env.VNPAY_COMMAND || 'pay').trim(),
+      currency: (process.env.VNPAY_CURRENCY || 'VND').trim(),
+      locale: (process.env.VNPAY_LOCALE || 'vn').trim(),
+    },
+  };
+}
+
+/**
+ * Trạng thái công khai (không chứa secret) để Frontend hiển thị đúng chế độ do Backend quyết định.
+ */
+export function getVNPayPublicGatewayStatus(): VNPayPublicGatewayStatus {
+  const check = validateVNPayEnvironment({
+    requirePaymentUrl: true,
+    requireReturnUrl: true,
+    requireApiUrl: Boolean((process.env.VNPAY_API_URL || '').trim()),
+  });
+
+  if (!check.valid) {
+    return {
+      provider: 'VNPAY',
+      configured: false,
+      mode: 'invalid',
+      isSandbox: false,
+      displayNotice: null,
+      reason: check.reason,
+    };
+  }
+
+  if (check.config.isSandbox) {
+    return {
+      provider: 'VNPAY',
+      configured: true,
+      mode: 'sandbox',
+      isSandbox: true,
+      displayNotice: VNPAY_SANDBOX_NOTICE,
+    };
+  }
+
+  return {
+    provider: 'VNPAY',
+    configured: true,
+    mode: 'production',
+    isSandbox: false,
+    displayNotice: null,
+  };
+}
+
 /**
  * Đọc và kiểm tra cấu hình VNPay từ Environment theo nguyên tắc Fail-Closed.
  */
 export function getValidatedVNPayConfig(overrideReturnUrl?: string): VNPayRuntimeConfig {
-  const url = (process.env.VNPAY_URL || '').trim();
-  const returnUrl = (overrideReturnUrl || process.env.VNPAY_RETURN_URL || '').trim();
-  const tmnCode = (process.env.VNPAY_TMN_CODE || '').trim();
-  const hashSecret = (process.env.VNPAY_HASH_SECRET || '').trim();
-  const version = (process.env.VNPAY_VERSION || '2.1.0').trim();
-  const command = (process.env.VNPAY_COMMAND || 'pay').trim();
-  const currency = (process.env.VNPAY_CURRENCY || 'VND').trim();
-  const locale = (process.env.VNPAY_LOCALE || 'vn').trim();
-
-  if (!tmnCode || !hashSecret) {
-    throw new BadRequestError('Thiếu cấu hình VNPay Merchant credentials (VNPAY_TMN_CODE / VNPAY_HASH_SECRET)');
+  const check = validateVNPayEnvironment({
+    requirePaymentUrl: true,
+    requireReturnUrl: true,
+    requireApiUrl: false,
+    overrideReturnUrl,
+  });
+  if (!check.valid) {
+    throw new BadRequestError(check.reason);
   }
-  if (!url) {
-    throw new BadRequestError('Thiếu cấu hình VNPAY_URL trong biến môi trường');
-  }
-  if (!returnUrl) {
-    throw new BadRequestError('Thiếu cấu hình VNPAY_RETURN_URL trong biến môi trường');
-  }
-
-  let parsedUrl: URL;
-  let parsedReturnUrl: URL;
-  try {
-    parsedUrl = new URL(url);
-    parsedReturnUrl = new URL(returnUrl);
-  } catch {
-    throw new BadRequestError('Cấu hình VNPAY_URL hoặc VNPAY_RETURN_URL không phải URL hợp lệ');
-  }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol) || !['http:', 'https:'].includes(parsedReturnUrl.protocol)) {
-    throw new BadRequestError('Cấu hình VNPAY_URL và VNPAY_RETURN_URL phải sử dụng giao thức HTTP/HTTPS');
-  }
-
-  return {
-    url: parsedUrl.toString(),
-    returnUrl: parsedReturnUrl.toString(),
-    tmnCode,
-    hashSecret,
-    version,
-    command,
-    currency,
-    locale,
-  };
+  return check.config;
 }
 
 /**
@@ -652,24 +984,27 @@ export class VNPayGatewayProvider implements PaymentGatewayProvider {
       };
     }
 
-    const tmnCode = this.getTmnCode().trim();
-    const hashSecret = this.getHashSecret().trim();
+    const envCheck = validateVNPayEnvironment({
+      requirePaymentUrl: false,
+      requireReturnUrl: false,
+      requireApiUrl: false,
+    });
 
-    // B-3: Fail-closed bắt buộc khi thiếu VNPAY_TMN_CODE hoặc VNPAY_HASH_SECRET (không log giá trị secret)
-    if (!tmnCode || !hashSecret) {
-      logger.error(
-        '❌ [SECURITY] Thiếu cấu hình VNPay Merchant credentials (VNPAY_TMN_CODE / VNPAY_HASH_SECRET)! Từ chối webhook VNPay (fail-closed).'
-      );
+    if (!envCheck.valid) {
+      logger.error(`❌ [SECURITY] Cấu hình VNPay không hợp lệ hoặc xung đột môi trường! Từ chối webhook VNPay (fail-closed): ${envCheck.reason}`);
       return {
         isValid: false,
         transactionCode: String(payload?.vnp_TransactionNo || ''),
         invoiceNumber: payload?.vnp_TxnRef ? String(payload.vnp_TxnRef) : undefined,
         amount: 0,
         status: 'FAILED',
-        reason: 'Thiếu cấu hình VNPay Merchant credentials (VNPAY_TMN_CODE / VNPAY_HASH_SECRET) để xác thực webhook',
-        rawResponse: { error: 'Missing VNPay merchant credentials' },
+        reason: envCheck.reason,
+        rawResponse: { error: 'Invalid or mismatched VNPay environment configuration' },
       };
     }
+
+    const tmnCode = envCheck.config.tmnCode;
+    const hashSecret = envCheck.config.hashSecret;
 
     // B-4: VNPay CHỈ đọc chữ ký từ vnp_SecureHash trong payload (tuyệt đối không fallback từ header x-signature Sandbox)
     const secureHash = payload?.vnp_SecureHash;
@@ -725,51 +1060,33 @@ export class VNPayGatewayProvider implements PaymentGatewayProvider {
     transactionCode: string,
     context?: PaymentQueryContext
   ): Promise<PaymentQueryResult> {
-    const tmnCode = this.getTmnCode().trim();
-    const hashSecret = this.getHashSecret().trim();
-
-    if (!tmnCode || !hashSecret) {
+    const envCheck = validateVNPayEnvironment({
+      requirePaymentUrl: false,
+      requireReturnUrl: false,
+      requireApiUrl: true,
+    });
+    if (!envCheck.valid) {
+      if (envCheck.code === 'UNSUPPORTED_API') {
+        return {
+          status: 'UNSUPPORTED',
+          verified: false,
+          transactionCode,
+          reason: envCheck.reason,
+          rawResponse: { provider: 'VNPAY', queriedAt: new Date().toISOString(), transactionCode },
+        };
+      }
       return {
         status: 'BLOCKED',
         verified: false,
         transactionCode,
-        reason: 'Thiếu cấu hình VNPay Merchant credentials (VNPAY_TMN_CODE / VNPAY_HASH_SECRET) để đối soát giao dịch',
+        reason: envCheck.reason,
         rawResponse: { provider: 'VNPAY', blocked: true, transactionCode },
       };
     }
 
-    const apiUrl = (process.env.VNPAY_API_URL || '').trim();
-    if (!apiUrl) {
-      return {
-        status: 'UNSUPPORTED',
-        verified: false,
-        transactionCode,
-        reason: 'Thiếu cấu hình VNPAY_API_URL; yêu cầu cấu hình endpoint QueryDR hoặc xác nhận từ IPN webhook có chữ ký hợp lệ',
-        rawResponse: { provider: 'VNPAY', queriedAt: new Date().toISOString(), transactionCode },
-      };
-    }
-
-    let parsedApiUrl: URL;
-    try {
-      parsedApiUrl = new URL(apiUrl);
-    } catch {
-      return {
-        status: 'BLOCKED',
-        verified: false,
-        transactionCode,
-        reason: 'Cấu hình VNPAY_API_URL không phải URL hợp lệ',
-        rawResponse: { provider: 'VNPAY', blocked: true },
-      };
-    }
-    if (!['http:', 'https:'].includes(parsedApiUrl.protocol)) {
-      return {
-        status: 'BLOCKED',
-        verified: false,
-        transactionCode,
-        reason: 'Cấu hình VNPAY_API_URL phải sử dụng giao thức HTTP/HTTPS',
-        rawResponse: { provider: 'VNPAY', blocked: true },
-      };
-    }
+    const tmnCode = envCheck.config.tmnCode;
+    const hashSecret = envCheck.config.hashSecret;
+    const parsedApiUrl = new URL(envCheck.config.apiUrl!);
 
     const nowDate = new Date();
     const createDate = formatVNPayDateGMT7(nowDate);
@@ -1003,50 +1320,33 @@ export class VNPayGatewayProvider implements PaymentGatewayProvider {
       (params.requestId || '').trim() ||
       `RFD${createDate}${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-    const tmnCode = this.getTmnCode().trim();
-    const hashSecret = this.getHashSecret().trim();
-    if (!tmnCode || !hashSecret) {
+    const envCheck = validateVNPayEnvironment({
+      requirePaymentUrl: false,
+      requireReturnUrl: false,
+      requireApiUrl: true,
+    });
+    if (!envCheck.valid) {
+      if (envCheck.code === 'UNSUPPORTED_API') {
+        return {
+          status: 'UNSUPPORTED',
+          verified: false,
+          requestId,
+          reason: envCheck.reason,
+          rawResponse: { provider: 'VNPAY', unsupported: true },
+        };
+      }
       return {
         status: 'BLOCKED',
         verified: false,
         requestId,
-        reason: 'Thiếu cấu hình VNPay Merchant credentials (VNPAY_TMN_CODE / VNPAY_HASH_SECRET) để hoàn tiền',
+        reason: envCheck.reason,
         rawResponse: { provider: 'VNPAY', blocked: true },
       };
     }
 
-    const apiUrl = (process.env.VNPAY_API_URL || '').trim();
-    if (!apiUrl) {
-      return {
-        status: 'UNSUPPORTED',
-        verified: false,
-        requestId,
-        reason: 'Thiếu cấu hình VNPAY_API_URL để gửi yêu cầu hoàn tiền VNPay',
-        rawResponse: { provider: 'VNPAY', unsupported: true },
-      };
-    }
-
-    let parsedApiUrl: URL;
-    try {
-      parsedApiUrl = new URL(apiUrl);
-    } catch {
-      return {
-        status: 'BLOCKED',
-        verified: false,
-        requestId,
-        reason: 'Cấu hình VNPAY_API_URL không phải URL hợp lệ',
-        rawResponse: { provider: 'VNPAY', blocked: true },
-      };
-    }
-    if (!['http:', 'https:'].includes(parsedApiUrl.protocol)) {
-      return {
-        status: 'BLOCKED',
-        verified: false,
-        requestId,
-        reason: 'Cấu hình VNPAY_API_URL phải sử dụng giao thức HTTP/HTTPS',
-        rawResponse: { provider: 'VNPAY', blocked: true },
-      };
-    }
+    const tmnCode = envCheck.config.tmnCode;
+    const hashSecret = envCheck.config.hashSecret;
+    const parsedApiUrl = new URL(envCheck.config.apiUrl!);
 
     const parsedAmount = parseStrictExactVndAmount(params.amountVND);
     if (!parsedAmount.valid) {

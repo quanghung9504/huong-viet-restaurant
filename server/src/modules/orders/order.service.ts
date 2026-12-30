@@ -345,6 +345,9 @@ export class OrderService {
             if (!sessionToken || session.sessionToken !== sessionToken) {
               throw new UnauthorizedError('Session token không hợp lệ hoặc không khớp phiên phục vụ');
             }
+            if (session.status === 'CLOSED') {
+              throw new ForbiddenError('Phiên phục vụ đã kết thúc, mã QR không còn hiệu lực.');
+            }
           } else if (user.role === 'CUSTOMER') {
             const isOwner =
               session.openedById === user.userId ||
@@ -471,9 +474,16 @@ export class OrderService {
         );
       }
 
-      // 2. Kiểm tra trạng thái phiên phục vụ
+      // 2. Kiểm tra trạng thái phiên phục vụ & phân quyền
       if (currentItem.order?.session?.status === 'CLOSED') {
         throw new BadRequestError('Không thể thay đổi trạng thái món ăn trong phiên phục vụ đã đóng');
+      }
+      if (
+        currentItem.status === 'SERVED' &&
+        status === 'CANCELLED' &&
+        (!authUser || !['MANAGER', 'SUPER_ADMIN'].includes(authUser.role))
+      ) {
+        throw new ForbiddenError('Không thể hủy món ăn đã được phục vụ tại bàn (cần quyền Quản lý)');
       }
 
       // 3. Kiểm tra phân quyền chuyển trạng thái theo vai trò (Role-based state transition)
@@ -506,6 +516,9 @@ export class OrderService {
           throw new BadRequestError(
             `Chuyển đổi trạng thái không hợp lệ: Không thể chuyển món từ "${currentItem.status}" sang "${status}"`
           );
+        }
+        if (currentItem.order?.status === 'CANCELLED') {
+          throw new BadRequestError('Đơn hàng này đã bị hủy, không thể cập nhật trạng thái món');
         }
       }
 
@@ -918,6 +931,7 @@ export class OrderService {
       const where: any = {
         status: { in: ['PENDING', 'COOKING', 'READY'] },
         order: {
+          status: { not: 'CANCELLED' },
           session: {
             status: { in: ['OPEN', 'PAYMENT_PENDING'] },
           },

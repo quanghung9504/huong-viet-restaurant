@@ -2,6 +2,14 @@ import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
 import { logger } from '../../lib/logger.js';
 import { BadRequestError } from '../../lib/errors.js';
+import { isSandboxGatewayResponse } from '../invoices/paymentGateway.js';
+
+function isSandboxInvoiceRecord(inv: { payments?: Array<{ status?: string; gatewayResponse?: unknown }> }): boolean {
+  if (!inv.payments || inv.payments.length === 0) return false;
+  const completedPayments = inv.payments.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED');
+  const candidatePayments = completedPayments.length > 0 ? completedPayments : inv.payments;
+  return candidatePayments.some((p) => isSandboxGatewayResponse(p.gatewayResponse));
+}
 
 function toIctDateKey(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -56,6 +64,9 @@ export class ReportsService {
     let refundedCount = 0;
     let refundedAmount = 0;
     let cancellationRate = 0;
+    let noShowCount = 0;
+    let noShowRate = 0;
+    let showUpRate = 0;
     let revenueHistory: Array<{ date: string; revenue: number; orders: number; guests: number }> = [];
     let topItems: Array<{ name: string; sold: number; revenue: number }> = [];
 
@@ -67,9 +78,12 @@ export class ReportsService {
           }
         : undefined;
 
+    let sandboxExcludedCount = 0;
+    let sandboxExcludedAmount = 0;
+
     try {
-      // 1. Chỉ tính các hóa đơn đã thanh toán hợp lệ (PAID)
-      const [invoices, refundedInvoices] = await Promise.all([
+      // 1. Chỉ tính các hóa đơn đã thanh toán hợp lệ (PAID) và KHÔNG phải giao dịch thử nghiệm Sandbox
+      const [allPaidInvoices, allRefundedInvoices] = await Promise.all([
         prisma.invoice.findMany({
           where: {
             status: 'PAID',
@@ -82,6 +96,9 @@ export class ReportsService {
             paidAt: true,
             createdAt: true,
             session: { select: { guestCount: true } },
+            payments: {
+              select: { status: true, paymentMethod: true, gatewayResponse: true },
+            },
           },
         }),
         prisma.invoice.findMany({
@@ -90,9 +107,28 @@ export class ReportsService {
             ...(branchId && { session: { branchId } }),
             ...(dateFilter && { updatedAt: dateFilter }),
           },
-          select: { id: true, finalAmount: true },
+          select: {
+            id: true,
+            finalAmount: true,
+            payments: {
+              select: { status: true, paymentMethod: true, gatewayResponse: true },
+            },
+          },
         }),
       ]);
+
+      const invoices = allPaidInvoices.filter((inv) => {
+        if (isSandboxInvoiceRecord(inv)) {
+          sandboxExcludedCount += 1;
+          sandboxExcludedAmount += Number(inv.finalAmount) || 0;
+          return false;
+        }
+        return true;
+      });
+      const refundedInvoices = allRefundedInvoices.filter((inv) => !isSandboxInvoiceRecord(inv));
+      const sandboxPaidInvoiceIds = new Set(
+        allPaidInvoices.filter((inv) => isSandboxInvoiceRecord(inv)).map((inv) => inv.id)
+      );
 
       paidInvoicesCount = invoices.length;
       totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.finalAmount), 0);
@@ -117,15 +153,38 @@ export class ReportsService {
       });
       reservationCount = totalReservations;
 
-      const cancelledReservations = await prisma.reservation.count({
-        where: {
-          status: 'CANCELLED',
-          ...(branchId && { branchId }),
-          ...(dateFilter && { reservationTime: dateFilter }),
-        },
-      });
+      const [cancelledReservations, noShowReservations, checkedOrCompleted] = await Promise.all([
+        prisma.reservation.count({
+          where: {
+            status: 'CANCELLED',
+            ...(branchId && { branchId }),
+            ...(dateFilter && { reservationTime: dateFilter }),
+          },
+        }),
+        prisma.reservation.count({
+          where: {
+            status: 'NO_SHOW',
+            ...(branchId && { branchId }),
+            ...(dateFilter && { reservationTime: dateFilter }),
+          },
+        }),
+        prisma.reservation.count({
+          where: {
+            status: { in: ['CHECKED_IN', 'COMPLETED'] },
+            ...(branchId && { branchId }),
+            ...(dateFilter && { reservationTime: dateFilter }),
+          },
+        }),
+      ]);
       cancellationRate = totalReservations > 0
         ? Math.round((cancelledReservations / totalReservations) * 1000) / 10
+        : 0;
+      noShowCount = noShowReservations;
+      noShowRate = totalReservations > 0
+        ? Math.round((noShowReservations / totalReservations) * 1000) / 10
+        : 0;
+      showUpRate = totalReservations > 0
+        ? Math.round((checkedOrCompleted / totalReservations) * 1000) / 10
         : 0;
 
       // 4. Số bàn hoạt động và tỷ lệ lấp đầy
@@ -169,7 +228,7 @@ export class ReportsService {
       });
       revenueHistory = Array.from(dayBuckets.values());
 
-      // 6. Danh sách 5 món bán chạy nhất từ các đơn đã phục vụ / đang chế biến của hóa đơn PAID
+      // 6. Danh sách 5 món bán chạy nhất từ các đơn đã phục vụ / đang chế biến của hóa đơn PAID (loại trừ giao dịch Sandbox)
       const paidOrderItems = await prisma.orderItem.findMany({
         where: {
           status: { in: ['SERVED', 'COOKING', 'READY'] },
@@ -187,11 +246,24 @@ export class ReportsService {
           itemName: true,
           itemPrice: true,
           quantity: true,
+          order: {
+            select: {
+              session: {
+                select: {
+                  invoice: { select: { id: true } },
+                },
+              },
+            },
+          },
         },
       });
 
       const itemMap = new Map<string, { name: string; sold: number; revenue: number }>();
       for (const itm of paidOrderItems) {
+        const invId = itm.order?.session?.invoice?.id;
+        if (invId && sandboxPaidInvoiceIds.has(invId)) {
+          continue;
+        }
         const existing = itemMap.get(itm.itemName) || { name: itm.itemName, sold: 0, revenue: 0 };
         existing.sold += itm.quantity;
         existing.revenue += Number(itm.itemPrice) * itm.quantity;
@@ -271,8 +343,13 @@ export class ReportsService {
         reservationCount,
         tableOccupancyRate,
         cancellationRate,
+        noShowCount,
+        noShowRate,
+        showUpRate,
         refundedCount,
         refundedAmount,
+        sandboxExcludedCount,
+        sandboxExcludedAmount,
       },
       revenueHistory,
       topItems,
@@ -314,14 +391,14 @@ export class ReportsService {
 
     try {
       const [
-        paidInvoices,
+        rawPaidInvoices,
         tables,
         openOrderItems,
         pendingInvoicesCount,
         paymentPendingSessionsCount,
         branchInventories,
         movements,
-        payments,
+        rawPayments,
       ] = await Promise.all([
         prisma.invoice.findMany({
           where: {
@@ -334,6 +411,9 @@ export class ReportsService {
             paymentMethod: true,
             finalAmount: true,
             session: { select: { guestCount: true } },
+            payments: {
+              select: { status: true, paymentMethod: true, gatewayResponse: true },
+            },
           },
         }),
         prisma.restaurantTable.findMany({
@@ -387,9 +467,12 @@ export class ReportsService {
               ...(dateFilter ? { paidAt: dateFilter } : {}),
             },
           },
-          select: { paymentMethod: true, amount: true },
+          select: { paymentMethod: true, amount: true, gatewayResponse: true },
         }),
       ]);
+
+      const paidInvoices = rawPaidInvoices.filter((inv) => !isSandboxInvoiceRecord(inv));
+      const payments = rawPayments.filter((p) => !isSandboxGatewayResponse(p.gatewayResponse));
 
       const guestsServed = paidInvoices.reduce(
         (sum, inv) => sum + Number(inv.session?.guestCount || 0),

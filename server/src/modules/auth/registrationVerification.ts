@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import dns from 'dns/promises';
+import nodemailer from 'nodemailer';
 import { BadRequestError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { signScopedToken, verifyScopedToken } from '../../lib/jwt.js';
@@ -138,11 +139,57 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
     return 'SANDBOX';
   }
 
+  const subject = '[Hương Việt] Mã xác thực đăng ký tài khoản';
+  const html = `<div style="font-family:Inter,Arial,sans-serif;padding:16px">
+    <h2 style="color:#263B35;margin:0 0 8px">Xác thực đăng ký tài khoản Hương Việt</h2>
+    <p>Mã OTP của bạn là: <strong style="font-size:22px;color:#8F2635;letter-spacing:3px">${otp}</strong></p>
+    <p style="color:#666;font-size:13px">Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho người khác.</p>
+  </div>`;
+
+  // Ưu tiên 1: Gmail SMTP / Custom SMTP (gửi miễn phí tới mọi địa chỉ email đăng ký)
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '').trim();
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, '').trim();
+
+  if ((gmailUser && gmailPass) || (smtpHost && smtpUser && smtpPass)) {
+    const transporter = smtpHost
+      ? nodemailer.createTransport({
+          host: smtpHost,
+          port: Number(process.env.SMTP_PORT || 587),
+          secure: Number(process.env.SMTP_PORT) === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+        })
+      : nodemailer.createTransport({
+          service: 'gmail',
+          auth: { user: gmailUser, pass: gmailPass },
+        });
+
+    const senderAddress = gmailUser || smtpUser;
+    const envFrom = process.env.EMAIL_FROM?.trim();
+    const useEnvFrom = envFrom && !(!smtpHost && envFrom.includes('resend.dev'));
+    const fromHeader = useEnvFrom ? envFrom : `Hương Việt – Ẩm thực Tinh hoa <${senderAddress}>`;
+    try {
+      await transporter.sendMail({
+        from: fromHeader,
+        to: email,
+        subject,
+        html,
+      });
+      return 'REAL_EMAIL';
+    } catch (err: any) {
+      logger.error(`[REG_OTP] Lỗi gửi email SMTP: ${err?.message || err}`);
+      throw new BadRequestError('Không thể gửi email xác thực lúc này. Vui lòng kiểm tra cấu hình Gmail SMTP.');
+    }
+  }
+
+  // Ưu tiên 2: Resend API
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
-  const fromEmail = process.env.EMAIL_FROM?.trim() || 'Hương Việt <no-reply@huongviet.vn>';
+  const fromEmail = process.env.EMAIL_FROM?.trim() || 'Hương Việt <onboarding@resend.dev>';
   if (!resendApiKey) {
     throw new BadRequestError(
-      'ENABLE_REAL_EMAIL=true nhưng chưa cấu hình RESEND_API_KEY để gửi email xác thực thật.'
+      'ENABLE_REAL_EMAIL=true nhưng chưa cấu hình Gmail SMTP (GMAIL_USER, GMAIL_APP_PASSWORD) hoặc RESEND_API_KEY.'
     );
   }
 
@@ -155,12 +202,8 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
     body: JSON.stringify({
       from: fromEmail,
       to: [email],
-      subject: '[Hương Việt] Mã xác thực đăng ký tài khoản',
-      html: `<div style="font-family:Inter,Arial,sans-serif;padding:16px">
-        <h2 style="color:#263B35;margin:0 0 8px">Xác thực đăng ký tài khoản Hương Việt</h2>
-        <p>Mã OTP của bạn là: <strong style="font-size:22px;color:#8F2635;letter-spacing:3px">${otp}</strong></p>
-        <p style="color:#666;font-size:13px">Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho người khác.</p>
-      </div>`,
+      subject,
+      html,
     }),
   });
 
@@ -261,7 +304,7 @@ export async function issueRegistrationOtp(channel: VerificationChannel, rawTarg
     expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
     resendCooldownSeconds: Math.floor(RESEND_COOLDOWN_MS / 1000),
     deliveryMode,
-    ...(deliveryMode === 'SANDBOX' ? { sandboxOtp: otp } : {}),
+    ...(deliveryMode === 'SANDBOX' && process.env.NODE_ENV !== 'production' ? { sandboxOtp: otp } : {}),
   };
 }
 

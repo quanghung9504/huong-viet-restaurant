@@ -12,10 +12,17 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   UtensilsCrossed,
+  Clock,
+  Phone,
+  Home as HomeIcon,
+  BookOpen,
+  CalendarCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { GlobalSearchModal } from './common/GlobalSearchModal';
 import { NotificationBellDrawer } from './common/NotificationBellDrawer';
+import { Footer } from './Footer';
+import { useRestaurantPublicData } from '../hooks/useRestaurantPublicData';
 import {
   getNavigationForUser,
   getDefaultLandingPage,
@@ -35,9 +42,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { openHoursLabel, restaurantInfo } = useRestaurantPublicData();
 
-  // Global Ctrl+K / Cmd+K listener
+  const isStaffWorkspace = Boolean(isAuthenticated && user && user.role !== 'CUSTOMER');
+
+  // Global Ctrl+K / Cmd+K listener (chỉ kích hoạt trong phân hệ nhân viên/quản trị)
   useEffect(() => {
+    if (!isStaffWorkspace) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -46,7 +57,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isStaffWorkspace]);
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -129,6 +140,210 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     return user.role === 'SUPER_ADMIN' ? 'Hội sở chính (Toàn quyền)' : 'Chi nhánh chính';
   };
 
+  // =========================================================================
+  // CHẾ ĐỘ 1: GIAO DIỆN KHÁCH HÀNG & CÔNG KHAI (TÁCH BIỆT HOÀN TOÀN QUẢN TRỊ)
+  // =========================================================================
+  if (!isStaffWorkspace) {
+    const customerNavItems = [
+      { to: '/', label: 'Trang chủ', icon: HomeIcon, exact: true },
+      { to: '/menu', label: 'Thực đơn', icon: BookOpen },
+      { to: '/reservation', label: 'Đặt bàn', icon: CalendarCheck },
+      { to: '/lookup', label: 'Tra cứu đặt bàn', icon: Search },
+      ...(isAuthenticated && user?.role === 'CUSTOMER'
+        ? [{ to: '/customer', label: 'Thành viên', icon: User }]
+        : []),
+    ];
+    const isHome = location.pathname === '/';
+
+    return (
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col text-[#292929] font-sans text-sm">
+        {/* PUBLIC RESTAURANT HEADER (Không sidebar nội bộ, không chuông admin, không nhãn Enterprise) */}
+        <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#E5E7EB]">
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            {/* Brand */}
+            <Link to="/" className="flex items-center gap-2.5 shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-[#263B35] text-white flex items-center justify-center shadow-xs">
+                <UtensilsCrossed className="w-4 h-4" />
+              </div>
+              <div>
+                <span className="font-bold text-[15px] text-[#263B35] block leading-tight">
+                  Hương Việt
+                </span>
+                <span className="text-[11px] text-[#8F2635] font-medium block leading-tight">
+                  Ẩm thực Tinh hoa
+                </span>
+              </div>
+            </Link>
+
+            {/* Desktop Customer Navigation */}
+            <nav aria-label="Điều hướng khách hàng" className="hidden lg:flex items-center gap-1">
+              {customerNavItems.map((item) => {
+                const active = isActive(item.to, item.exact);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`px-3.5 py-2 rounded-md text-[13.5px] font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#263B35] text-white font-semibold'
+                        : 'text-[#292929] hover:text-[#8F2635] hover:bg-[#F7F7F7]'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Right Actions & Live Hours */}
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="hidden xl:flex items-center gap-3 px-3 py-1.5 rounded-md bg-[#F7F7F7] border border-[#E5E7EB] text-xs text-[#4B5563]">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-[#263B35]" />
+                  <span>{openHoursLabel}</span>
+                </span>
+                <span className="text-[#D1D5DB]">|</span>
+                <span className="inline-flex items-center gap-1 font-medium text-[#263B35]">
+                  <Phone className="w-3.5 h-3.5 text-[#8F2635]" />
+                  <span>{restaurantInfo?.phone || '1900 6868'}</span>
+                </span>
+              </div>
+
+              {isAuthenticated && user?.role === 'CUSTOMER' ? (
+                <div className="flex items-center gap-2">
+                  <Link
+                    to="/customer"
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E5E7EB] transition-colors"
+                  >
+                    <div className="w-7 h-7 rounded-full bg-[#263B35] text-white flex items-center justify-center font-semibold text-xs">
+                      {user.fullName ? user.fullName[0].toUpperCase() : 'K'}
+                    </div>
+                    <div className="hidden sm:block text-left">
+                      <span className="text-xs font-semibold text-[#292929] block leading-tight">
+                        {user.fullName || user.email}
+                      </span>
+                      <span className="text-[11px] text-[#8F2635] font-medium block leading-tight">
+                        Thành viên
+                      </span>
+                    </div>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="p-2 rounded-md text-[#6B7280] hover:text-[#8F2635] hover:bg-[#F7F7F7] transition-colors"
+                    title="Đăng xuất"
+                    aria-label="Đăng xuất"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Link
+                    to="/register"
+                    className="hidden sm:inline-flex items-center h-9 px-3 rounded-md text-xs font-semibold text-[#263B35] border border-[#D1D5DB] hover:bg-[#F7F7F7] transition-colors"
+                  >
+                    Đăng ký
+                  </Link>
+                  <Link
+                    to="/login"
+                    className="btn-rms-primary h-9 inline-flex items-center gap-1.5 px-3.5 rounded-md text-xs sm:text-sm font-semibold whitespace-nowrap"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Đăng nhập</span>
+                  </Link>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen((v) => !v)}
+                className="lg:hidden p-2 rounded-md text-[#292929] hover:bg-[#F7F7F7] border border-[#E5E7EB]"
+                aria-label="Mở menu điều hướng"
+              >
+                {mobileSidebarOpen ? <X className="w-5 h-5" /> : <MenuIcon className="w-5 h-5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Mobile Dropdown Nav Drawer (Customer only) */}
+          {mobileSidebarOpen && (
+            <div className="lg:hidden bg-white border-t border-[#E5E7EB] px-4 py-3 space-y-1 shadow-md">
+              {customerNavItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.to, item.exact);
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setMobileSidebarOpen(false)}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium ${
+                      active ? 'bg-[#263B35] text-white' : 'text-[#292929] hover:bg-[#F7F7F7]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+              {!isAuthenticated && (
+                <Link
+                  to="/register"
+                  onClick={() => setMobileSidebarOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium text-[#8F2635] hover:bg-[#F7F7F7]"
+                >
+                  <User className="w-4 h-4" />
+                  <span>Đăng ký thành viên</span>
+                </Link>
+              )}
+            </div>
+          )}
+        </header>
+
+        {/* Main Public Content */}
+        <main
+          className={`flex-1 w-full [overflow-x:clip] ${
+            isHome ? 'pb-16 lg:pb-0' : 'pb-16 lg:pb-0'
+          }`}
+        >
+          <div key={location.pathname} className="animate-page-enter">
+            {children}
+          </div>
+        </main>
+
+        {/* Unified Dynamic Restaurant Footer */}
+        <Footer />
+
+        {/* Mobile Bottom Customer Bar */}
+        <nav
+          aria-label="Điều hướng nhanh trên điện thoại"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E5E7EB] flex items-center justify-around px-1"
+        >
+          {customerNavItems.slice(0, 4).map((item) => {
+            const Icon = item.icon;
+            const active = isActive(item.to, item.exact);
+            const mobileLabel = item.label.replace('Tra cứu đặt bàn', 'Tra cứu');
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`flex flex-col items-center justify-center flex-1 h-full px-1 text-[10px] font-medium ${
+                  active ? 'text-[#8F2635] font-semibold' : 'text-[#6B7280] hover:text-[#292929]'
+                }`}
+              >
+                <Icon className={`w-4 h-4 mb-0.5 ${active ? 'text-[#8F2635]' : 'text-[#6B7280]'}`} />
+                <span className="truncate max-w-full">{mobileLabel}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // CHẾ ĐỘ 2: GIAO DIỆN QUẢN TRỊ & VẬN HÀNH NỘI BỘ (7 VAI TRÒ NHÂN VIÊN)
+  // =========================================================================
   // Sidebar xanh lá đậm (#263B35) kết hợp thu gọn an toàn & hiệu ứng chuyển động mượt
   const renderSidebarContent = (collapsed: boolean) => (
     <div className="flex flex-col h-full justify-between bg-[#263B35] text-white select-none">

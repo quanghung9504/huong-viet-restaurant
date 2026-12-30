@@ -9,6 +9,9 @@ import { recordAuditLog } from '../../lib/audit.js';
 import { logger } from '../../lib/logger.js';
 import {
   getPaymentGateway,
+  getVNPayPublicGatewayStatus,
+  validateVNPayEnvironment,
+  VNPAY_SANDBOX_NOTICE,
   parseStrictExactVndAmount,
   normalizeExactDecimalString,
   formatVNPayDateGMT7,
@@ -19,6 +22,52 @@ import { awardLoyaltyPointsInTx, clawbackLoyaltyPointsOnRefundInTx } from './loy
 const reconcileLastCallByTxn = new Map<string, number>();
 
 export class InvoiceService {
+  getVNPayGatewayStatus() {
+    return getVNPayPublicGatewayStatus();
+  }
+
+  private getGatewayModeMetadata(gatewayName: string): { gatewayMode: 'sandbox' | 'production'; isSandbox: boolean } {
+    const normalized = (gatewayName || '').trim().toUpperCase();
+    if (normalized === 'MOCK' || normalized === 'MOCK_SANDBOX' || normalized === 'SANDBOX') {
+      return { gatewayMode: 'sandbox', isSandbox: true };
+    }
+    if (normalized === 'VNPAY') {
+      const check = validateVNPayEnvironment({
+        requirePaymentUrl: false,
+        requireReturnUrl: false,
+        requireApiUrl: false,
+      });
+      if (!check.valid) {
+        throw new BadRequestError(check.reason);
+      }
+      return { gatewayMode: check.config.mode, isSandbox: check.config.isSandbox };
+    }
+    return { gatewayMode: 'production', isSandbox: false };
+  }
+
+  private mergeGatewayResponse(
+    existingGw: unknown,
+    incomingRaw: unknown,
+    modeMeta: { gatewayMode: 'sandbox' | 'production'; isSandbox: boolean }
+  ): Record<string, any> {
+    const base =
+      existingGw && typeof existingGw === 'object' && !Array.isArray(existingGw)
+        ? { ...(existingGw as Record<string, any>) }
+        : {};
+    const incoming =
+      incomingRaw && typeof incomingRaw === 'object' && !Array.isArray(incomingRaw)
+        ? (incomingRaw as Record<string, any>)
+        : incomingRaw !== undefined && incomingRaw !== null
+          ? { raw: incomingRaw }
+          : {};
+    return {
+      ...base,
+      ...incoming,
+      gatewayMode: modeMeta.gatewayMode,
+      isSandbox: modeMeta.isSandbox,
+    };
+  }
+
   private async getBranchRates(
     client: Pick<typeof prisma, 'branch'>,
     branchId?: string | null
@@ -74,6 +123,9 @@ export class InvoiceService {
           if (!user) {
             if (!sessionToken || session.sessionToken !== sessionToken) {
               throw new UnauthorizedError('Session token không hợp lệ hoặc không khớp phiên phục vụ');
+            }
+            if (session.status === 'CLOSED') {
+              throw new ForbiddenError('Phiên phục vụ đã kết thúc, mã QR không còn hiệu lực xem tạm tính.');
             }
           } else if (user.role === 'CUSTOMER') {
             const isOwner =
@@ -531,6 +583,9 @@ export class InvoiceService {
           throw new BadRequestError('Phiên phục vụ tại bàn này đã có hóa đơn đã thanh toán');
         }
 
+        const directModeMeta =
+          data.paymentMethod === 'VNPAY' ? this.getGatewayModeMetadata('VNPAY') : null;
+
         let inv;
         if (existingSessionInvoice) {
           // Hủy các giao dịch cổng thanh toán PENDING cũ (ví dụ khách bỏ ngang VNPay chuyển sang Tiền mặt/VietQR)
@@ -564,6 +619,7 @@ export class InvoiceService {
                   paymentMethod: data.paymentMethod,
                   status: 'SUCCESS',
                   idempotencyKey: data.idempotencyKey || null,
+                  ...(directModeMeta ? { gatewayResponse: directModeMeta } : {}),
                 },
               },
             },
@@ -599,6 +655,7 @@ export class InvoiceService {
                   paymentMethod: data.paymentMethod,
                   status: 'SUCCESS',
                   idempotencyKey: data.idempotencyKey || null,
+                  ...(directModeMeta ? { gatewayResponse: directModeMeta } : {}),
                 },
               },
             },
@@ -1021,8 +1078,9 @@ export class InvoiceService {
           idempotencyKey: string | null;
           paymentMethod: string;
           status: string;
+          gatewayResponse: any;
         }> = await tx.$queryRaw`
-          SELECT id, "invoiceId", "transactionCode", "idempotencyKey", "paymentMethod", status
+          SELECT id, "invoiceId", "transactionCode", "idempotencyKey", "paymentMethod", status, "gatewayResponse"
           FROM "Payment"
           WHERE "invoiceId" = ${lockedInv.id}
           FOR UPDATE
@@ -1216,6 +1274,7 @@ export class InvoiceService {
             data: { status: 'PAID', paidAt: new Date() },
           });
 
+          const modeMeta = this.getGatewayModeMetadata(gateway.name);
           let savedPaymentId: string;
           if (matchingPayment) {
             await tx.payment.update({
@@ -1223,7 +1282,11 @@ export class InvoiceService {
               data: {
                 status: 'SUCCESS',
                 ...(unboundVNPayPending ? { transactionCode: txnCode } : {}),
-                gatewayResponse: verification.rawResponse || null,
+                gatewayResponse: this.mergeGatewayResponse(
+                  matchingPayment.gatewayResponse,
+                  verification.rawResponse,
+                  modeMeta
+                ),
               },
             });
             savedPaymentId = matchingPayment.id;
@@ -1235,7 +1298,7 @@ export class InvoiceService {
                 amount: receivedVND,
                 paymentMethod: normalizedGateway === 'VNPAY' ? 'VNPAY' : 'BANK_TRANSFER',
                 status: 'SUCCESS',
-                gatewayResponse: verification.rawResponse || null,
+                gatewayResponse: this.mergeGatewayResponse(null, verification.rawResponse, modeMeta),
               },
             });
             savedPaymentId = createdPayment.id;
@@ -1308,12 +1371,17 @@ export class InvoiceService {
           };
         } else {
           if (matchingPayment && matchingPayment.status === 'PENDING') {
+            const modeMeta = this.getGatewayModeMetadata(gateway.name);
             await tx.payment.update({
               where: { id: matchingPayment.id },
               data: {
                 status: 'FAILED',
                 ...(unboundVNPayPending ? { transactionCode: txnCode } : {}),
-                gatewayResponse: verification.rawResponse || null,
+                gatewayResponse: this.mergeGatewayResponse(
+                  matchingPayment.gatewayResponse,
+                  verification.rawResponse,
+                  modeMeta
+                ),
               },
             });
           }
@@ -1797,6 +1865,7 @@ export class InvoiceService {
         ) {
           return lockedPayments[0]?.status || payment.status;
         }
+        const modeMeta = this.getGatewayModeMetadata(gateway.name);
         await tx.payment.update({
           where: { id: payment.id },
           data: {
@@ -1804,7 +1873,11 @@ export class InvoiceService {
             ...(isUnboundVNPayInit && queryResult.transactionCode
               ? { transactionCode: queryResult.transactionCode }
               : {}),
-            gatewayResponse: queryResult.rawResponse || null,
+            gatewayResponse: this.mergeGatewayResponse(
+              payment.gatewayResponse,
+              queryResult.rawResponse,
+              modeMeta
+            ),
           },
         });
 
@@ -1939,6 +2012,7 @@ export class InvoiceService {
         },
       });
 
+      const modeMeta = this.getGatewayModeMetadata(gateway.name);
       await tx.payment.update({
         where: { id: payment.id },
         data: {
@@ -1946,7 +2020,11 @@ export class InvoiceService {
           ...(isUnboundVNPayInit && queryResult.transactionCode
             ? { transactionCode: queryResult.transactionCode }
             : {}),
-          gatewayResponse: queryResult.rawResponse || null,
+          gatewayResponse: this.mergeGatewayResponse(
+            payment.gatewayResponse,
+            queryResult.rawResponse,
+            modeMeta
+          ),
         },
       });
       const updatedInvoice = await tx.invoice.update({
@@ -2335,6 +2413,7 @@ export class InvoiceService {
       }
 
       // 6. Gọi VNPayGatewayProvider.createPayment() — fail-closed nếu thiếu env hoặc provider lỗi
+      const modeMeta = this.getGatewayModeMetadata('VNPAY');
       const created = await gateway.createPayment({
         invoiceNumber: lockedInv.invoiceNumber,
         amount: parsedAmount.amountVND,
@@ -2357,6 +2436,8 @@ export class InvoiceService {
             vnp_CreateDate: created.createDate,
             vnp_ExpireDate: created.expireDate,
             initiatedBy: user.userId,
+            gatewayMode: modeMeta.gatewayMode,
+            isSandbox: modeMeta.isSandbox,
           },
         },
       });
@@ -2371,6 +2452,9 @@ export class InvoiceService {
         paymentUrl: created.paymentUrl,
         createDate: created.createDate,
         expireDate: created.expireDate,
+        gatewayMode: modeMeta.gatewayMode,
+        isSandbox: modeMeta.isSandbox,
+        gatewayNotice: modeMeta.isSandbox ? VNPAY_SANDBOX_NOTICE : null,
       };
     });
   }
@@ -2528,6 +2612,10 @@ export class InvoiceService {
       verification.transactionCode || invoice.payments[0]?.transactionCode || null;
     const latestPayment =
       invoice.payments.find((p) => p.transactionCode === txnCode) || invoice.payments[0];
+    const modeMeta = this.getGatewayModeMetadata('VNPAY');
+    const isTxSandbox =
+      modeMeta.isSandbox ||
+      Boolean(latestPayment?.gatewayResponse && (latestPayment.gatewayResponse as any)?.isSandbox === true);
 
     // Trạng thái CHỈ đọc từ DB (nếu IPN chưa về thì hiển thị PENDING — Đang chờ xác nhận)
     if (invoice.status === 'PAID') {
@@ -2538,6 +2626,9 @@ export class InvoiceService {
         invoiceNumber: invoice.invoiceNumber,
         transactionCode: txnCode,
         amount: Number(invoice.finalAmount),
+        gatewayMode: modeMeta.gatewayMode,
+        isSandbox: isTxSandbox,
+        gatewayNotice: isTxSandbox ? VNPAY_SANDBOX_NOTICE : null,
       };
     }
 
@@ -2554,6 +2645,9 @@ export class InvoiceService {
         invoiceNumber: invoice.invoiceNumber,
         transactionCode: txnCode,
         amount: Number(invoice.finalAmount),
+        gatewayMode: modeMeta.gatewayMode,
+        isSandbox: isTxSandbox,
+        gatewayNotice: isTxSandbox ? VNPAY_SANDBOX_NOTICE : null,
       };
     }
 
@@ -2564,6 +2658,9 @@ export class InvoiceService {
       invoiceNumber: invoice.invoiceNumber,
       transactionCode: txnCode,
       amount: Number(invoice.finalAmount),
+      gatewayMode: modeMeta.gatewayMode,
+      isSandbox: isTxSandbox,
+      gatewayNotice: isTxSandbox ? VNPAY_SANDBOX_NOTICE : null,
     };
   }
   /**

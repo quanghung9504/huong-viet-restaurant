@@ -36,7 +36,10 @@ export class SessionService {
           where: {
             sessionToken,
             status: { in: ['OPEN', 'PAYMENT_PENDING'] },
-            table: { code: { equals: tableCode, mode: 'insensitive' } },
+            table: {
+              code: { equals: tableCode, mode: 'insensitive' },
+              ...(branchId ? { branchId } : {}),
+            },
           },
           include: {
             table: { include: { area: true, branch: { select: { id: true, name: true, code: true } } } },
@@ -53,6 +56,9 @@ export class SessionService {
             throw new BadRequestError(`Bàn ${tableCode} hiện đang trong quá trình bảo trì, không thể phục vụ`);
           }
           return sessionByToken;
+        }
+        if (!user) {
+          throw new ForbiddenError('Mã QR của bàn không hợp lệ hoặc phiên phục vụ đã kết thúc.');
         }
       }
 

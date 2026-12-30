@@ -163,6 +163,16 @@ export function setPageMeta(title: string, description?: string): void {
     document.title = fullTitle;
   }
 
+  let canonical = document.querySelector('link[rel="canonical"]');
+  if (!canonical && typeof window !== 'undefined') {
+    canonical = document.createElement('link');
+    canonical.setAttribute('rel', 'canonical');
+    document.head.appendChild(canonical);
+  }
+  if (canonical && typeof window !== 'undefined') {
+    canonical.setAttribute('href', `${window.location.origin}${window.location.pathname}`);
+  }
+
   if (description) {
     let metaDesc = document.querySelector('meta[name="description"]');
     if (!metaDesc) {
@@ -171,6 +181,14 @@ export function setPageMeta(title: string, description?: string): void {
       document.head.appendChild(metaDesc);
     }
     metaDesc.setAttribute('content', description);
+
+    let ogDesc = document.querySelector('meta[property="og:description"]');
+    if (!ogDesc) {
+      ogDesc = document.createElement('meta');
+      ogDesc.setAttribute('property', 'og:description');
+      document.head.appendChild(ogDesc);
+    }
+    ogDesc.setAttribute('content', description);
 
     let ogTitle = document.querySelector('meta[property="og:title"]');
     if (!ogTitle) {

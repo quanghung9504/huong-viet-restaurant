@@ -62,6 +62,14 @@ export const CashierPage: React.FC = () => {
   const [reconcileSubmitting, setReconcileSubmitting] = useState<boolean>(false);
   const [reconcileError, setReconcileError] = useState<string | null>(null);
   const [busyInvoiceId, setBusyInvoiceId] = useState<string | null>(null);
+  const [vnpayGatewayStatus, setVnpayGatewayStatus] = useState<{
+    provider: 'VNPAY';
+    configured: boolean;
+    mode: 'sandbox' | 'production' | 'invalid';
+    isSandbox: boolean;
+    displayNotice: string | null;
+    reason?: string;
+  } | null>(null);
 
   const handleConfirmRefund = async () => {
     if (!refundTargetInvoice || !canRefund || refundSubmitting) return;
@@ -101,6 +109,13 @@ export const CashierPage: React.FC = () => {
 
   const handlePayVNPayInvoice = async (inv: any) => {
     if (!inv || busyInvoiceId) return;
+    if (!vnpayGatewayStatus?.configured) {
+      showToast(
+        'error',
+        vnpayGatewayStatus?.reason || 'Cổng thanh toán VNPay chưa sẵn sàng hoặc đang bị khóa cấu hình.'
+      );
+      return;
+    }
     try {
       setBusyInvoiceId(inv.id);
       const res = await api.createVNPayPayment({ invoiceId: inv.id });
@@ -164,12 +179,21 @@ export const CashierPage: React.FC = () => {
     try {
       setLoading(true);
       setErrorMsg(null);
-      const [tbls, invs] = await Promise.all([
+      const [tbls, invs, gwStatus] = await Promise.all([
         api.getTables(branchId),
         api.getInvoices().catch(() => []),
+        api.getVNPayGatewayStatus().catch(() => ({
+          provider: 'VNPAY' as const,
+          configured: false,
+          mode: 'invalid' as const,
+          isSandbox: false,
+          displayNotice: null,
+          reason: 'Không thể xác minh trạng thái cổng VNPay từ máy chủ.',
+        })),
       ]);
       setTables(tbls || []);
       setInvoices(invs || []);
+      setVnpayGatewayStatus(gwStatus);
     } catch (err: any) {
       console.error('Lỗi nạp dữ liệu thu ngân:', err);
       setErrorMsg(err.message || 'Không thể tải dữ liệu thu ngân từ máy chủ.');
@@ -350,6 +374,32 @@ export const CashierPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Banner chế độ cổng thanh toán VNPay do Backend xác định (không tự suy đoán ở Frontend) */}
+      {vnpayGatewayStatus?.configured && vnpayGatewayStatus.isSandbox && (
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-lg text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-2xs">
+          <div className="flex items-center gap-2 font-bold">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              {vnpayGatewayStatus.displayNotice ||
+                'CHẾ ĐỘ THANH TOÁN THỬ NGHIỆM – KHÔNG PHẢI GIAO DỊCH TIỀN THẬT'}
+            </span>
+          </div>
+          <span className="text-[11px] text-amber-800">
+            Mọi giao dịch VNPay Sandbox được tách riêng khỏi doanh thu thanh toán thật.
+          </span>
+        </div>
+      )}
+
+      {vnpayGatewayStatus && !vnpayGatewayStatus.configured && (
+        <div className="bg-[#B91C1C]/10 border border-[#B91C1C]/30 text-[#B91C1C] px-4 py-3 rounded-lg text-xs flex items-center gap-2 shadow-2xs">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>Cổng VNPay đang bị khóa an toàn (Fail-Closed):</strong>{' '}
+            {vnpayGatewayStatus.reason || 'Thiếu hoặc xung đột cấu hình thanh toán trên máy chủ.'}
+          </span>
+        </div>
+      )}
 
       {/* Error state alert if API fails */}
       {errorMsg && (
@@ -534,6 +584,7 @@ export const CashierPage: React.FC = () => {
           onClose={() => setCheckoutTableCode(null)}
           onPaymentSuccess={handlePaymentSuccess}
           branchName={branchName}
+          vnpayGatewayStatus={vnpayGatewayStatus}
         />
       )}
 

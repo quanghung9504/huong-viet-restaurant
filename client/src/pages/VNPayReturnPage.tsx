@@ -13,6 +13,9 @@ interface VNPayReturnResult {
   invoiceNumber: string | null;
   transactionCode: string | null;
   amount: number | null;
+  gatewayMode?: 'sandbox' | 'production';
+  isSandbox?: boolean;
+  gatewayNotice?: string | null;
 }
 
 const formatVND = (amount: number | null | undefined) => {
@@ -27,9 +30,20 @@ export const VNPayReturnPage: React.FC = () => {
 
   const [status, setStatus] = useState<ReturnStatus>('LOADING');
   const [result, setResult] = useState<VNPayReturnResult | null>(null);
+  const [gatewayStatus, setGatewayStatus] = useState<{
+    configured: boolean;
+    mode: string;
+    isSandbox: boolean;
+    displayNotice: string | null;
+  } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const checkResult = useCallback(async () => {
+    api
+      .getVNPayGatewayStatus()
+      .then((gw) => setGatewayStatus(gw))
+      .catch(() => setGatewayStatus(null));
+
     if (!location.search) {
       setStatus('INVALID');
       setResult({
@@ -123,6 +137,13 @@ export const VNPayReturnPage: React.FC = () => {
   };
 
   const activeConfig = status !== 'LOADING' ? statusConfig[status] : null;
+  const isSandboxNoticeVisible = Boolean(
+    result?.isSandbox === true || (result?.isSandbox === undefined && gatewayStatus?.isSandbox === true)
+  );
+  const sandboxNoticeText =
+    result?.gatewayNotice ||
+    gatewayStatus?.displayNotice ||
+    'CHẾ ĐỘ THANH TOÁN THỬ NGHIỆM – KHÔNG PHẢI GIAO DỊCH TIỀN THẬT';
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[#F5F5F5] flex items-center justify-center p-4 sm:p-6">
@@ -134,6 +155,18 @@ export const VNPayReturnPage: React.FC = () => {
           </div>
         ) : (
           <>
+            {isSandboxNoticeVisible && (
+              <div className="mb-5 p-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs text-center space-y-1">
+                <div className="font-bold flex items-center justify-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>{sandboxNoticeText}</span>
+                </div>
+                <div className="text-amber-800">
+                  Giao dịch Sandbox chỉ dùng để thử nghiệm, không ghi nhận vào doanh thu thật.
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-col items-center text-center pb-6 border-b border-[#E5E5E5]">
               <div className="mb-4">{activeConfig?.icon}</div>
               <h1 className="text-xl font-semibold text-[#292929]">{activeConfig?.title}</h1>

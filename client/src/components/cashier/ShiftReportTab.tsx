@@ -19,6 +19,18 @@ interface ShiftReportTabProps {
   onPrintReport?: () => void;
 }
 
+const isSandboxInvoice = (inv: any): boolean => {
+  const payments: any[] = Array.isArray(inv?.payments) ? inv.payments : [];
+  if (payments.length === 0) return false;
+  const completed = payments.filter((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED');
+  const targets = completed.length > 0 ? completed : payments;
+  return targets.some(
+    (p) =>
+      p?.gatewayResponse?.isSandbox === true ||
+      String(p?.gatewayResponse?.gatewayMode || '').toLowerCase() === 'sandbox'
+  );
+};
+
 export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
   invoices,
   currentUserName = 'Thu ngân',
@@ -36,11 +48,19 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
   }, [invoices, todayStr]);
 
   const paidInvoices = useMemo(() => {
-    return todayInvoices.filter((inv) => inv.status === 'PAID');
+    return todayInvoices.filter((inv) => inv.status === 'PAID' && !isSandboxInvoice(inv));
+  }, [todayInvoices]);
+
+  const sandboxTodayStats = useMemo(() => {
+    const list = todayInvoices.filter((inv) => inv.status === 'PAID' && isSandboxInvoice(inv));
+    return {
+      count: list.length,
+      amount: list.reduce((sum, inv) => sum + Number(inv.finalAmount || 0), 0),
+    };
   }, [todayInvoices]);
 
   const refundedInvoices = useMemo(() => {
-    return todayInvoices.filter((inv) => inv.status === 'REFUNDED');
+    return todayInvoices.filter((inv) => inv.status === 'REFUNDED' && !isSandboxInvoice(inv));
   }, [todayInvoices]);
 
   // Tổng doanh thu
@@ -236,6 +256,14 @@ export const ShiftReportTab: React.FC<ShiftReportTabProps> = ({
               {paidInvoices.length} hóa đơn hợp lệ
             </span>
           </div>
+          {sandboxTodayStats.count > 0 && (
+            <div className="col-span-2 pt-2 border-t border-[#E5E5E5] text-amber-800">
+              <span className="font-semibold">Giao dịch thử nghiệm Sandbox đã loại trừ khỏi doanh thu thật:</span>{' '}
+              <span className="font-mono font-bold">
+                {sandboxTodayStats.count} HĐ ({sandboxTodayStats.amount.toLocaleString('vi-VN')} đ)
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Chữ ký xác nhận */}

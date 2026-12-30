@@ -1,4 +1,5 @@
 import { logger } from './logger.js';
+import { validateVNPayEnvironment } from '../modules/invoices/paymentGateway.js';
 
 export function validateStartupEnv(): void {
   const nodeEnv = process.env.NODE_ENV || 'development';
@@ -45,6 +46,22 @@ export function validateStartupEnv(): void {
       logger.warn(
         '⚠️ CẢNH BÁO: Đang chạy NODE_ENV=production nhưng REQUIRE_PERSISTENT_DB chưa thiết lập "true". Khuyến nghị thiết lập REQUIRE_PERSISTENT_DB=true để chặn hoàn toàn fallback RAM.'
       );
+    }
+
+    const vnpayEnv = validateVNPayEnvironment({
+      requirePaymentUrl: true,
+      requireReturnUrl: true,
+      requireApiUrl: Boolean((process.env.VNPAY_API_URL || '').trim()),
+    });
+    if (!vnpayEnv.valid) {
+      throw new Error(`LỖI CẤU HÌNH CRITICAL VNPay: ${vnpayEnv.reason}`);
+    }
+    if (vnpayEnv.config.isSandbox) {
+      logger.info(
+        '🔒 [PAYMENT GATEWAY] VNPay đã khóa chế độ SANDBOX (thử nghiệm) — giao dịch Sandbox không được tính vào doanh thu thanh toán thật.'
+      );
+    } else {
+      logger.info('💳 [PAYMENT GATEWAY] VNPay đang chạy chế độ PRODUCTION.');
     }
   } else {
     if (!rawJwtSecret || WEAK_SECRETS.some((kw) => rawJwtSecret.toLowerCase().includes(kw))) {

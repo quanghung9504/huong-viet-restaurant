@@ -198,7 +198,7 @@ export const RegisterPage: React.FC = () => {
         password,
         verificationToken,
       });
-      navigate('/');
+      navigate('/customer');
     } catch (err: any) {
       setErrorMsg(err.message || 'Lỗi khi đăng ký tài khoản');
     } finally {

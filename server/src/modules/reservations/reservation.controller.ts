@@ -90,8 +90,9 @@ export class ReservationController {
   async getByCode(req: Request, res: Response, next: NextFunction) {
     try {
       const { code } = req.params;
+      const phone = (req.query.phone as string | undefined) || undefined;
       const user = (req as AuthenticatedRequest).user;
-      const reservation = await reservationService.getReservationByCode(code, user);
+      const reservation = await reservationService.getReservationByCode(code, phone, user);
       res.json({ success: true, data: reservation });
     } catch (error) {
       next(error);

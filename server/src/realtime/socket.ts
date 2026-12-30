@@ -1,7 +1,8 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
-import { verifyToken, TokenPayload } from '../lib/jwt.js';
+import { verifyToken, isTokenRevoked, TokenPayload } from '../lib/jwt.js';
 import { verifyUserIsActive } from '../middleware/authMiddleware.js';
+import { prisma } from '../lib/prisma.js';
 import { logger } from '../lib/logger.js';
 
 let io: SocketIOServer | null = null;
@@ -45,6 +46,9 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     if (token) {
       try {
         const decoded = verifyToken(token);
+        if (isTokenRevoked(decoded.jti)) {
+          return next(new Error('Phiên đăng nhập đã được đăng xuất'));
+        }
         const isActive = await verifyUserIsActive(decoded.userId);
         if (!isActive) {
           logger.warn(`🚫 Socket auth rejected: tài khoản bị vô hiệu hóa (${decoded.email})`);
@@ -70,8 +74,17 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
       socket.join(`room_user_${authUser.userId}`);
     }
 
-    // Secure join room with Branch Scope Authorization
-    socket.on('join:room', (roomName: string) => {
+    // Secure join room with Branch Scope & Table QR Authorization
+    socket.on('join:room', async (rawPayload: string | { room: string; sessionToken?: string; branchId?: string }) => {
+      const roomName = typeof rawPayload === 'string' ? rawPayload : rawPayload?.room;
+      if (!roomName || typeof roomName !== 'string') return;
+      const providedQrToken =
+        (typeof rawPayload === 'object' ? rawPayload?.sessionToken : undefined) ||
+        (socket.handshake.auth?.sessionToken as string | undefined) ||
+        (socket.handshake.query?.sessionToken as string | undefined);
+      const providedBranchId =
+        typeof rawPayload === 'object' ? rawPayload?.branchId : undefined;
+
       // Check base room role restrictions (e.g. room_kitchen, room_kitchen_branch-001)
       let baseRoom = roomName;
       let roomBranchId: string | null = null;
@@ -111,6 +124,69 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
           socket.emit('error:unauthorized_room', {
             room: roomName,
             message: 'Bạn không có quyền truy cập kênh dữ liệu của chi nhánh khác',
+          });
+          return;
+        }
+      }
+
+      // Check table room authorization (chống nghe lén đơn hàng/bill của bàn khác qua Socket.IO)
+      if (roomName.startsWith('room_table_')) {
+        const tableCode = roomName.replace('room_table_', '').trim();
+        const isStaffRole =
+          authUser &&
+          ['SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER', 'CHEF', 'CASHIER'].includes(authUser.role);
+        try {
+          if (isStaffRole) {
+            if (authUser.role !== 'SUPER_ADMIN') {
+              const tableMatch = await prisma.restaurantTable.findFirst({
+                where: {
+                  code: { equals: tableCode, mode: 'insensitive' },
+                  branchId: authUser.branchId || '__NONE__',
+                },
+                select: { id: true },
+              });
+              if (!tableMatch) {
+                socket.emit('error:unauthorized_room', {
+                  room: roomName,
+                  message: 'Không có quyền theo dõi bàn thuộc chi nhánh khác',
+                });
+                return;
+              }
+            }
+          } else {
+            const activeSession = await prisma.serviceSession.findFirst({
+              where: {
+                status: { in: ['OPEN', 'PAYMENT_PENDING'] },
+                table: {
+                  code: { equals: tableCode, mode: 'insensitive' },
+                  ...(providedBranchId ? { branchId: providedBranchId } : {}),
+                },
+                ...(providedQrToken
+                  ? { sessionToken: providedQrToken }
+                  : authUser
+                    ? {
+                        OR: [
+                          { openedById: authUser.userId },
+                          { reservation: { userId: authUser.userId } },
+                        ],
+                      }
+                    : { id: '__DENY_ANONYMOUS__' }),
+              },
+              select: { id: true },
+            });
+            if (!activeSession) {
+              logger.warn(`🚫 Socket ${socket.id} bị chặn nghe lén phòng bàn ${tableCode}`);
+              socket.emit('error:unauthorized_room', {
+                room: roomName,
+                message: 'Cần mã QR phiên phục vụ hợp lệ hoặc quyền sở hữu bàn để theo dõi trạng thái bàn',
+              });
+              return;
+            }
+          }
+        } catch {
+          socket.emit('error:unauthorized_room', {
+            room: roomName,
+            message: 'Không thể xác thực quyền truy cập phòng bàn ăn',
           });
           return;
         }
@@ -183,9 +259,38 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
     socket.on('table:call_staff', handleCallStaffEvent);
     socket.on('call:staff', handleCallStaffEvent);
 
-    socket.on('table:request_bill', (data: { tableCode: string; sessionId?: string; branchId?: string }) => {
+    socket.on('table:request_bill', async (data: { tableCode: string; sessionId?: string; branchId?: string; sessionToken?: string }) => {
       if (!data || typeof data.tableCode !== 'string' || !data.tableCode.trim()) {
         return socket.emit('error:bad_request', { message: 'Mã bàn không hợp lệ' });
+      }
+
+      const tCode = data.tableCode.trim();
+      const providedToken = data.sessionToken || (socket.handshake.auth?.sessionToken as string | undefined);
+      const isStaff =
+        authUser &&
+        ['SUPER_ADMIN', 'MANAGER', 'RECEPTIONIST', 'WAITER', 'CASHIER'].includes(authUser.role);
+      if (!isStaff) {
+        try {
+          const validSes = await prisma.serviceSession.findFirst({
+            where: {
+              status: { in: ['OPEN', 'PAYMENT_PENDING'] },
+              table: { code: { equals: tCode, mode: 'insensitive' } },
+              ...(providedToken
+                ? { sessionToken: providedToken }
+                : authUser
+                  ? { OR: [{ openedById: authUser.userId }, { reservation: { userId: authUser.userId } }] }
+                  : { id: '__DENY__' }),
+            },
+            select: { id: true, branchId: true },
+          });
+          if (!validSes) {
+            return socket.emit('error:unauthorized_room', {
+              message: 'Phiên bàn không hợp lệ để gửi yêu cầu thanh toán',
+            });
+          }
+        } catch {
+          return;
+        }
       }
 
       const now = Date.now();
@@ -198,7 +303,6 @@ export function initSocketIO(server: HttpServer): SocketIOServer {
       limits.lastBillRequest = now;
       socketRateLimitMap.set(socket.id, limits);
 
-      const tCode = data.tableCode.trim();
       const targetBranchId = data.branchId || authUser?.branchId || undefined;
       const payload = {
         tableCode: tCode,

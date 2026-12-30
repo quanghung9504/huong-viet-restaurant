@@ -251,9 +251,18 @@ export const InvoicesListTab: React.FC<InvoicesListTabProps> = ({
                       {Number(inv.finalAmount || 0).toLocaleString('vi-VN')} đ
                     </td>
                     <td className="py-2.5 px-3 text-center text-xs">
-                      <span className="font-medium text-[#292929]">
+                      <span className="font-medium text-[#292929] block">
                         {getMethodLabel(inv.paymentMethod)}
                       </span>
+                      {(inv.payments || []).some(
+                        (p: any) =>
+                          p?.gatewayResponse?.isSandbox === true ||
+                          String(p?.gatewayResponse?.gatewayMode || '').toLowerCase() === 'sandbox'
+                      ) && (
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                          Thử nghiệm (Sandbox)
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-center">
                       {getStatusBadge(inv.status)}

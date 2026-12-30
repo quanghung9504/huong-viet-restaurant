@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma, isPersistentDatabaseRequired } from '../../lib/prisma.js';
 import { inMemoryDB } from '../../lib/mockData.js';
-import { generateToken } from '../../lib/jwt.js';
+import { generateToken, revokeTokenJti } from '../../lib/jwt.js';
 import { UnauthorizedError, BadRequestError, ConflictError } from '../../lib/errors.js';
 import { logger } from '../../lib/logger.js';
 import { recordAuditLog } from '../../lib/audit.js';
@@ -16,7 +16,8 @@ import {
 } from './registrationVerification.js';
 
 export class AuthService {
-  async login(email: string, password: string) {
+  async login(rawEmail: string, password: string) {
+    const email = normalizeEmail(rawEmail);
     try {
       const user = await prisma.user.findUnique({ where: { email } });
       if (user) {
@@ -313,7 +314,8 @@ export class AuthService {
     }
   }
 
-  async logout(user: { userId: string; email: string; role: string; branchId?: string | null }) {
+  async logout(user: { userId: string; email: string; role: string; branchId?: string | null; jti?: string; exp?: number }) {
+    revokeTokenJti(user.jti, user.exp);
     await recordAuditLog({
       userId: user.userId,
       userEmail: user.email,
@@ -322,6 +324,36 @@ export class AuthService {
       entityId: user.userId,
       newValues: { role: user.role, branchId: user.branchId || null },
     });
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    if (currentPassword === newPassword) {
+      throw new BadRequestError('Mật khẩu mới phải khác mật khẩu hiện tại');
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, passwordHash: true, isActive: true },
+    });
+    if (!user || !user.isActive) {
+      throw new UnauthorizedError('Tài khoản không tồn tại hoặc đã bị vô hiệu hóa');
+    }
+    const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!isMatch) {
+      throw new UnauthorizedError('Mật khẩu hiện tại không chính xác');
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash },
+    });
+    await recordAuditLog({
+      userId: user.id,
+      userEmail: user.email,
+      action: 'CHANGE_PASSWORD',
+      entity: 'User',
+      entityId: user.id,
+    });
+    return { message: 'Đổi mật khẩu thành công' };
   }
 
   async getProfile(userId: string) {

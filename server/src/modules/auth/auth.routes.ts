@@ -6,6 +6,7 @@ import {
   registerSchema,
   sendRegisterCodeSchema,
   verifyRegisterCodeSchema,
+  changePasswordSchema,
 } from './auth.validator.js';
 import { authenticate } from '../../middleware/authMiddleware.js';
 import { authRateLimiter } from '../../middleware/securityMiddleware.js';
@@ -30,6 +31,13 @@ router.post('/register', authRateLimiter, validateBody(registerSchema), authCont
 
 // Endpoint /me dùng để verifySession định kỳ giữa các tab, được bảo vệ bằng JWT và general rate limit
 router.get('/me', authenticate, authController.getMe);
+router.post(
+  '/change-password',
+  authRateLimiter,
+  authenticate,
+  validateBody(changePasswordSchema),
+  authController.changePassword
+);
 router.post('/logout', authenticate, authController.logout);
 
 export const authRoutes = router;
