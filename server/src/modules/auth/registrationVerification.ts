@@ -146,7 +146,67 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
     <p style="color:#666;font-size:13px">Mã có hiệu lực trong 5 phút. Vui lòng không chia sẻ mã này cho người khác.</p>
   </div>`;
 
-  // Ưu tiên 1: Gmail SMTP (GMAIL_USER + GMAIL_APP_PASSWORD), sau đó mới tới Custom SMTP
+  // Ưu tiên 1A: Google Apps Script / HTTPS Mailer (Port 443 — không bị chặn trên Render Free)
+  const gmailWebAppUrl = process.env.GMAIL_WEBAPP_URL?.trim();
+  if (gmailWebAppUrl) {
+    try {
+      const resp = await fetch(gmailWebAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: email,
+          subject,
+          html,
+          secret: process.env.GMAIL_WEBAPP_SECRET?.trim() || undefined,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (resp.ok) {
+        const resultData = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+        if (resultData.ok !== false) {
+          return 'REAL_EMAIL';
+        }
+        logger.error(`[REG_OTP] Google Apps Script Mailer báo lỗi: ${resultData.error || 'unknown'}`);
+      } else {
+        logger.error(`[REG_OTP] Google Apps Script Mailer HTTP ${resp.status}`);
+      }
+    } catch (err: any) {
+      logger.error(`[REG_OTP] Lỗi gọi GMAIL_WEBAPP_URL: ${err?.message || err}`);
+    }
+  }
+
+  // Ưu tiên 1B: Brevo HTTP API (Port 443 — miễn phí 300 email/ngày tới mọi email)
+  const brevoApiKey = process.env.BREVO_API_KEY?.trim();
+  if (brevoApiKey) {
+    const senderEmail = process.env.GMAIL_USER?.trim() || process.env.SMTP_USER?.trim();
+    if (senderEmail) {
+      try {
+        const brevoResp = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': brevoApiKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            sender: { name: 'Hương Việt – Ẩm thực Tinh hoa', email: senderEmail },
+            to: [{ email }],
+            subject,
+            htmlContent: html,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (brevoResp.ok) {
+          return 'REAL_EMAIL';
+        }
+        const errBody = await brevoResp.text().catch(() => '');
+        logger.error(`[REG_OTP] Brevo API HTTP ${brevoResp.status}: ${errBody}`);
+      } catch (err: any) {
+        logger.error(`[REG_OTP] Lỗi gọi Brevo API: ${err?.message || err}`);
+      }
+    }
+  }
+
+  // Ưu tiên 2: Gmail SMTP / Custom SMTP (có timeout ngắn 5-8s tránh treo kết nối trên Render Free chặn cổng SMTP)
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, '').trim();
   const smtpHost = process.env.SMTP_HOST?.trim();
@@ -155,17 +215,24 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
 
   const hasGmailCreds = Boolean(gmailUser && gmailPass);
   const hasCustomSmtpCreds = Boolean(smtpHost && smtpUser && smtpPass);
+  const resendApiKey = process.env.RESEND_API_KEY?.trim();
 
   if (hasGmailCreds || hasCustomSmtpCreds) {
     const transporter = hasGmailCreds
       ? nodemailer.createTransport({
           service: 'gmail',
+          connectionTimeout: 5000,
+          greetingTimeout: 5000,
+          socketTimeout: 8000,
           auth: { user: gmailUser, pass: gmailPass },
         })
       : nodemailer.createTransport({
           host: smtpHost,
           port: Number(process.env.SMTP_PORT || 587),
           secure: Number(process.env.SMTP_PORT) === 465,
+          connectionTimeout: 5000,
+          greetingTimeout: 5000,
+          socketTimeout: 8000,
           auth: { user: smtpUser, pass: smtpPass },
         });
 
@@ -183,16 +250,24 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
       return 'REAL_EMAIL';
     } catch (err: any) {
       logger.error(`[REG_OTP] Lỗi gửi email SMTP: ${err?.message || err}`);
-      throw new BadRequestError('Không thể gửi email xác thực lúc này. Vui lòng kiểm tra cấu hình Gmail SMTP.');
+      if (!resendApiKey) {
+        throw new BadRequestError(
+          'Máy chủ hiện không kết nối được cổng SMTP Gmail (Render Free chặn cổng 465/587). Vui lòng cấu hình GMAIL_WEBAPP_URL hoặc BREVO_API_KEY qua HTTPS.'
+        );
+      }
+      logger.warn('[REG_OTP] SMTP thất bại/timeout — chuyển sang fallback Resend HTTPS API.');
     }
   }
 
-  // Ưu tiên 2: Resend API
-  const resendApiKey = process.env.RESEND_API_KEY?.trim();
-  const fromEmail = process.env.EMAIL_FROM?.trim() || 'Hương Việt <onboarding@resend.dev>';
+  // Ưu tiên 3: Resend HTTPS API (Port 443)
+  const rawFrom = process.env.EMAIL_FROM?.trim();
+  const fromEmail =
+    rawFrom && !rawFrom.toLowerCase().includes('@gmail.com')
+      ? rawFrom
+      : 'Hương Việt <onboarding@resend.dev>';
   if (!resendApiKey) {
     throw new BadRequestError(
-      'ENABLE_REAL_EMAIL=true nhưng chưa cấu hình Gmail SMTP (GMAIL_USER, GMAIL_APP_PASSWORD) hoặc RESEND_API_KEY.'
+      'ENABLE_REAL_EMAIL=true nhưng chưa cấu hình kênh gửi email khả dụng (GMAIL_WEBAPP_URL / BREVO_API_KEY / SMTP / RESEND_API_KEY).'
     );
   }
 
@@ -208,6 +283,7 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
       subject,
       html,
     }),
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!response.ok) {
