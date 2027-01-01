@@ -147,10 +147,15 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
   </div>`;
 
   // Ưu tiên 1A: Google Apps Script / HTTPS Mailer (Port 443 — không bị chặn trên Render Free)
-  const gmailWebAppUrl = process.env.GMAIL_WEBAPP_URL?.trim();
+  const gmailWebAppUrl = process.env.GMAIL_WEBAPP_URL?.replace(/\s+/g, '').trim();
+  let webAppFailureReason: string | null = null;
   if (gmailWebAppUrl) {
     try {
-      const resp = await fetch(gmailWebAppUrl, {
+      const parsedWebAppUrl = new URL(gmailWebAppUrl);
+      if (parsedWebAppUrl.protocol !== 'https:') {
+        throw new Error('GMAIL_WEBAPP_URL bắt buộc dùng HTTPS');
+      }
+      const resp = await fetch(parsedWebAppUrl.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -159,19 +164,33 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
           html,
           secret: process.env.GMAIL_WEBAPP_SECRET?.trim() || undefined,
         }),
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.timeout(12_000),
       });
-      if (resp.ok) {
-        const resultData = (await resp.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-        if (resultData.ok !== false) {
-          return 'REAL_EMAIL';
-        }
-        logger.error(`[REG_OTP] Google Apps Script Mailer báo lỗi: ${resultData.error || 'unknown'}`);
-      } else {
-        logger.error(`[REG_OTP] Google Apps Script Mailer HTTP ${resp.status}`);
+      const rawText = await resp.text().catch(() => '');
+      let resultData: { ok?: boolean; error?: string } | null = null;
+      try {
+        resultData = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        resultData = null;
       }
+
+      if (resp.ok && resultData?.ok === true) {
+        return 'REAL_EMAIL';
+      }
+
+      if (rawText.includes('accounts.google.com') || rawText.includes('ServiceLogin')) {
+        webAppFailureReason = 'Google Apps Script chưa đặt quyền truy cập là "Anyone" (Bất kỳ ai)';
+      } else if (resultData?.error) {
+        webAppFailureReason = `Google Apps Script lỗi: ${resultData.error}`;
+      } else if (!resp.ok) {
+        webAppFailureReason = `Google Apps Script HTTP ${resp.status}`;
+      } else {
+        webAppFailureReason = 'Google Apps Script phản hồi không đúng định dạng JSON { ok: true }';
+      }
+      logger.error(`[REG_OTP] ${webAppFailureReason}`);
     } catch (err: any) {
-      logger.error(`[REG_OTP] Lỗi gọi GMAIL_WEBAPP_URL: ${err?.message || err}`);
+      webAppFailureReason = `Lỗi gọi Google Apps Script: ${err?.message || err}`;
+      logger.error(`[REG_OTP] ${webAppFailureReason}`);
     }
   }
 
@@ -251,8 +270,11 @@ async function deliverEmailOtp(email: string, otp: string): Promise<'REAL_EMAIL'
     } catch (err: any) {
       logger.error(`[REG_OTP] Lỗi gửi email SMTP: ${err?.message || err}`);
       if (!resendApiKey) {
+        if (webAppFailureReason) {
+          throw new BadRequestError(`Không gửi được email OTP (${webAppFailureReason}).`);
+        }
         throw new BadRequestError(
-          'Máy chủ hiện không kết nối được cổng SMTP Gmail (Render Free chặn cổng 465/587). Vui lòng cấu hình GMAIL_WEBAPP_URL hoặc BREVO_API_KEY qua HTTPS.'
+          'Máy chủ hiện không kết nối được cổng SMTP Gmail (Render Free chặn cổng 465/587) và chưa có GMAIL_WEBAPP_URL khả dụng.'
         );
       }
       logger.warn('[REG_OTP] SMTP thất bại/timeout — chuyển sang fallback Resend HTTPS API.');

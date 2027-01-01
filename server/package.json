@@ -17,6 +17,7 @@
     "db:migrate:status": "prisma migrate status",
     "db:seed": "node prisma/seed.js",
     "db:seed:local": "tsx prisma/seed_local_uat.ts",
+    "db:seed:30days": "tsx scripts/seed_30days_operational_data.ts",
     "db:reset:local": "tsx scripts/reset_local_db.ts",
     "test": "vitest run"
   },
